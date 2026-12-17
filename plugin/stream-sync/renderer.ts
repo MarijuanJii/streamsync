@@ -1,0 +1,1067 @@
+/**
+ * StreamSync renderer: lightweight UI panel, local player state reporting and
+ * remote action execution. No network/timers/drift logic lives here; the
+ * main-process backend owns the sync engine.
+ */
+import { createRenderer } from "@/utils";
+
+import {
+  getArtist,
+  getCurrentTime,
+  getDuration,
+  getPlaybackRate,
+  getTitle,
+  getVideoElement,
+  getVideoId,
+  isAdPlaying,
+  isPaused,
+  pauseVideo,
+  playVideo,
+  setCurrentTime,
+  setPlaybackRate,
+} from "./selectors";
+import {
+  IPC,
+  STREAM_MODE_OFFSET_S,
+  buildInviteLink,
+  defaultConfig,
+  normalizeConfig,
+  randomHex,
+  randomRoomId,
+  tagLabel,
+  type DirectoryFetchResult,
+  type DirectorySort,
+  type EngineStatus,
+  type PlayerEvent,
+  type PlayerEventType,
+  type PlayerSnapshot,
+  type RemoteAction,
+  type StreamSyncConfig,
+} from "./types";
+import {
+  DIRECTORY_TAGS,
+  type DirectoryEntry,
+  type DirectoryPayload,
+  type DirectoryTag,
+} from "./protocol";
+
+import type { RendererContext } from "@/types/contexts";
+import type { MusicPlayer } from "@/types/music-player";
+
+// ---------------------------------------------------------------------------
+// Module state (single plugin instance)
+// ---------------------------------------------------------------------------
+
+let ctx: RendererContext<StreamSyncConfig> | null = null;
+let playerApi: MusicPlayer | null = null;
+let config: StreamSyncConfig = normalizeConfig(defaultConfig);
+let status: EngineStatus | null = null;
+let applyingRemote = false;
+let remoteGuardUntil = 0;
+let remoteReleaseTimer: ReturnType<typeof setTimeout> | null = null;
+let rateAdjusted = false;
+let pendingLoad: { videoId: string; startSeconds: number } | null = null;
+
+let hasTrackIdentity = false;
+let lastVideoId: string | null = null;
+let lastTitle: string | null = null;
+
+let domListeners: Array<{ type: string; listener: EventListener }> = [];
+let apiListenersAttached = false;
+
+let panel: HTMLElement | null = null;
+let ui: PanelUI | null = null;
+let directory: DirectoryPayload | null = null;
+let directoryOrigin = "";
+let directoryLoading = false;
+let directoryError: string | null = null;
+let directorySort: DirectorySort = "popular";
+let directoryTag: DirectoryTag | "all" = "all";
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+interface PanelUI {
+  root: HTMLElement;
+  body: HTMLElement;
+  collapse: HTMLButtonElement;
+  dot: HTMLElement;
+  modeButtons: HTMLButtonElement[];
+  statusSummary: HTMLElement;
+  statusDetails: HTMLElement;
+  errorLine: HTMLElement;
+  relayInput: HTMLInputElement;
+  directoryInput: HTMLInputElement;
+  roomInput: HTMLInputElement;
+  generateRoom: HTMLButtonElement;
+  secretInput: HTMLInputElement;
+  generateSecret: HTMLButtonElement;
+  copyInvite: HTMLButtonElement;
+  inviteText: HTMLElement;
+  streamMode: HTMLInputElement;
+  listed: HTMLInputElement;
+  tagSelect: HTMLSelectElement;
+  directoryOriginText: HTMLElement;
+  refreshDirectory: HTMLButtonElement;
+  sortButtons: HTMLButtonElement[];
+  tagPills: HTMLButtonElement[];
+  directoryList: HTMLElement;
+  copyDebug: HTMLButtonElement;
+  feedback: HTMLElement;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isApplyingRemote(): boolean {
+  return applyingRemote || Date.now() < remoteGuardUntil;
+}
+
+// ---------------------------------------------------------------------------
+// Local snapshot + event reporting
+// ---------------------------------------------------------------------------
+
+function buildSnapshot(reason?: string): PlayerSnapshot {
+  const video = getVideoElement();
+  const data = playerApi?.getVideoData();
+  const apiVideoId =
+    typeof data?.video_id === "string" && data.video_id.length > 0
+      ? data.video_id
+      : null;
+  const apiTitle =
+    typeof data?.title === "string" && data.title.length > 0 ? data.title : null;
+  const apiArtist =
+    typeof data?.author === "string" && data.author.length > 0
+      ? data.author
+      : null;
+
+  const videoId = getVideoId() ?? apiVideoId;
+  const title = getTitle() ?? apiTitle;
+  const artist = getArtist() ?? apiArtist;
+
+  let currentTime = getCurrentTime();
+  if (!video && playerApi && typeof playerApi.getCurrentTime === "function") {
+    const fromApi = playerApi.getCurrentTime();
+    if (Number.isFinite(fromApi) && fromApi >= 0) currentTime = fromApi;
+  }
+
+  let duration = getDuration();
+  if (duration <= 0) {
+    let fromApi = 0;
+    if (playerApi && typeof playerApi.getDuration === "function") {
+      fromApi = playerApi.getDuration();
+    }
+    if (!Number.isFinite(fromApi) || fromApi <= 0) {
+      const parsed = Number(data?.lengthSeconds);
+      fromApi = Number.isFinite(parsed) ? parsed : 0;
+    }
+    if (Number.isFinite(fromApi) && fromApi > 0) duration = fromApi;
+  }
+
+  let paused = video ? isPaused() : true;
+  if (!video && playerApi && typeof playerApi.getPlayerState === "function") {
+    paused = playerApi.getPlayerState() !== 1;
+  }
+
+  let playbackRate = getPlaybackRate();
+  if (!video && playerApi && typeof playerApi.getPlaybackRate === "function") {
+    const fromApi = playerApi.getPlaybackRate();
+    if (Number.isFinite(fromApi) && fromApi > 0) playbackRate = fromApi;
+  }
+
+  const snapshot: PlayerSnapshot = {
+    videoId,
+    title,
+    artist,
+    duration: duration > 0 && Number.isFinite(duration) ? duration : null,
+    currentTime: Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0,
+    paused,
+    playbackRate: Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1,
+    isAd: isAdPlaying(),
+    at: Date.now(),
+  };
+  if (reason) snapshot.reason = reason;
+  return snapshot;
+}
+
+/** Returns true when this is the first identity or the track changed. */
+function updateTrackIdentity(snapshot: PlayerSnapshot): {
+  changed: boolean;
+  first: boolean;
+} {
+  const first = !hasTrackIdentity;
+  const changed =
+    hasTrackIdentity &&
+    (snapshot.videoId !== lastVideoId || snapshot.title !== lastTitle);
+  hasTrackIdentity = true;
+  lastVideoId = snapshot.videoId;
+  lastTitle = snapshot.title;
+  return { changed, first };
+}
+
+function emitPlayerEvent(requestedType: PlayerEventType): void {
+  if (!ctx) return;
+  const snapshot = buildSnapshot(requestedType);
+  const { changed } = updateTrackIdentity(snapshot);
+  if (applyingRemote || Date.now() < remoteGuardUntil) return;
+  const type: PlayerEventType =
+    changed && requestedType !== "track_change" ? "track_change" : requestedType;
+  const event: PlayerEvent = { type, snapshot };
+  try {
+    ctx.ipc.send(IPC.playerEvent, event);
+  } catch {
+    // Renderer shutting down.
+  }
+}
+
+function handleSnapshotRequest(requestId: unknown): void {
+  if (!ctx || typeof requestId !== "string") return;
+  const snapshot = buildSnapshot("snapshot");
+  const { changed } = updateTrackIdentity(snapshot);
+  ctx.ipc.send(IPC.snapshotResponse, requestId, snapshot);
+  if (changed && !isApplyingRemote()) {
+    const event: PlayerEvent = { type: "track_change", snapshot };
+    ctx.ipc.send(IPC.playerEvent, event);
+  }
+}
+
+function attachDomListeners(): void {
+  const onEvent =
+    (type: PlayerEventType): EventListener =>
+    (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLVideoElement)) return;
+      emitPlayerEvent(type);
+    };
+
+  const map: Array<[string, PlayerEventType]> = [
+    ["play", "play"],
+    ["pause", "pause"],
+    ["seeking", "seek"],
+    ["seeked", "seek"],
+    ["ratechange", "rate"],
+    ["loadedmetadata", "state"],
+    ["durationchange", "state"],
+    ["emptied", "state"],
+  ];
+  for (const [domEvent, playerType] of map) {
+    const listener = onEvent(playerType);
+    document.addEventListener(domEvent, listener, true);
+    domListeners.push({ type: domEvent, listener });
+  }
+}
+
+function detachDomListeners(): void {
+  for (const { type, listener } of domListeners) {
+    document.removeEventListener(type, listener, true);
+  }
+  domListeners = [];
+}
+
+// ---------------------------------------------------------------------------
+// Remote action execution
+// ---------------------------------------------------------------------------
+
+function sanitizeRemoteActions(raw: unknown): RemoteAction[] {
+  if (!Array.isArray(raw)) return [];
+  const actions: RemoteAction[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.type !== "string") continue;
+    if (item.type === "load" && typeof item.videoId === "string") {
+      actions.push({
+        type: "load",
+        videoId: item.videoId,
+        startSeconds:
+          typeof item.startSeconds === "number" &&
+          Number.isFinite(item.startSeconds)
+            ? Math.max(0, item.startSeconds)
+            : 0,
+      });
+    } else if (
+      item.type === "seek" &&
+      typeof item.seconds === "number" &&
+      Number.isFinite(item.seconds)
+    ) {
+      actions.push({ type: "seek", seconds: Math.max(0, item.seconds) });
+    } else if (
+      item.type === "rate" &&
+      typeof item.rate === "number" &&
+      Number.isFinite(item.rate) &&
+      item.rate > 0
+    ) {
+      actions.push({ type: "rate", rate: item.rate });
+    } else if (item.type === "play") {
+      actions.push({ type: "play" });
+    } else if (item.type === "pause") {
+      actions.push({ type: "pause" });
+    }
+  }
+  return actions;
+}
+
+async function executeRemoteAction(action: RemoteAction): Promise<void> {
+  if (action.type === "load") {
+    if (playerApi && typeof playerApi.loadVideoById === "function") {
+      playerApi.loadVideoById(action.videoId, action.startSeconds, "default");
+      pendingLoad = null;
+    } else {
+      pendingLoad = {
+        videoId: action.videoId,
+        startSeconds: action.startSeconds,
+      };
+    }
+    return;
+  }
+  if (action.type === "seek") {
+    if (!setCurrentTime(action.seconds)) {
+      playerApi?.seekTo?.(action.seconds);
+    }
+    return;
+  }
+  if (action.type === "rate") {
+    rateAdjusted = Math.abs(action.rate - 1) > 0.001;
+    if (!setPlaybackRate(action.rate)) {
+      playerApi?.setPlaybackRate?.(action.rate);
+    }
+    return;
+  }
+  if (action.type === "play") {
+    const ok = await playVideo();
+    if (!ok) playerApi?.playVideo?.();
+    return;
+  }
+  if (action.type === "pause") {
+    if (!pauseVideo()) playerApi?.pauseVideo?.();
+  }
+}
+
+async function handleApplyRemote(rawPayload: unknown): Promise<void> {
+  if (!ctx || !isRecord(rawPayload)) return;
+  const requestId = rawPayload.requestId;
+  if (typeof requestId !== "string") return;
+  const actions = sanitizeRemoteActions(rawPayload.actions);
+  applyingRemote = true;
+  remoteGuardUntil = Math.max(remoteGuardUntil, Date.now() + 250);
+  if (remoteReleaseTimer) clearTimeout(remoteReleaseTimer);
+  try {
+    for (const action of actions) {
+      await executeRemoteAction(action);
+    }
+  } finally {
+    if (remoteReleaseTimer) clearTimeout(remoteReleaseTimer);
+    remoteGuardUntil = Math.max(remoteGuardUntil, Date.now() + 250);
+    remoteReleaseTimer = setTimeout(() => {
+      remoteReleaseTimer = null;
+      applyingRemote = false;
+      remoteGuardUntil = Date.now() + 150;
+    }, 200);
+    try {
+      ctx.ipc.send(IPC.remoteApplied, requestId);
+    } catch {
+      // Ignore shutdown races.
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Panel DOM + interactions
+// ---------------------------------------------------------------------------
+
+function requireEl<T extends Element>(root: ParentNode, selector: string): T {
+  const el = root.querySelector<T>(selector);
+  if (!el) throw new Error(`StreamSync panel element missing: ${selector}`);
+  return el;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function showFeedback(message: string): void {
+  if (!ui) return;
+  ui.feedback.textContent = message;
+  if (feedbackTimer) clearTimeout(feedbackTimer);
+  feedbackTimer = setTimeout(() => {
+    feedbackTimer = null;
+    if (ui) ui.feedback.textContent = "";
+  }, 2_600);
+}
+
+async function copyText(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to textarea fallback.
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    area.style.pointerEvents = "none";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    const ok = typeof document.execCommand === "function" && document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function activeDirectoryOrigin(): string {
+  return (config.directoryRelay.trim() || config.relay.trim()).trim();
+}
+
+function updateConfig(patch: Partial<Omit<StreamSyncConfig, "enabled">>): void {
+  if (!ctx) return;
+  config = normalizeConfig({ ...config, ...patch });
+  syncConfigUI();
+  void Promise.resolve(ctx.setConfig(patch)).catch((err: unknown) => {
+    showFeedback(`Could not save settings: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
+
+function syncConfigUI(): void {
+  if (!ui) return;
+  for (const button of ui.modeButtons) {
+    const active = button.dataset.mode === config.mode;
+    button.classList.toggle("ss-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+  if (document.activeElement !== ui.relayInput) ui.relayInput.value = config.relay;
+  if (document.activeElement !== ui.directoryInput) ui.directoryInput.value = config.directoryRelay;
+  if (document.activeElement !== ui.roomInput) ui.roomInput.value = config.room;
+  if (document.activeElement !== ui.secretInput) ui.secretInput.value = config.masterSecret;
+  ui.streamMode.checked = config.streamMode;
+  ui.listed.checked = config.listed;
+  ui.tagSelect.value = config.tag;
+  const invite = buildInviteLink(config.room, config.relay);
+  ui.inviteText.textContent = invite || "Set a valid room and relay to create an invite link.";
+  ui.copyInvite.disabled = invite.length === 0;
+  ui.inviteText.title = invite;
+  ui.root.classList.toggle("ss-mode-off", config.mode === "off");
+  if (!config.mode || config.mode === "off") {
+    // Keep the panel visible so the mode can be changed back.
+  }
+}
+
+function renderStatus(): void {
+  if (!ui) return;
+  const s = status;
+  const modeLabel =
+    config.mode === "host" ? "Host" : config.mode === "listener" ? "Listener" : "Off";
+  if (!s) {
+    ui.statusSummary.textContent = `${modeLabel} — waiting for backend status…`;
+    ui.dot.className = "ss-dot ss-dot-idle";
+    ui.statusDetails.innerHTML = "";
+    ui.errorLine.textContent = "";
+    return;
+  }
+  const stateLabel = s.running ? "running" : "stopped";
+  const connectedLabel = s.connected ? "connected" : "disconnected";
+  ui.statusSummary.textContent = `${modeLabel} ${stateLabel} · ${connectedLabel} · ${s.transport}`;
+  ui.dot.className = `ss-dot ${
+    s.error ? "ss-dot-error" : s.running && s.connected ? "ss-dot-live" : s.running ? "ss-dot-warn" : "ss-dot-idle"
+  }`;
+  const rows: Array<[string, string]> = [
+    ["Room", s.room || "(unset)"],
+    ["Relay", s.relay || "(unset)"],
+    ["Directory relay", s.directoryRelay || "(unset)"],
+    ["Transport", `${s.transport}${s.connected ? "" : " (offline)"}`],
+    [
+      "Clock",
+      s.clockSynced
+        ? `synced · offset ${s.clockOffsetMs >= 0 ? "+" : ""}${s.clockOffsetMs.toFixed(0)}ms${s.rttMs !== null ? ` · rtt ${s.rttMs.toFixed(0)}ms` : ""}`
+        : "not synced",
+    ],
+    ["Drift", s.driftS === null ? "—" : `${s.driftS >= 0 ? "+" : ""}${s.driftS.toFixed(2)}s`],
+    ["Stream Mode", s.streamMode ? `on (${STREAM_MODE_OFFSET_S.toFixed(1)}s offset)` : "off"],
+    ["Manual pause", s.manualPause ? "yes" : "no"],
+    ["Seq / packet", `${s.lastSeq}${s.lastPacketAt ? ` · ${new Date(s.lastPacketAt).toLocaleTimeString()}` : ""}`],
+    ["Listeners", s.listeners === null ? "—" : String(s.listeners)],
+    ["Relay version", s.relayVersion ? `${s.relayVersion}${s.minPluginVersion ? ` (min plugin ${s.minPluginVersion})` : ""}` : "—"],
+    ["Applying remote", s.applyingRemote ? "yes" : "no"],
+  ];
+  ui.statusDetails.innerHTML = rows
+    .map(
+      ([label, value]) =>
+        `<div class="ss-status-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`,
+    )
+    .join("");
+  ui.errorLine.textContent = s.error ?? "";
+  ui.errorLine.style.display = s.error ? "block" : "none";
+}
+
+function renderDirectory(): void {
+  if (!ui) return;
+  const origin = activeDirectoryOrigin();
+  ui.directoryOriginText.textContent = origin
+    ? `Browsing ${directoryOrigin || origin}`
+    : "Set a relay or directory origin to browse.";
+
+  for (const button of ui.sortButtons) {
+    button.classList.toggle("ss-active", button.dataset.sort === directorySort);
+    button.setAttribute("aria-pressed", button.dataset.sort === directorySort ? "true" : "false");
+  }
+  for (const pill of ui.tagPills) {
+    const active = (pill.dataset.tag ?? "all") === directoryTag;
+    pill.classList.toggle("ss-active", active);
+    pill.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+
+  const list = ui.directoryList;
+  list.textContent = "";
+  if (directoryLoading) {
+    const loading = document.createElement("div");
+    loading.className = "ss-empty";
+    loading.textContent = "Loading public directory…";
+    list.appendChild(loading);
+    return;
+  }
+  if (directoryError) {
+    const error = document.createElement("div");
+    error.className = "ss-empty ss-empty-error";
+    error.textContent = directoryError;
+    list.appendChild(error);
+    return;
+  }
+  if (!directory) {
+    const empty = document.createElement("div");
+    empty.className = "ss-empty";
+    empty.textContent = origin
+      ? "Press Refresh to load the public directory."
+      : "Enter a relay or directory origin first.";
+    list.appendChild(empty);
+    return;
+  }
+
+  const rooms = directory.rooms.filter(
+    (entry) => directoryTag === "all" || entry.tag === directoryTag,
+  );
+  const sorted = [...rooms].sort((a, b) => {
+    if (directorySort === "popular") {
+      const diff = (b.listeners ?? 0) - (a.listeners ?? 0);
+      if (diff !== 0) return diff;
+    }
+    if (b.started_at !== a.started_at) return b.started_at - a.started_at;
+    return a.room.localeCompare(b.room);
+  });
+
+  if (sorted.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "ss-empty";
+    empty.textContent =
+      directory.rooms.length === 0
+        ? "No live rooms listed right now."
+        : "No rooms match this genre filter.";
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const entry of sorted) {
+    const card = document.createElement("div");
+    card.className = "ss-directory-card";
+
+    const head = document.createElement("div");
+    head.className = "ss-directory-head";
+    const roomName = document.createElement("strong");
+    roomName.textContent = entry.room;
+    const badge = document.createElement("span");
+    badge.className = `ss-badge ${entry.verified ? "ss-badge-verified" : "ss-badge-community"}`;
+    badge.textContent = entry.verified ? "Verified" : "Community Relay";
+    head.append(roomName, badge);
+
+    const meta = document.createElement("div");
+    meta.className = "ss-directory-meta";
+    const bits = [
+      tagLabel(entry.tag),
+      entry.status === "live" ? "live" : entry.status,
+    ];
+    if (typeof entry.listeners === "number") {
+      bits.push(`${entry.listeners} listener${entry.listeners === 1 ? "" : "s"}`);
+    }
+    try {
+      bits.push(new URL(entry.relay_url).host);
+    } catch {
+      bits.push(entry.relay_url);
+    }
+    meta.textContent = bits.join(" · ");
+
+    const nowPlaying = document.createElement("div");
+    nowPlaying.className = "ss-directory-now";
+    nowPlaying.textContent = entry.now_playing || "Nothing playing";
+    nowPlaying.title = entry.now_playing || "Nothing playing";
+
+    const actions = document.createElement("div");
+    actions.className = "ss-directory-actions";
+    const join = document.createElement("button");
+    join.type = "button";
+    join.className = "ss-button ss-button-primary ss-small";
+    join.textContent = "Join as Listener";
+    join.addEventListener("click", () => {
+      void joinDirectoryEntry(entry);
+    });
+    actions.appendChild(join);
+
+    card.append(head, meta, nowPlaying, actions);
+    list.appendChild(card);
+  }
+}
+
+async function joinDirectoryEntry(entry: DirectoryEntry): Promise<void> {
+  const origin = activeDirectoryOrigin();
+  config = normalizeConfig({
+    ...config,
+    mode: "listener",
+    room: entry.room,
+    relay: entry.relay_url,
+    directoryRelay: config.directoryRelay.trim() || origin,
+  });
+  syncConfigUI();
+  if (ctx) {
+    try {
+      await ctx.setConfig({
+        mode: "listener",
+        room: entry.room,
+        relay: entry.relay_url,
+        directoryRelay: config.directoryRelay,
+      });
+      showFeedback(`Joining ${entry.room} as listener…`);
+    } catch (err) {
+      showFeedback(`Could not join room: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
+async function loadDirectory(): Promise<void> {
+  if (!ctx) return;
+  const chosen = activeDirectoryOrigin();
+  if (!chosen) {
+    directoryOrigin = "";
+    directory = null;
+    directoryError = null;
+    directoryLoading = false;
+    renderDirectory();
+    return;
+  }
+  directoryOrigin = chosen;
+  directoryLoading = true;
+  directoryError = null;
+  renderDirectory();
+  try {
+    const result = (await ctx.ipc.invoke(IPC.fetchDirectory, chosen)) as DirectoryFetchResult;
+    if (result.ok && result.payload) {
+      directory = result.payload;
+      directoryOrigin = result.origin ?? chosen;
+      directoryError = null;
+    } else {
+      directory = null;
+      directoryError = result.error ?? "Directory request failed.";
+    }
+  } catch (err) {
+    directory = null;
+    directoryError = `Directory request failed: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    directoryLoading = false;
+    renderDirectory();
+  }
+}
+
+function createPanel(): void {
+  if (panel) panel.remove();
+  panel = document.createElement("div");
+  panel.id = "stream-sync-panel";
+  panel.className = "stream-sync-panel";
+
+  const tagOptions = DIRECTORY_TAGS.map(
+    (tag) => `<option value="${tag}">${escapeHtml(tagLabel(tag))}</option>`,
+  ).join("");
+  const pills = [
+    `<button type="button" class="ss-pill ss-active" data-tag="all" aria-pressed="true">All</button>`,
+    ...DIRECTORY_TAGS.map(
+      (tag) =>
+        `<button type="button" class="ss-pill" data-tag="${tag}" aria-pressed="false">${escapeHtml(tagLabel(tag))}</button>`,
+    ),
+  ].join("");
+
+  panel.innerHTML = `
+    <div class="ss-header">
+      <div class="ss-title-wrap">
+        <span class="ss-dot ss-dot-idle" data-el="dot"></span>
+        <div>
+          <div class="ss-title">StreamSync</div>
+          <div class="ss-summary" data-el="statusSummary">Initializing…</div>
+        </div>
+      </div>
+      <button type="button" class="ss-icon-button" data-el="collapse" aria-label="Collapse StreamSync panel" title="Collapse panel">−</button>
+    </div>
+    <div class="ss-body" data-el="body">
+      <div class="ss-section">
+        <div class="ss-label">Mode</div>
+        <div class="ss-segmented" role="group" aria-label="StreamSync mode">
+          <button type="button" class="ss-mode" data-mode="off" aria-pressed="false">Off</button>
+          <button type="button" class="ss-mode" data-mode="host" aria-pressed="false">Host</button>
+          <button type="button" class="ss-mode" data-mode="listener" aria-pressed="false">Listener</button>
+        </div>
+      </div>
+
+      <div class="ss-section">
+        <label class="ss-field"><span>Relay origin</span>
+          <input type="url" data-el="relayInput" placeholder="https://relay.example.com" spellcheck="false" autocomplete="off" />
+        </label>
+        <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
+          <input type="url" data-el="directoryInput" placeholder="https://directory.example.com" spellcheck="false" autocomplete="off" />
+        </label>
+        <label class="ss-field"><span>Room ID</span>
+          <div class="ss-row">
+            <input type="text" data-el="roomInput" placeholder="chill-room" maxlength="32" spellcheck="false" autocomplete="off" />
+            <button type="button" class="ss-button ss-small" data-el="generateRoom">Generate</button>
+          </div>
+        </label>
+        <div class="ss-invite-row">
+          <button type="button" class="ss-button ss-small" data-el="copyInvite">Copy Invite Link</button>
+          <code class="ss-invite-text" data-el="inviteText"></code>
+        </div>
+        <label class="ss-field"><span>Master secret <em>(host only, never sent)</em></span>
+          <div class="ss-row">
+            <input type="password" data-el="secretInput" placeholder="local host secret" spellcheck="false" autocomplete="off" />
+            <button type="button" class="ss-button ss-small" data-el="generateSecret">Generate</button>
+          </div>
+        </label>
+      </div>
+
+      <div class="ss-section">
+        <label class="ss-check">
+          <input type="checkbox" data-el="streamMode" />
+          <span><strong>Stream Mode</strong> (-2.5s offset)</span>
+        </label>
+        <div class="ss-host-options">
+          <label class="ss-check">
+            <input type="checkbox" data-el="listed" />
+            <span>List in Public Directory</span>
+          </label>
+          <label class="ss-field ss-inline-field"><span>Genre tag</span>
+            <select data-el="tagSelect">${tagOptions}</select>
+          </label>
+        </div>
+      </div>
+
+      <div class="ss-section">
+        <div class="ss-section-head">
+          <div class="ss-label">Public Directory</div>
+          <button type="button" class="ss-button ss-small" data-el="refreshDirectory">Refresh</button>
+        </div>
+        <div class="ss-directory-origin" data-el="directoryOriginText"></div>
+        <div class="ss-pills-row">
+          <div class="ss-pills" role="group" aria-label="Directory sort">
+            <button type="button" class="ss-pill ss-active" data-sort="popular" aria-pressed="true">Popular</button>
+            <button type="button" class="ss-pill" data-sort="new" aria-pressed="false">New</button>
+          </div>
+        </div>
+        <div class="ss-pills ss-pills-wrap" role="group" aria-label="Genre filter">${pills}</div>
+        <div class="ss-directory-list" data-el="directoryList"></div>
+      </div>
+
+      <div class="ss-section">
+        <div class="ss-label">Status</div>
+        <div class="ss-details" data-el="statusDetails"></div>
+        <div class="ss-error" data-el="errorLine" style="display:none"></div>
+      </div>
+
+      <div class="ss-footer">
+        <button type="button" class="ss-button ss-small" data-el="copyDebug">Copy Debug Info</button>
+        <span class="ss-feedback" data-el="feedback"></span>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(panel);
+  const root = panel;
+  const modeButtons = Array.from(
+    root.querySelectorAll<HTMLButtonElement>(".ss-mode"),
+  );
+  const sortButtons = Array.from(
+    root.querySelectorAll<HTMLButtonElement>("[data-sort]"),
+  );
+  const tagPills = Array.from(
+    root.querySelectorAll<HTMLButtonElement>(".ss-pill[data-tag]"),
+  );
+  ui = {
+    root,
+    body: requireEl<HTMLElement>(root, '[data-el="body"]'),
+    collapse: requireEl<HTMLButtonElement>(root, '[data-el="collapse"]'),
+    dot: requireEl<HTMLElement>(root, '[data-el="dot"]'),
+    modeButtons,
+    statusSummary: requireEl<HTMLElement>(root, '[data-el="statusSummary"]'),
+    statusDetails: requireEl<HTMLElement>(root, '[data-el="statusDetails"]'),
+    errorLine: requireEl<HTMLElement>(root, '[data-el="errorLine"]'),
+    relayInput: requireEl<HTMLInputElement>(root, '[data-el="relayInput"]'),
+    directoryInput: requireEl<HTMLInputElement>(root, '[data-el="directoryInput"]'),
+    roomInput: requireEl<HTMLInputElement>(root, '[data-el="roomInput"]'),
+    generateRoom: requireEl<HTMLButtonElement>(root, '[data-el="generateRoom"]'),
+    secretInput: requireEl<HTMLInputElement>(root, '[data-el="secretInput"]'),
+    generateSecret: requireEl<HTMLButtonElement>(root, '[data-el="generateSecret"]'),
+    copyInvite: requireEl<HTMLButtonElement>(root, '[data-el="copyInvite"]'),
+    inviteText: requireEl<HTMLElement>(root, '[data-el="inviteText"]'),
+    streamMode: requireEl<HTMLInputElement>(root, '[data-el="streamMode"]'),
+    listed: requireEl<HTMLInputElement>(root, '[data-el="listed"]'),
+    tagSelect: requireEl<HTMLSelectElement>(root, '[data-el="tagSelect"]'),
+    directoryOriginText: requireEl<HTMLElement>(root, '[data-el="directoryOriginText"]'),
+    refreshDirectory: requireEl<HTMLButtonElement>(root, '[data-el="refreshDirectory"]'),
+    sortButtons,
+    tagPills,
+    directoryList: requireEl<HTMLElement>(root, '[data-el="directoryList"]'),
+    copyDebug: requireEl<HTMLButtonElement>(root, '[data-el="copyDebug"]'),
+    feedback: requireEl<HTMLElement>(root, '[data-el="feedback"]'),
+  };
+
+  for (const button of modeButtons) {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.mode;
+      if (mode === "off" || mode === "host" || mode === "listener") {
+        updateConfig({ mode });
+      }
+    });
+  }
+  ui.relayInput.addEventListener("change", () => {
+    updateConfig({ relay: ui?.relayInput.value.trim() ?? "" });
+  });
+  ui.directoryInput.addEventListener("change", () => {
+    updateConfig({ directoryRelay: ui?.directoryInput.value.trim() ?? "" });
+  });
+  ui.roomInput.addEventListener("change", () => {
+    updateConfig({ room: (ui?.roomInput.value ?? "").trim().toLowerCase() });
+  });
+  ui.generateRoom.addEventListener("click", () => {
+    updateConfig({ room: randomRoomId() });
+  });
+  ui.secretInput.addEventListener("change", () => {
+    updateConfig({ masterSecret: ui?.secretInput.value.trim() ?? "" });
+  });
+  ui.generateSecret.addEventListener("click", () => {
+    updateConfig({ masterSecret: randomHex(24) });
+  });
+  ui.copyInvite.addEventListener("click", () => {
+    const link = buildInviteLink(config.room, config.relay);
+    if (!link) {
+      showFeedback("Set a valid room and relay first.");
+      return;
+    }
+    void copyText(link).then((ok) => showFeedback(ok ? "Invite link copied." : "Could not copy invite link."));
+  });
+  ui.streamMode.addEventListener("change", () => {
+    updateConfig({ streamMode: ui?.streamMode.checked ?? false });
+  });
+  ui.listed.addEventListener("change", () => {
+    updateConfig({ listed: ui?.listed.checked ?? false });
+  });
+  ui.tagSelect.addEventListener("change", () => {
+    const value = ui?.tagSelect.value ?? "";
+    if (DIRECTORY_TAGS.includes(value as DirectoryTag)) {
+      updateConfig({ tag: value as DirectoryTag });
+    }
+  });
+  ui.refreshDirectory.addEventListener("click", () => {
+    void loadDirectory();
+  });
+  for (const button of sortButtons) {
+    button.addEventListener("click", () => {
+      const sort = button.dataset.sort;
+      if (sort === "popular" || sort === "new") {
+        directorySort = sort;
+        renderDirectory();
+      }
+    });
+  }
+  for (const pill of tagPills) {
+    pill.addEventListener("click", () => {
+      const tag = pill.dataset.tag ?? "all";
+      directoryTag =
+        tag === "all" ? "all" : DIRECTORY_TAGS.includes(tag as DirectoryTag)
+          ? (tag as DirectoryTag)
+          : "all";
+      renderDirectory();
+    });
+  }
+  ui.copyDebug.addEventListener("click", () => {
+    void (async () => {
+      if (!ctx) return;
+      let info = "";
+      try {
+        info = String(await ctx.ipc.invoke(IPC.getDebugInfo));
+      } catch {
+        info = status ? JSON.stringify(status, null, 2) : "No status available";
+      }
+      const ok = await copyText(info);
+      showFeedback(ok ? "Debug info copied." : "Could not copy debug info.");
+    })();
+  });
+  ui.collapse.addEventListener("click", () => {
+    const collapsed = root.classList.toggle("ss-collapsed");
+    ui!.collapse.textContent = collapsed ? "+" : "−";
+    ui!.collapse.setAttribute("aria-label", collapsed ? "Expand StreamSync panel" : "Collapse StreamSync panel");
+  });
+
+  syncConfigUI();
+  renderStatus();
+  renderDirectory();
+}
+
+function openPanel(): void {
+  if (!ui) return;
+  ui.root.classList.remove("ss-collapsed");
+  ui.root.style.display = "";
+  ui.collapse.textContent = "−";
+  ui.collapse.setAttribute("aria-label", "Collapse StreamSync panel");
+}
+
+// ---------------------------------------------------------------------------
+// Renderer lifecycle
+// ---------------------------------------------------------------------------
+
+async function startRenderer(context: RendererContext<StreamSyncConfig>): Promise<void> {
+  ctx = context;
+  config = normalizeConfig(await context.getConfig());
+  status = null;
+  applyingRemote = false;
+  remoteGuardUntil = 0;
+  rateAdjusted = false;
+  pendingLoad = null;
+  hasTrackIdentity = false;
+  lastVideoId = null;
+  lastTitle = null;
+  directory = null;
+  directoryOrigin = "";
+  directoryLoading = false;
+  directoryError = null;
+
+  attachDomListeners();
+  createPanel();
+
+  context.ipc.on(IPC.status, (raw: unknown) => {
+    if (!isRecord(raw)) return;
+    status = raw as unknown as EngineStatus;
+    renderStatus();
+  });
+  context.ipc.on(IPC.requestSnapshot, (requestId: unknown) => {
+    handleSnapshotRequest(requestId);
+  });
+  context.ipc.on(IPC.applyRemote, (raw: unknown) => {
+    void handleApplyRemote(raw);
+  });
+  context.ipc.on(IPC.openPanel, (section: unknown) => {
+    openPanel();
+    if (section === "directory") {
+      ui?.directoryList.scrollIntoView?.({ block: "nearest" });
+    }
+  });
+
+  try {
+    const initial = (await context.ipc.invoke(IPC.getStatus)) as unknown;
+    if (isRecord(initial)) status = initial as unknown as EngineStatus;
+  } catch {
+    // Backend not ready yet; status events will populate the panel.
+  }
+
+  syncConfigUI();
+  renderStatus();
+  renderDirectory();
+  emitPlayerEvent("state");
+  if (activeDirectoryOrigin()) void loadDirectory();
+}
+
+function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
+  if (remoteReleaseTimer) {
+    clearTimeout(remoteReleaseTimer);
+    remoteReleaseTimer = null;
+  }
+  if (feedbackTimer) {
+    clearTimeout(feedbackTimer);
+    feedbackTimer = null;
+  }
+  detachDomListeners();
+  for (const channel of [
+    IPC.status,
+    IPC.requestSnapshot,
+    IPC.applyRemote,
+    IPC.openPanel,
+  ]) {
+    context.ipc.removeAllListeners(channel);
+  }
+  if (rateAdjusted) {
+    setPlaybackRate(1);
+    rateAdjusted = false;
+  }
+  if (panel) {
+    panel.remove();
+    panel = null;
+  }
+  ui = null;
+  playerApi = null;
+  apiListenersAttached = false;
+  pendingLoad = null;
+  applyingRemote = false;
+  remoteGuardUntil = 0;
+  status = null;
+  directory = null;
+  directoryOrigin = "";
+  directoryLoading = false;
+  directoryError = null;
+  hasTrackIdentity = false;
+  lastVideoId = null;
+  lastTitle = null;
+  ctx = null;
+}
+
+function onConfigChange(newConfig: StreamSyncConfig): void {
+  const previousOrigin = activeDirectoryOrigin();
+  config = normalizeConfig(newConfig);
+  syncConfigUI();
+  renderStatus();
+  const nextOrigin = activeDirectoryOrigin();
+  if (nextOrigin && nextOrigin !== previousOrigin) {
+    void loadDirectory();
+  } else if (!nextOrigin && directory !== null) {
+    directory = null;
+    directoryOrigin = "";
+    directoryError = null;
+    renderDirectory();
+  }
+}
+
+function onPlayerApiReady(api: MusicPlayer): void {
+  playerApi = api;
+  if (!apiListenersAttached && typeof api.addEventListener === "function") {
+    apiListenersAttached = true;
+    api.addEventListener("videodatachange", () => {
+      window.setTimeout(() => emitPlayerEvent("state"), 0);
+    });
+  }
+  if (pendingLoad && typeof api.loadVideoById === "function") {
+    const load = pendingLoad;
+    pendingLoad = null;
+    try {
+      api.loadVideoById(load.videoId, load.startSeconds, "default");
+    } catch {
+      // Ignore player API load errors; the backend will correct on next tick.
+    }
+  }
+  window.setTimeout(() => emitPlayerEvent("state"), 0);
+}
+
+export const renderer = createRenderer<{}, StreamSyncConfig>({
+  start: startRenderer,
+  stop: stopRenderer,
+  onConfigChange,
+  onPlayerApiReady,
+});

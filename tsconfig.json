@@ -11,7 +11,14 @@
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "noUncheckedIndexedAccess": true,
-    "types": []
+    "types": [],
+    "paths": {
+      "@/utils": ["./plugin/_pear-shims/utils.ts"],
+      "@/types/plugins": ["./plugin/_pear-shims/plugins.ts"],
+      "@/types/contexts": ["./plugin/_pear-shims/contexts.ts"],
+      "@/types/music-player": ["./plugin/_pear-shims/music-player.ts"],
+      "electron": ["./plugin/_pear-shims/electron.ts"]
+    }
   },
-  "include": ["shared", "relay/src", "bridge/src"]
+  "include": ["shared", "relay/src", "bridge/src", "plugin"]
 }
