@@ -27,8 +27,8 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
    - The relay defaults to the community instance at
      `https://streamsync-relay.streamsync-app.workers.dev`. Point it at your own
      relay (or `http://127.0.0.1:8787` for local dev) in Settings if needed.
-   - Hosts can toggle **Stream Mode** (applies a −2.5 s offset so listeners start
-     slightly ahead of the host's live position) and **List in public directory**
+   - Hosts can toggle **Stream Mode** (applies a −2.5 s offset so listeners trail
+     2.5 s behind the host's live position to match Discord/Twitch stream delay) and **List in public directory**
      with a genre tag.
 4. Invite others with **Copy Invite Link** — it produces
    `https://streamsync.app/?room=<id>&relay=<origin>`, which opens the join page
@@ -85,8 +85,8 @@ passed with `--pear-token` or the `PEAR_API_TOKEN` / `PEAR_TOKEN` environment va
 - **Listener sync** — RTT-based clock-offset estimation plus three-tier drift
   correction with hysteresis: under 1.5 s is ignored, 1.5–4.0 s applies a gentle
   rate adjustment (0.95×/1.05×) until within 0.3 s, and larger jumps hard-seek.
-- **Stream Mode** — hosts apply a −2.5 s offset so listeners start slightly ahead,
-  smoothing out live playback jitter.
+- **Stream Mode** — hosts apply a −2.5 s offset so listeners trail 2.5 s behind the host,
+  aligning audio with Discord/Twitch stream delay.
 
 ## Invite page / custom domain
 
