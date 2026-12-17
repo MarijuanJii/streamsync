@@ -8,6 +8,7 @@
  * MediaSession helper (those are later phases).
  *
  *   --mode host|listener --room <id> --relay <origin> [--key <master_secret>] [--offset 0]
+ *   [--pear-token <jwt>]
  *
  * Host:     event-driven publishing (track_change/play/pause immediate,
  *           seek debounced 250ms, 45s keepalive).
@@ -24,10 +25,11 @@ import {
   validateRelayOrigin,
   type HostStatePublish,
   type RoomStatePacket,
-} from "../../shared/protocol";
+} from "../../shared/protocol.ts";
 
 declare const process: {
   argv: string[];
+  env: Record<string, string | undefined>;
   exit(code?: number): never;
   on(event: string, listener: () => void): void;
 };
@@ -42,6 +44,7 @@ interface CliArgs {
   relay: string;
   key: string | null;
   offset: number; // seconds, default 0 (Stream Mode would pass -2.5)
+  pearToken: string | null;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -68,7 +71,9 @@ function parseArgs(argv: string[]): CliArgs {
   const offsetRaw = values.get("offset");
   const offset = offsetRaw === undefined ? 0 : Number(offsetRaw);
   if (!Number.isFinite(offset)) throw new Error("invalid --offset (seconds)");
-  return { mode, room, relay, key: values.get("key") ?? null, offset };
+  const pearToken =
+    values.get("pear-token") ?? process.env.PEAR_API_TOKEN ?? process.env.PEAR_TOKEN ?? null;
+  return { mode, room, relay, key: values.get("key") ?? null, offset, pearToken };
 }
 
 // ---------------------------------------------------------------------------
@@ -77,6 +82,64 @@ function parseArgs(argv: string[]): CliArgs {
 
 const PEAR_BASE = "http://127.0.0.1:26538";
 const PEAR_WS_URL = "ws://127.0.0.1:26538/api/v1/ws";
+const PEAR_CLIENT_ID = "streamsync-bridge";
+
+// Pear Desktop API Server auth (AUTH_AT_FIRST by default):
+// - REST: /api/* needs `Authorization: Bearer <JWT>` (HS256, payload {id,iat}).
+// - WS:   /api/v1/ws needs `?token=<JWT>`; missing/invalid closes with 1008.
+// - Obtain a token via POST /auth/{id} (outside /api), which prompts the user
+//   once and returns { accessToken }. AUTH_AT_FIRST vs NONE is detected from
+//   the 401 on an unauthenticated probe; NONE needs no token at all.
+let pearAccessToken: string | null = null;
+let pearAuthPromise: Promise<string | null> | null = null;
+
+function setPearAccessToken(token: string | null): void {
+  pearAccessToken = token && token.trim().length > 0 ? token.trim() : null;
+  pearAuthPromise = pearAccessToken ? Promise.resolve(pearAccessToken) : null;
+}
+
+async function pearNeedsAuth(): Promise<boolean> {
+  const res = await fetch(`${PEAR_BASE}/api/v1/song`);
+  if (res.status === 204) return false;
+  if (res.status === 401) return true;
+  if (res.ok) return false;
+  throw new Error(`Pear API Server unexpected HTTP ${res.status} on 127.0.0.1:26538`);
+}
+
+async function requestPearAccessToken(): Promise<string> {
+  const res = await fetch(`${PEAR_BASE}/auth/${encodeURIComponent(PEAR_CLIENT_ID)}`, { method: "POST" });
+  if (res.status === 403) {
+    throw new Error("Pear API access denied — allow StreamSync in the Pear Desktop prompt and retry");
+  }
+  if (!res.ok) throw new Error(`Pear API auth failed: HTTP ${res.status}`);
+  const body = asRecord(await res.json());
+  const token = pickString(body.accessToken, body.access_token);
+  if (!token) throw new Error("Pear API auth response missing accessToken");
+  return token;
+}
+
+async function ensurePearAuth(): Promise<string | null> {
+  if (pearAccessToken) return pearAccessToken;
+  if (!pearAuthPromise) {
+    pearAuthPromise = (async () => {
+      if (!(await pearNeedsAuth())) return null;
+      const token = await requestPearAccessToken();
+      pearAccessToken = token;
+      return token;
+    })().catch((err: unknown) => {
+      pearAuthPromise = null;
+      throw err;
+    });
+  }
+  return pearAuthPromise;
+}
+
+async function pearFetch(path: string, init?: RequestInit): Promise<Response> {
+  const token = await ensurePearAuth();
+  const headers = new Headers(init?.headers);
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  return fetch(`${PEAR_BASE}${path}`, { ...init, headers });
+}
 
 interface PearSnapshot {
   video_id: string | null;
@@ -107,25 +170,40 @@ function pickNumber(...values: unknown[]): number | null {
   return null;
 }
 
-/** Best-effort normalization of the API Server state payloads into a snapshot. */
+/** Normalize the API Server song / PLAYER_INFO payloads into a snapshot. */
 function snapshotFromPayload(payload: unknown, fallback?: PearSnapshot): PearSnapshot {
   const root = asRecord(payload);
   const playerState = asRecord(root.state ?? root.playerState ?? root.player ?? root);
-  const song = asRecord(root.song ?? root.songInfo ?? playerState.song ?? playerState.songInfo);
+  // GET /api/v1/song returns the song fields at the root; WS envelopes wrap
+  // them in `song` (PLAYER_INFO, VIDEO_CHANGED) with player state alongside.
+  const song = asRecord(root.song ?? root.songInfo ?? playerState.song ?? playerState.songInfo ?? root);
   const track = asRecord(song.track ?? playerState.track);
   const pos =
     pickNumber(
       playerState.position,
+      root.position,
+      playerState.elapsedSeconds,
+      root.elapsedSeconds,
+      song.elapsedSeconds,
       playerState.currentTime,
       playerState.pos,
-      (root as { position?: unknown }).position,
     ) ?? fallback?.pos ?? 0;
   const duration =
-    pickNumber(song.duration, playerState.duration, track.duration, song.lengthSeconds) ?? fallback?.duration_s ?? null;
+    pickNumber(
+      song.songDuration,
+      playerState.songDuration,
+      song.duration,
+      playerState.duration,
+      track.duration,
+      song.lengthSeconds,
+    ) ?? fallback?.duration_s ?? null;
   const title = pickString(song.title, track.title, playerState.title) ?? fallback?.title ?? null;
   const artist = pickString(song.artist, track.artist, playerState.artist) ?? fallback?.artist ?? null;
   let isPlaying = fallback?.is_playing ?? false;
   if (typeof playerState.isPlaying === "boolean") isPlaying = playerState.isPlaying;
+  else if (typeof root.isPlaying === "boolean") isPlaying = root.isPlaying;
+  else if (typeof song.isPaused === "boolean") isPlaying = !song.isPaused;
+  else if (typeof playerState.isPaused === "boolean") isPlaying = !playerState.isPaused;
   else if (typeof playerState.paused === "boolean") isPlaying = !playerState.paused;
   else if (typeof playerState.playing === "boolean") isPlaying = playerState.playing;
   const isAd = `${artist ?? ""} ${title ?? ""}`.toLowerCase().includes("advertisement");
@@ -135,7 +213,12 @@ function snapshotFromPayload(payload: unknown, fallback?: PearSnapshot): PearSna
       fallback?.video_id ??
       null,
     next_video_id:
-      pickString(song.nextVideoId, playerState.nextVideoId, playerState.next_video_id) ??
+      pickString(
+        song.nextVideoId,
+        root.nextVideoId,
+        playerState.nextVideoId,
+        playerState.next_video_id,
+      ) ??
       fallback?.next_video_id ??
       null,
     artist,
@@ -147,41 +230,112 @@ function snapshotFromPayload(payload: unknown, fallback?: PearSnapshot): PearSna
   };
 }
 
-async function fetchPearSnapshot(fallback?: PearSnapshot): Promise<PearSnapshot> {
-  for (const path of ["/api/v1/state", "/api/v1/player/state", "/api/v1/player"]) {
-    try {
-      const res = await fetch(`${PEAR_BASE}${path}`);
-      if (res.ok) return snapshotFromPayload(await res.json(), fallback);
-    } catch {
-      // Try the next documented shape.
-    }
+function idleSnapshot(): PearSnapshot {
+  return {
+    video_id: null,
+    next_video_id: null,
+    artist: null,
+    title: null,
+    duration_s: null,
+    pos: 0,
+    is_playing: false,
+    status: "idle",
+  };
+}
+
+async function fetchPearNextVideoId(): Promise<string | null> {
+  try {
+    const res = await pearFetch("/api/v1/queue/next");
+    if (res.status !== 200) return null;
+    const body = asRecord(await res.json());
+    return pickString(body.videoId, body.video_id);
+  } catch {
+    return null;
   }
-  if (!fallback) throw new Error("Pear API Server unreachable on 127.0.0.1:26538 (is the API Server plugin enabled?)");
+}
+
+async function fetchPearSnapshot(fallback?: PearSnapshot): Promise<PearSnapshot> {
+  let lastStatus: number | null = null;
+  for (const path of ["/api/v1/song", "/api/v1/song-info"]) {
+    let res: Response;
+    try {
+      res = await pearFetch(path);
+    } catch (err) {
+      if (!fallback) throw err;
+      return fallback;
+    }
+    if (res.status === 204) return idleSnapshot(); // no song playing
+    if (res.ok) {
+      const snapshot = snapshotFromPayload(await res.json(), fallback);
+      const nextVideoId = await fetchPearNextVideoId();
+      if (nextVideoId) snapshot.next_video_id = nextVideoId;
+      return snapshot;
+    }
+    lastStatus = res.status;
+  }
+  if (!fallback) {
+    throw new Error(
+      `Pear API Server request failed (HTTP ${lastStatus ?? "?"}) on 127.0.0.1:26538 (is the API Server plugin enabled?)`,
+    );
+  }
   return fallback;
 }
 
+const PEAR_CONTROL_ROUTES: Record<string, string> = {
+  previous: "/api/v1/previous",
+  next: "/api/v1/next",
+  play: "/api/v1/play",
+  pause: "/api/v1/pause",
+  "toggle-play": "/api/v1/toggle-play",
+  like: "/api/v1/like",
+  dislike: "/api/v1/dislike",
+  seek: "/api/v1/seek-to",
+  "seek-to": "/api/v1/seek-to",
+  "go-back": "/api/v1/go-back",
+  "go-forward": "/api/v1/go-forward",
+  shuffle: "/api/v1/shuffle",
+  "switch-repeat": "/api/v1/switch-repeat",
+  volume: "/api/v1/volume",
+  fullscreen: "/api/v1/fullscreen",
+  "toggle-mute": "/api/v1/toggle-mute",
+};
+
 async function pearControl(command: string, body?: Record<string, unknown>): Promise<boolean> {
-  const attempts: Array<{ path: string; init?: RequestInit }> = [
-    { path: `/api/v1/player/${command}`, init: body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { method: "POST" } },
-    { path: `/api/v1/${command}`, init: body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { method: "POST" } },
-  ];
-  for (const attempt of attempts) {
-    try {
-      const res = await fetch(`${PEAR_BASE}${attempt.path}`, attempt.init);
-      if (res.ok) return true;
-    } catch {
-      // Fall through to the alternate route shape.
-    }
+  const route = PEAR_CONTROL_ROUTES[command];
+  if (!route) return false; // not exposed by the API Server (e.g. playback rate, load)
+  let payload = body;
+  if (command === "seek" || command === "seek-to") {
+    const seconds = pickNumber(body?.seconds, body?.position);
+    if (seconds === null) return false;
+    payload = { seconds };
+  } else if (command === "go-back" || command === "go-forward") {
+    const seconds = pickNumber(body?.seconds, body?.position);
+    if (seconds !== null) payload = { seconds };
   }
-  return false;
+  try {
+    const res = await pearFetch(route, {
+      method: "POST",
+      ...(payload
+        ? { headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }
+        : {}),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
-function connectPearWs(onMessage: (snapshot: PearSnapshot, raw: unknown) => void): WebSocket {
-  const ws = new WebSocket(PEAR_WS_URL); // ws://127.0.0.1:26538/api/v1/ws
+async function connectPearWs(
+  onMessage: (snapshot: PearSnapshot, raw: unknown) => void,
+  getFallback: () => PearSnapshot | undefined = () => undefined,
+): Promise<WebSocket> {
+  const token = await ensurePearAuth();
+  const url = token ? `${PEAR_WS_URL}?token=${encodeURIComponent(token)}` : PEAR_WS_URL;
+  const ws = new WebSocket(url);
   ws.addEventListener("message", (event: MessageEvent) => {
     try {
       const raw: unknown = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-      onMessage(snapshotFromPayload(raw), raw);
+      onMessage(snapshotFromPayload(raw, getFallback()), raw);
     } catch {
       // Ignore non-JSON frames.
     }
@@ -200,17 +354,20 @@ function eventTypeOf(raw: unknown): string {
 // ---------------------------------------------------------------------------
 
 class RelaySession {
+  private readonly args: CliArgs;
   private readonly relayKeyPromise: Promise<string>;
 
-  constructor(
-    private readonly args: CliArgs,
-    masterSecret: string,
-  ) {
+  constructor(args: CliArgs, masterSecret: string) {
+    this.args = args;
     this.relayKeyPromise = deriveRelayKey(masterSecret);
   }
 
   get relayKey(): Promise<string> {
     return this.relayKeyPromise;
+  }
+
+  get room(): string {
+    return this.args.room;
   }
 
   async claim(): Promise<void> {
@@ -261,6 +418,8 @@ async function runHost(session: RelaySession): Promise<void> {
   let snapshot = await fetchPearSnapshot();
   let seekTimer: ReturnType<typeof setTimeout> | null = null;
   let publishing = false;
+  let lastPos = snapshot.pos;
+  let lastPosAt = Date.now();
 
   const publishNow = async (reason: string): Promise<void> => {
     if (publishing) return;
@@ -290,19 +449,43 @@ async function runHost(session: RelaySession): Promise<void> {
     seekTimer = setTimeout(() => void publishNow("seek"), 250); // seek debounced 250ms
   };
 
-  connectPearWs((next, raw) => {
-    snapshot = next;
-    const type = eventTypeOf(raw);
-    if (type.includes("seek") || type.includes("position")) scheduleSeekPublish();
-    else if (type.includes("track") || type.includes("song")) void publishNow("track_change");
-    else if (type === "play" || type.includes("play-state") || type.includes("playing")) void publishNow("play");
-    else if (type === "pause" || type.includes("paused")) void publishNow("pause");
-    else scheduleSeekPublish(); // unknown Pear events: treat as state churn, debounced
-  });
+  await connectPearWs(
+    (next, raw) => {
+      const now = Date.now();
+      const elapsedSinceLastUpdate = Math.max(0, (now - lastPosAt) / 1000);
+      const expectedPos = lastPos + elapsedSinceLastUpdate;
+      const positionDiff = Math.abs(next.pos - expectedPos);
+      snapshot = next;
+      lastPos = next.pos;
+      lastPosAt = now;
+      const type = eventTypeOf(raw);
+      if (type === "position_changed" || type.includes("seek") || type.includes("position")) {
+        // Ignore normal 1s POSITION_CHANGED ticks; only publish real seeks
+        // where the reported position jumps >1.5s from expected playback.
+        if (positionDiff > 1.5) scheduleSeekPublish();
+      } else if (type === "video_changed" || type.includes("track") || type.includes("song")) {
+        void publishNow("track_change");
+      } else if (
+        type === "player_state_changed" ||
+        type === "play" ||
+        type === "pause" ||
+        type.includes("play-state") ||
+        type.includes("playing") ||
+        type.includes("paused")
+      ) {
+        // PLAYER_STATE_CHANGED carries isPlaying/position instead of the
+        // direction in its event name; snapshot has already been merged.
+        void publishNow(snapshot.is_playing ? "play" : "pause");
+      } else {
+        scheduleSeekPublish(); // unknown Pear events: treat as state churn, debounced
+      }
+    },
+    () => snapshot,
+  );
 
   setInterval(() => void publishNow("keepalive"), 45_000); // 45s keepalive
   await publishNow("track_change");
-  console.log(`[host] live in room "${snapshot.video_id ?? ""}" — waiting for Pear events (Ctrl-C to stop)`);
+  console.log(`[host] live in room "${session.room}" — waiting for Pear events (Ctrl-C to stop)`);
   process.on("SIGINT", () => {
     void session
       .publish({ status: "idle", is_playing: false })
@@ -332,7 +515,11 @@ class ListenerSync {
   private nudgeStartedAt: number | null = null;
   private rate = 1;
 
-  constructor(private readonly offsetSec: number) {}
+  private readonly offsetSec: number;
+
+  constructor(offsetSec: number) {
+    this.offsetSec = offsetSec;
+  }
 
   /** RTT ping/pong: clock_offset = server_time - (t_send + rtt / 2). */
   handlePong(t0: number, serverStamp: number): void {
@@ -446,7 +633,7 @@ class ListenerSync {
       else if (action === "pause") await this.applyRemote(() => pearControl("pause"));
       else if (action.startsWith("seek:")) {
         const pos = Number(action.slice("seek:".length));
-        await this.applyRemote(() => pearControl("seek", { position: pos }));
+        await this.applyRemote(() => pearControl("seek", { seconds: pos }));
       } else if (action.startsWith("rate:")) {
         const rate = Number(action.slice("rate:".length));
         await this.applyRemote(() => pearControl("set-playback-rate", { rate }));
@@ -457,9 +644,15 @@ class ListenerSync {
 
 async function runListener(args: CliArgs, session: RelaySession): Promise<void> {
   const sync = new ListenerSync(args.offset);
-  connectPearWs((s) => sync.onLocalSnapshot(s));
   let snapshot = await fetchPearSnapshot().catch(() => null);
   if (snapshot) sync.onLocalSnapshot(snapshot);
+  await connectPearWs(
+    (next) => {
+      snapshot = next;
+      sync.onLocalSnapshot(next);
+    },
+    () => snapshot ?? undefined,
+  );
 
   const applyPacket = async (packet: RoomStatePacket): Promise<void> => {
     const actions = sync.onPacket(packet);
@@ -545,6 +738,7 @@ async function runListener(args: CliArgs, session: RelaySession): Promise<void> 
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
+  setPearAccessToken(args.pearToken);
   let masterSecret = args.key;
   if (!masterSecret) {
     masterSecret = randomMasterSecret();
