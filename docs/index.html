@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StreamSync — Join Room</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0d12;
+    color: #e6e8ef;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 24px;
+  }
+  .card {
+    width: 100%;
+    max-width: 520px;
+    background: #14171f;
+    border: 1px solid #262b38;
+    border-radius: 14px;
+    padding: 28px;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  h1 .accent { color: #6366f1; }
+  .sub { margin: 0 0 20px; color: #9aa1b5; font-size: 14px; }
+  .status {
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    margin-bottom: 16px;
+    border: 1px solid #262b38;
+    background: #10131a;
+  }
+  .status.ok { border-color: #2f6b46; background: #101913; }
+  .status.warn { border-color: #7a5c1e; background: #1a1610; }
+  .status.err { border-color: #7a2e2e; background: #1a1010; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+  .field {
+    flex: 1;
+    min-width: 0;
+    background: #0b0d12;
+    border: 1px solid #262b38;
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    color: #cdd3e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  button {
+    background: #6366f1;
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: #5457e0; }
+  button.secondary { background: #262b38; }
+  button.secondary:hover { background: #313849; }
+  .hint { color: #9aa1b5; font-size: 12.5px; line-height: 1.6; margin: 14px 0 0; }
+  .hint code {
+    background: #0b0d12;
+    border: 1px solid #262b38;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 12px;
+  }
+  a { color: #8b8ff5; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    background: #262b38;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity .2s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1><span class="accent">StreamSync</span> — Join Room</h1>
+  <p class="sub">Open this room in Pear Desktop to watch the host's playback in sync.</p>
+
+  <div id="status" class="status">Reading invite link…</div>
+
+  <div class="row">
+    <div class="field" id="roomField" title="Room ID">—</div>
+    <button type="button" id="copyRoom">Copy Room ID</button>
+  </div>
+  <div class="row">
+    <div class="field" id="relayField" title="Relay origin">—</div>
+    <button type="button" id="copyRelay">Copy Relay Origin</button>
+  </div>
+
+  <div class="row">
+    <button type="button" id="retryJoin">Open in Pear Desktop</button>
+    <a id="directLink" class="secondary" style="display:none" href="#"></a>
+  </div>
+
+  <p class="hint">
+    <strong>Manual setup:</strong> open StreamSync in Pear Desktop, switch to
+    <em>Listener</em>, paste the Room ID and Relay Origin above, then press
+    <em>Connect</em>. If nothing happens automatically, make sure Pear Desktop is
+    installed and try the button again.
+  </p>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var DEFAULT_RELAY = "https://streamsync-relay.streamsync-app.workers.dev";
+  var ROOM_RE = /^[a-z0-9_-]{3,32}$/;
+
+  function isPrivateOrLocalHostname(host) {
+    host = host.toLowerCase();
+    if (host === "127.0.0.1" || host === "localhost") return true;
+    if (/\.local$|\.internal$|\.lan$|\.home$/.test(host)) return true;
+    if (host.indexOf(".") < 0) return true; // single label
+    var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (m) {
+      var a = Number(m[1]), b = Number(m[2]);
+      return true; // any IPv4 literal is rejected for https relays
+    }
+    if (host.indexOf(":") >= 0) return true; // IPv6 literal
+    return false;
+  }
+
+  /** Mirrors validateRelayOrigin() in shared/protocol.ts. */
+  function validateRelayOrigin(origin, allowLocalDev) {
+    if (typeof origin !== "string" || origin.trim() === "") return null;
+    var url;
+    try { url = new URL(origin.trim()); } catch (e) { return null; }
+    if (url.username || url.password || url.search || url.hash) return null;
+    if (url.pathname !== "" && url.pathname !== "/") return null;
+    if (url.protocol === "http:") {
+      if (!allowLocalDev) return null;
+      if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") return null;
+      return url.origin;
+    }
+    if (url.protocol !== "https:") return null;
+    if (isPrivateOrLocalHostname(url.hostname)) return null;
+    return url.origin;
+  }
+
+  var statusEl = document.getElementById("status");
+  var roomField = document.getElementById("roomField");
+  var relayField = document.getElementById("relayField");
+  var toastEl = document.getElementById("toast");
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = "status" + (kind ? " " + kind : "");
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1800);
+  }
+
+  function copyText(text, label) {
+    function done(ok) { toast(ok ? label + " copied" : "Copy failed — select and copy manually"); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () { done(true); },
+        function () { fallback(); }
+      );
+    } else {
+      fallback();
+    }
+    function fallback() {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        done(ok);
+      } catch (e) {
+        done(false);
+      }
+    }
+  }
+
+  // ---- Parse the invite link -------------------------------------------------
+  var params = new URLSearchParams(window.location.search);
+  var rawRoom = (params.get("room") || "").trim().toLowerCase();
+  var rawRelay = (params.get("relay") || "").trim();
+
+  var room = ROOM_RE.test(rawRoom) ? rawRoom : null;
+  var relay = null;
+  var relayNotice = "";
+
+  if (!room) {
+    setStatus("This invite link is missing a valid room ID (expected 3–32 characters: a–z, 0–9, - or _). Ask the host to send a fresh link.", "err");
+    return;
+  }
+
+  if (!rawRelay) {
+    relay = DEFAULT_RELAY;
+    relayNotice = " No relay in the link — using the community relay.";
+  } else {
+    // http loopback relays are only accepted on local dev pages.
+    var allowLocalDev = window.location.protocol === "http:" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+    relay = validateRelayOrigin(rawRelay, allowLocalDev);
+    if (!relay) {
+      relay = DEFAULT_RELAY;
+      relayNotice = " The relay in the link was invalid — using the community relay instead.";
+    }
+  }
+
+  roomField.textContent = room;
+  relayField.textContent = relay;
+
+  var deepLink = "pear://join?room=" + encodeURIComponent(room) +
+    "&relay=" + encodeURIComponent(relay);
+
+  // ---- Attempt to open Pear Desktop ------------------------------------------
+  var opened = false;
+  function attemptOpen() {
+    if (opened) return;
+    opened = true;
+    setStatus("Opening Pear Desktop…", "");
+    // Hidden iframe avoids navigating away from the page when the scheme is unhandled.
+    var frame = document.createElement("iframe");
+    frame.style.display = "none";
+    frame.src = deepLink;
+    document.body.appendChild(frame);
+    setTimeout(function () {
+      if (frame.parentNode) frame.parentNode.removeChild(frame);
+    }, 2000);
+    // If Pear Desktop never takes focus, hint at manual setup.
+    setTimeout(function () {
+      if (!document.hasFocus || document.hasFocus()) return;
+      setStatus(
+        "If Pear Desktop didn't open automatically, use the buttons above to copy the Room ID and Relay Origin, then join manually as a Listener." + relayNotice,
+        "warn"
+      );
+    }, 1500);
+  }
+
+  document.getElementById("retryJoin").addEventListener("click", function () {
+    opened = false;
+    attemptOpen();
+  });
+
+  var direct = document.getElementById("directLink");
+  direct.href = deepLink;
+  direct.textContent = "Or open pear:// link directly";
+  direct.style.display = "";
+
+  // room matches [a-z0-9_-] and relay is a normalized URL origin, both safe
+  // to interpolate; still escape defensively before touching innerHTML.
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  statusEl.innerHTML = "Room <b>" + esc(room) + "</b> on relay <b>" + esc(relay) +
+    "</b>. Trying to open Pear Desktop…" + esc(relayNotice);
+
+  attemptOpen();
+
+  document.getElementById("copyRoom").addEventListener("click", function () {
+    copyText(room, "Room ID");
+  });
+  document.getElementById("copyRelay").addEventListener("click", function () {
+    copyText(relay, "Relay origin");
+  });
+})();
+</script>
+</body>
+</html>

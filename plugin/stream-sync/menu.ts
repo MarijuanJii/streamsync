@@ -51,6 +51,14 @@ export const menu = async (
         ctx.window.webContents.send(IPC.openPanel, "directory");
       },
     },
+    {
+      label: "Join Random Room",
+      click() {
+        // The renderer picks a random live room from the loaded directory
+        // (respecting the active genre filter) and joins it as listener.
+        ctx.window.webContents.send(IPC.openPanel, "random");
+      },
+    },
     { type: "separator" },
     {
       label: "Mode",

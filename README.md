@@ -1,0 +1,99 @@
+# StreamSync
+
+Synchronized playback for Pear Desktop: one person hosts, everyone else follows.
+StreamSync keeps listeners' play/pause/seek state aligned with the host through a
+small Cloudflare Workers relay, with drift correction so long sessions stay in sync.
+
+- **Host** — publishes playback state (track changes, play/pause, seeks) to a relay room.
+- **Listener** — subscribes to the room and mirrors the host's state, correcting clock drift.
+- **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `plugin/stream-sync/` | Pear Desktop plugin (panel UI, menu actions, config, connection lifecycle) |
+| `relay/` | Cloudflare Worker relay + Durable Object rooms and directory (`wrangler.jsonc`) |
+| `bridge/src/index.ts` | Phase 1 CLI bridge that talks to Pear Desktop's local API server |
+| `shared/protocol.ts` | Wire protocol shared by plugin, relay, and bridge (SPEC.md §4A) |
+| `docs/index.html` | GitHub Pages invite redirect page (`?room=<id>&relay=<origin>`) |
+
+## Plugin (recommended)
+
+1. Copy or symlink `plugin/stream-sync` into your Pear Desktop plugins directory.
+2. Enable **StreamSync** from the plugin menu.
+3. In the panel:
+   - Choose **Host** or **Listener** mode and a room ID (`a–z`, `0–9`, `-`, `_`; 3–32 chars).
+   - The relay defaults to the community instance at
+     `https://streamsync-relay.streamsync-app.workers.dev`. Point it at your own
+     relay (or `http://127.0.0.1:8787` for local dev) in Settings if needed.
+   - Hosts can toggle **Stream Mode** (applies a −2.5 s offset so listeners start
+     slightly ahead of the host's live position) and **List in public directory**
+     with a genre tag.
+4. Invite others with **Copy Invite Link** — it produces
+   `https://streamsync.app/?room=<id>&relay=<origin>`, which opens the join page
+   (`docs/index.html`) that hands off to Pear Desktop via a `pear://` deep link,
+   with copy-to-clipboard fallbacks for manual setup.
+5. **Join Random Room** (panel button or menu action) picks a random live room from
+   the public directory, respecting the active genre filter, and joins it as a listener.
+
+## Community relay deploy
+
+The relay is a single Cloudflare Worker with two Durable Object bindings
+(`ROOMS` for rooms, `DIRECTORY` for the public directory). From the repo root:
+
+```sh
+cd relay
+npx wrangler deploy
+```
+
+`relay/wrangler.jsonc` already enables `workers_dev`, so after deploying you get
+the default origin used by the plugin and bridge:
+
+```
+https://streamsync-relay.streamsync-app.workers.dev
+```
+
+Two SQLite-class migrations (v1 `RoomDurableObject`, v2 `DirectoryDurableObject`)
+are applied automatically on deploy. For local development run
+`npx wrangler dev` and use `http://127.0.0.1:8787` as the relay origin.
+
+## Bridge CLI (Phase 1)
+
+The bridge talks to Pear Desktop's built-in API server on `127.0.0.1:26538`:
+
+```sh
+npx tsx bridge/src/index.ts --mode host --room <id> [--relay <origin>] [--key <master_secret>] [--offset 0]
+npx tsx bridge/src/index.ts --mode listener --room <id> [--relay <origin>] [--key <master_secret>] [--offset -2.5]
+```
+
+`--relay` defaults to the community relay above; `http://127.0.0.1[:port]` and
+`http://localhost[:port]` are accepted for local dev only. A Pear API token can be
+passed with `--pear-token` or the `PEAR_API_TOKEN` / `PEAR_TOKEN` environment variables.
+
+## Architecture summary
+
+- **Relay** — a Cloudflare Worker that validates room claims and state packets,
+  serves them over WebSocket (`/ws`) with HTTP polling fallback, and maintains a
+  public directory Durable Object (list/unlist rooms by tag).
+- **Rooms** — each room is a Durable Object holding the latest host claim and
+  state packet; hosts publish event-driven (immediate on track change / play /
+  pause, debounced seek, 45 s keepalive), listeners receive updates over WS.
+- **Auth** — per-room keys are derived as `sha256(master_secret + ":relay")`, so a
+  room's master secret never travels to the relay in plain form and different rooms
+  get independent keys.
+- **Listener sync** — RTT-based clock-offset estimation plus three-tier drift
+  correction with hysteresis: under 1.5 s is ignored, 1.5–4.0 s applies a gentle
+  rate adjustment (0.95×/1.05×) until within 0.3 s, and larger jumps hard-seek.
+- **Stream Mode** — hosts apply a −2.5 s offset so listeners start slightly ahead,
+  smoothing out live playback jitter.
+
+## Invite page / custom domain
+
+`docs/index.html` is a self-contained static page intended for GitHub Pages (or any
+static host). It reads `?room=` and `?relay=`, validates both against the same rules
+the plugin uses, attempts a `pear://join?...` deep link into Pear Desktop, and falls
+back to Copy Room ID / Copy Relay Origin buttons with manual setup instructions.
+
+Invite links use the canonical domain `streamsync.app`; point that domain (or the
+GitHub Pages site) at this `docs/` directory so invite links resolve.

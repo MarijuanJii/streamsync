@@ -101,6 +101,7 @@ interface PanelUI {
   tagSelect: HTMLSelectElement;
   directoryOriginText: HTMLElement;
   refreshDirectory: HTMLButtonElement;
+  joinRandom: HTMLButtonElement;
   sortButtons: HTMLButtonElement[];
   tagPills: HTMLButtonElement[];
   directoryList: HTMLElement;
@@ -530,6 +531,10 @@ function renderDirectory(): void {
     pill.setAttribute("aria-pressed", active ? "true" : "false");
   }
 
+  // Random join is only possible when the loaded directory has a live room
+  // matching the active genre filter.
+  ui.joinRandom.disabled = directoryLoading || liveDirectoryEntries().length === 0;
+
   const list = ui.directoryList;
   list.textContent = "";
   if (directoryLoading) {
@@ -654,6 +659,41 @@ async function joinDirectoryEntry(entry: DirectoryEntry): Promise<void> {
   }
 }
 
+/** Live rooms in the loaded directory that match the active genre filter. */
+function liveDirectoryEntries(): DirectoryEntry[] {
+  if (!directory) return [];
+  return directory.rooms.filter(
+    (entry) =>
+      entry.status === "live" &&
+      (directoryTag === "all" || entry.tag === directoryTag),
+  );
+}
+
+/** Pick a random live room (respecting the genre filter) and join it as listener. */
+async function joinRandomRoom(): Promise<void> {
+  const hasOrigin = activeDirectoryOrigin().length > 0;
+  if (!directory && !directoryLoading && hasOrigin) {
+    await loadDirectory();
+  }
+  const entries = liveDirectoryEntries();
+  if (entries.length === 0) {
+    showFeedback(
+      directoryError
+        ? directoryError
+        : directory
+          ? "No live rooms match the current genre filter."
+          : hasOrigin
+            ? "Public directory is not loaded yet — press Refresh and try again."
+            : "Set a relay or directory origin first.",
+    );
+    return;
+  }
+  const pick = entries[Math.floor(Math.random() * entries.length)];
+  if (pick) {
+    await joinDirectoryEntry(pick);
+  }
+}
+
 async function loadDirectory(): Promise<void> {
   if (!ctx) return;
   const chosen = activeDirectoryOrigin();
@@ -770,7 +810,10 @@ function createPanel(): void {
       <div class="ss-section">
         <div class="ss-section-head">
           <div class="ss-label">Public Directory</div>
-          <button type="button" class="ss-button ss-small" data-el="refreshDirectory">Refresh</button>
+          <div class="ss-row">
+            <button type="button" class="ss-button ss-small" data-el="joinRandom" title="Join a random live room matching the current genre filter">Join Random Room</button>
+            <button type="button" class="ss-button ss-small" data-el="refreshDirectory">Refresh</button>
+          </div>
         </div>
         <div class="ss-directory-origin" data-el="directoryOriginText"></div>
         <div class="ss-pills-row">
@@ -829,6 +872,7 @@ function createPanel(): void {
     tagSelect: requireEl<HTMLSelectElement>(root, '[data-el="tagSelect"]'),
     directoryOriginText: requireEl<HTMLElement>(root, '[data-el="directoryOriginText"]'),
     refreshDirectory: requireEl<HTMLButtonElement>(root, '[data-el="refreshDirectory"]'),
+    joinRandom: requireEl<HTMLButtonElement>(root, '[data-el="joinRandom"]'),
     sortButtons,
     tagPills,
     directoryList: requireEl<HTMLElement>(root, '[data-el="directoryList"]'),
@@ -884,6 +928,9 @@ function createPanel(): void {
   });
   ui.refreshDirectory.addEventListener("click", () => {
     void loadDirectory();
+  });
+  ui.joinRandom.addEventListener("click", () => {
+    void joinRandomRoom();
   });
   for (const button of sortButtons) {
     button.addEventListener("click", () => {
@@ -974,6 +1021,9 @@ async function startRenderer(context: RendererContext<StreamSyncConfig>): Promis
     openPanel();
     if (section === "directory") {
       ui?.directoryList.scrollIntoView?.({ block: "nearest" });
+    } else if (section === "random") {
+      // Menu action: join a random live room from the directory filter.
+      void joinRandomRoom();
     }
   });
 

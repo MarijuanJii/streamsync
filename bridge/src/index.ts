@@ -7,8 +7,10 @@
  * state to/from a StreamSync relay. No native plugin UI and no external
  * MediaSession helper (those are later phases).
  *
- *   --mode host|listener --room <id> --relay <origin> [--key <master_secret>] [--offset 0]
+ *   --mode host|listener --room <id> [--relay <origin>] [--key <master_secret>] [--offset 0]
  *   [--pear-token <jwt>]
+ *
+ * `--relay` defaults to the community relay (DEFAULT_RELAY_ORIGIN).
  *
  * Host:     event-driven publishing (track_change/play/pause immediate,
  *           seek debounced 250ms, 45s keepalive).
@@ -17,6 +19,7 @@
  *           1.5s-4.0s rate 0.95x/1.05x until <=0.3s, 10s cap, >4.0s hard seek).
  */
 import {
+  DEFAULT_RELAY_ORIGIN,
   deriveRelayKey,
   roomWsUrl,
   sha256OfKey,
@@ -59,11 +62,12 @@ function parseArgs(argv: string[]): CliArgs {
   }
   const mode = values.get("mode");
   if (mode !== "host" && mode !== "listener") {
-    throw new Error("usage: --mode host|listener --room <id> --relay <origin> [--key <master_secret>] [--offset 0]");
+    throw new Error("usage: --mode host|listener --room <id> [--relay <origin>] [--key <master_secret>] [--offset 0]");
   }
   const room = validRoomId(values.get("room") ?? "");
   if (!room) throw new Error("invalid --room (lowercase ^[a-z0-9_-]{3,32}$)");
-  const relayRaw = values.get("relay") ?? "";
+  // Defaults to the community relay; http loopback only for local dev.
+  const relayRaw = values.get("relay") ?? DEFAULT_RELAY_ORIGIN;
   // Bare https origin in production; http loopback only for local dev.
   const isDevRelay = /^http:\/\/(127\.0\.0\.1|localhost)([:/]|$)/.test(relayRaw);
   const relay = validateRelayOrigin(relayRaw, isDevRelay);

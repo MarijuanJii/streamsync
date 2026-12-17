@@ -18,6 +18,13 @@ export const PLUGIN_VERSION = "1.0.0";
 /** Stream Mode plays the listener 2.5s behind the host stream. */
 export const STREAM_MODE_OFFSET_S = -2.5;
 
+/**
+ * Default community relay origin (Cloudflare Worker). Used for new installs,
+ * as the fallback when a saved config has no relay yet, and by invite links.
+ */
+export const DEFAULT_RELAY_ORIGIN =
+  "https://streamsync-relay.streamsync-app.workers.dev";
+
 export type StreamSyncMode = "off" | "host" | "listener";
 
 export interface StreamSyncConfig extends PluginConfig {
@@ -43,8 +50,8 @@ export const defaultConfig: StreamSyncConfig = {
   enabled: false,
   mode: "off",
   room: "",
-  relay: "",
-  directoryRelay: "",
+  relay: DEFAULT_RELAY_ORIGIN,
+  directoryRelay: DEFAULT_RELAY_ORIGIN,
   masterSecret: "",
   streamMode: false,
   listed: false,
@@ -66,7 +73,13 @@ export function normalizeConfig(
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : defaultConfig.enabled,
     mode,
     room: normalizeRoomId(raw.room),
-    relay: typeof raw.relay === "string" ? raw.relay.trim() : "",
+    // Migrate configs saved before the community default existed: an empty or
+    // missing relay falls back to DEFAULT_RELAY_ORIGIN. An empty directoryRelay
+    // keeps its meaning ("follow the relay") and is not migrated.
+    relay:
+      typeof raw.relay === "string" && raw.relay.trim().length > 0
+        ? raw.relay.trim()
+        : defaultConfig.relay,
     directoryRelay:
       typeof raw.directoryRelay === "string" ? raw.directoryRelay.trim() : "",
     masterSecret:
@@ -181,15 +194,18 @@ export function randomRoomId(): string {
   return randomHex(4);
 }
 
+/**
+ * Invite link for the StreamSync join page (`docs/index.html`, served from
+ * streamsync.app / GitHub Pages). The page reads `?room=` and `?relay=` and
+ * falls back to the community relay when no relay is given.
+ */
 export function buildInviteLink(room: string, relay: string): string {
   const normalizedRoom = validRoomId(room);
   if (!normalizedRoom) return "";
   const params = new URLSearchParams();
+  params.set("room", normalizedRoom);
   if (relay.trim().length > 0) params.set("relay", relay.trim());
-  const query = params.toString();
-  return `https://streamsync.app/join/${encodeURIComponent(normalizedRoom)}${
-    query ? `?${query}` : ""
-  }`;
+  return `https://streamsync.app/?${params.toString()}`;
 }
 
 export function tagLabel(tag: string): string {
