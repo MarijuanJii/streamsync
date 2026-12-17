@@ -61,7 +61,6 @@ const WS_RETRY_MS = 15_000;
 const REMOTE_GUARD_MS = 300;
 const REMOTE_ACK_TIMEOUT_MS = 1_500;
 const SNAPSHOT_TIMEOUT_MS = 700;
-const FETCH_TIMEOUT_MS = 8_000;
 const WS_OPEN = 1;
 
 // ---------------------------------------------------------------------------
@@ -178,34 +177,6 @@ function parsePlayerEvent(raw: unknown): PlayerEvent | null {
   return { type: raw.type as PlayerEventType, snapshot };
 }
 
-function sanitizeRemoteActions(raw: unknown): RemoteAction[] {
-  if (!Array.isArray(raw)) return [];
-  const actions: RemoteAction[] = [];
-  for (const item of raw) {
-    if (!isRecord(item) || typeof item.type !== "string") continue;
-    if (item.type === "load") {
-      if (typeof item.videoId === "string" && item.videoId.length > 0) {
-        const startSeconds = isFiniteNumber(item.startSeconds)
-          ? Math.max(0, item.startSeconds)
-          : 0;
-        actions.push({ type: "load", videoId: item.videoId, startSeconds });
-      }
-    } else if (item.type === "seek") {
-      if (isFiniteNumber(item.seconds)) {
-        actions.push({ type: "seek", seconds: Math.max(0, item.seconds) });
-      }
-    } else if (item.type === "rate") {
-      if (isFiniteNumber(item.rate) && item.rate > 0) {
-        actions.push({ type: "rate", rate: item.rate });
-      }
-    } else if (item.type === "play") {
-      actions.push({ type: "play" });
-    } else if (item.type === "pause") {
-      actions.push({ type: "pause" });
-    }
-  }
-  return actions;
-}
 
 function parseRoomPacket(raw: unknown): RoomStatePacket | null {
   if (!isRecord(raw)) return null;

@@ -151,7 +151,7 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
       fromApi = playerApi.getDuration();
     }
     if (!Number.isFinite(fromApi) || fromApi <= 0) {
-      const parsed = Number(data?.lengthSeconds);
+      const parsed = Number((data as Record<string, unknown> | undefined)?.lengthSeconds);
       fromApi = Number.isFinite(parsed) ? parsed : 0;
     }
     if (Number.isFinite(fromApi) && fromApi > 0) duration = fromApi;
