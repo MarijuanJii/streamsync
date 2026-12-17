@@ -12,6 +12,52 @@ export type RelayTier = "free" | "paid";
 export type RoomMode = "ws" | "poll";
 export type RoomStatus = "live" | "ad_break" | "idle";
 
+// ---------------------------------------------------------------------------
+// Public directory (SPEC.md Phase 2A)
+// ---------------------------------------------------------------------------
+
+export const DIRECTORY_TAGS = [
+  "chill",
+  "synthwave",
+  "hip-hop",
+  "metal",
+  "indie",
+  "electronic",
+  "study",
+  "variety",
+] as const;
+
+export type DirectoryTag = (typeof DIRECTORY_TAGS)[number];
+
+const DIRECTORY_TAG_SET: ReadonlySet<string> = new Set(DIRECTORY_TAGS);
+
+/** True when `tag` is one of the allowed public-directory tags. */
+export function isValidDirectoryTag(tag: unknown): tag is DirectoryTag {
+  return typeof tag === "string" && DIRECTORY_TAG_SET.has(tag);
+}
+
+/** Normalized allowed tag, or null when invalid. */
+export function validDirectoryTag(tag: unknown): DirectoryTag | null {
+  return isValidDirectoryTag(tag) ? tag : null;
+}
+
+export interface DirectoryEntry {
+  room: string;
+  tag: DirectoryTag;
+  verified: boolean;
+  listeners?: number;
+  started_at: number;
+  status: RoomStatus;
+  now_playing: string;
+  relay_url: string;
+}
+
+export interface DirectoryPayload {
+  v: 1;
+  updated_at: number;
+  rooms: DirectoryEntry[];
+}
+
 /** Exact `v: 1` per-room state packet (SPEC.md §4A). */
 export interface RoomStatePacket {
   v: 1;
@@ -46,6 +92,8 @@ export interface HostStatePublish {
   duration_s?: number | null;
   pos?: number;
   is_playing?: boolean;
+  listed?: boolean;
+  tag?: DirectoryTag;
 }
 
 /** Reason reported to hosts on `track_change` / `play` / `pause` / `seek` / keepalive. */
@@ -156,6 +204,19 @@ export function validateRelayOrigin(origin: unknown, allowLocalDev = false): str
 
 export function isValidRelayOrigin(origin: unknown, allowLocalDev = false): boolean {
   return validateRelayOrigin(origin, allowLocalDev) !== null;
+}
+
+/**
+ * Directory `relay_url`: bare https:// origin only (http://127.0.0.1 and
+ * http://localhost only when allowLocalDev is true). Returns the normalized
+ * origin or null.
+ */
+export function validateDirectoryRelayUrl(relayUrl: unknown, allowLocalDev = false): string | null {
+  return validateRelayOrigin(relayUrl, allowLocalDev);
+}
+
+export function isValidDirectoryRelayUrl(relayUrl: unknown, allowLocalDev = false): boolean {
+  return validateDirectoryRelayUrl(relayUrl, allowLocalDev) !== null;
 }
 
 /** `https://<host>` (the bare-origin base used as `poll_url` in packets). */
