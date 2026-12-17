@@ -205,7 +205,7 @@ export function buildInviteLink(room: string, relay: string): string {
   const params = new URLSearchParams();
   params.set("room", normalizedRoom);
   if (relay.trim().length > 0) params.set("relay", relay.trim());
-  return `https://streamsync.app/?${params.toString()}`;
+  return `https://marijuanjii.github.io/streamsync//?${params.toString()}`;
 }
 
 export function tagLabel(tag: string): string {

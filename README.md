@@ -31,7 +31,7 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
      2.5 s behind the host's live position to match Discord/Twitch stream delay) and **List in public directory**
      with a genre tag.
 4. Invite others with **Copy Invite Link** — it produces
-   `https://streamsync.app/?room=<id>&relay=<origin>`, which opens the join page
+   `https://marijuanjii.github.io/streamsync//?room=<id>&relay=<origin>`, which opens the join page
    (`docs/index.html`) that hands off to Pear Desktop via a `pear://` deep link,
    with copy-to-clipboard fallbacks for manual setup.
 5. **Join Random Room** (panel button or menu action) picks a random live room from
