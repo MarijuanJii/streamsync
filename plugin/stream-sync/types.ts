@@ -155,6 +155,8 @@ export interface EngineStatus {
   clockOffsetMs: number;
   rttMs: number | null;
   driftS: number | null;
+  /** Current local player playback rate, from the latest renderer snapshot. */
+  playbackRate: number | null;
   manualPause: boolean;
   applyingRemote: boolean;
   lastSeq: number;

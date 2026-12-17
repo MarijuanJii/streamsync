@@ -546,6 +546,7 @@ class SyncEngine {
       clockOffsetMs: this.clockOffsetMs,
       rttMs: this.rttMs,
       driftS: this.driftS,
+      playbackRate: this.snapshot?.playbackRate ?? this.rate,
       manualPause: this.manualPause,
       applyingRemote: this.isApplyingRemote(),
       lastSeq: this.lastSeq,
@@ -810,6 +811,32 @@ class SyncEngine {
       const hostKeyHash = await sha256OfKey(relayKey);
       if (epoch !== this.epoch) return;
 
+      // Try publishing state before claiming. A 2xx proves the room is
+      // already claimed by our key, so we can skip POST /claim entirely —
+      // claims are rate-limited (3/hour/IP), and burning a slot on every
+      // Host switch would lock us out after a few toggles. Only an unclaimed
+      // room (404) falls through to /claim; 403 means another key holds it.
+      const snapshot = this.snapshot ?? (await this.requestSnapshot(1_200));
+      if (epoch !== this.epoch) return;
+      if (snapshot) {
+        const { res, packet } = await this.postRoomState(
+          this.hostStateBody(snapshot),
+        );
+        if (epoch !== this.epoch) return;
+        if (res.ok) {
+          await this.adoptHostRoom(epoch, snapshot, packet);
+          return;
+        }
+        if (res.status === 403) {
+          throw new Error("Room is already claimed by a different host key.");
+        }
+        if (res.status !== 404) {
+          throw new Error(
+            `Room state publish failed: HTTP ${res.status}${await readResponseError(res)}`,
+          );
+        }
+      }
+
       const res = await fetchWithTimeout(
         `${this.relayOrigin}/rooms/${this.room}/claim`,
         {
@@ -822,6 +849,17 @@ class SyncEngine {
       );
       if (epoch !== this.epoch) return;
       if (res.status === 409) {
+        // The claim may have been released or replaced between our state
+        // attempt and the claim call. Retry /state once with our key — it is
+        // cheap and does not touch the claim rate limit.
+        if (snapshot) {
+          const retry = await this.postRoomState(this.hostStateBody(snapshot));
+          if (epoch !== this.epoch) return;
+          if (retry.res.ok) {
+            await this.adoptHostRoom(epoch, snapshot, retry.packet);
+            return;
+          }
+        }
         throw new Error("Room is already claimed by a different host key.");
       }
       if (!res.ok) {
@@ -830,23 +868,50 @@ class SyncEngine {
         );
       }
 
-      this.claimed = true;
-      this.connected = true;
-      this.error = null;
-      this.hostKeepaliveTimer = setInterval(() => {
-        void this.hostKeepalive(epoch);
-      }, HOST_KEEPALIVE_MS);
-      this.emitStatus(true);
+      this.beginHostSession(epoch);
 
-      const snapshot = this.snapshot ?? (await this.requestSnapshot(1_200));
+      const latest = this.snapshot ?? (await this.requestSnapshot(1_200));
       if (epoch !== this.epoch) return;
-      if (snapshot) {
-        this.enqueueHostPublish("track_change", snapshot);
+      if (latest) {
+        this.enqueueHostPublish("track_change", latest);
       }
     } catch (err) {
       if (epoch !== this.epoch) return;
       this.fail(`Host relay error: ${errorMessage(err)}`);
     }
+  }
+
+  private beginHostSession(epoch: number): void {
+    this.claimed = true;
+    this.connected = true;
+    this.error = null;
+    this.hostKeepaliveTimer = setInterval(() => {
+      void this.hostKeepalive(epoch);
+    }, HOST_KEEPALIVE_MS);
+    this.emitStatus(true);
+  }
+
+  /**
+   * Completes host startup after a successful state publish proved the room
+   * is already claimed by our key, so no /claim call was needed.
+   */
+  private async adoptHostRoom(
+    epoch: number,
+    snapshot: PlayerSnapshot,
+    packet: RoomStatePacket | null,
+  ): Promise<void> {
+    this.beginHostSession(epoch);
+    this.hasPublished = true;
+    if (packet) {
+      this.relayVersion = packet.relay_version ?? null;
+      this.minPluginVersion = packet.min_plugin_version ?? null;
+    }
+    await this.checkinExternalDirectory(
+      this.roomStatusFor(snapshot),
+      snapshot,
+      packet,
+      epoch,
+    );
   }
 
   private async hostKeepalive(epoch: number): Promise<void> {
@@ -904,15 +969,9 @@ class SyncEngine {
     return "idle";
   }
 
-  private async publishHostState(
-    _reason: PublishReason,
-    snapshot: PlayerSnapshot,
-    epoch: number,
-  ): Promise<void> {
-    if (!this.relayKey || epoch !== this.epoch) return;
-    const status = this.roomStatusFor(snapshot);
-    const body: HostStatePublish = {
-      status,
+  private hostStateBody(snapshot: PlayerSnapshot): HostStatePublish {
+    return {
+      status: this.roomStatusFor(snapshot),
       video_id: snapshot.videoId,
       artist: snapshot.artist,
       title: snapshot.title,
@@ -922,6 +981,13 @@ class SyncEngine {
       listed: this.config.listed,
       tag: this.config.tag,
     };
+  }
+
+  /** POST /rooms/:room/state with the relay key; parses the packet on 2xx. */
+  private async postRoomState(
+    body: HostStatePublish,
+  ): Promise<{ res: Response; packet: RoomStatePacket | null }> {
+    if (!this.relayKey) throw new Error("Host relay key is not available.");
     const res = await fetchWithTimeout(
       `${this.relayOrigin}/rooms/${this.room}/state`,
       {
@@ -935,6 +1001,20 @@ class SyncEngine {
       10_000,
       this.controllers,
     );
+    const packet = res.ok ? parseRoomPacket(await res.json()) : null;
+    return { res, packet };
+  }
+
+  private async publishHostState(
+    _reason: PublishReason,
+    snapshot: PlayerSnapshot,
+    epoch: number,
+  ): Promise<void> {
+    if (!this.relayKey || epoch !== this.epoch) return;
+    const status = this.roomStatusFor(snapshot);
+    const { res, packet } = await this.postRoomState(
+      this.hostStateBody(snapshot),
+    );
     if (epoch !== this.epoch) return;
     if (res.status === 429) {
       throw new Error("Relay rate-limited (429) — backing off.");
@@ -944,7 +1024,6 @@ class SyncEngine {
         `Publish failed: HTTP ${res.status}${await readResponseError(res)}`,
       );
     }
-    const packet = parseRoomPacket(await res.json());
     if (packet) {
       this.relayVersion = packet.relay_version ?? null;
       this.minPluginVersion = packet.min_plugin_version ?? null;
@@ -1600,6 +1679,7 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     clockOffsetMs: 0,
     rttMs: null,
     driftS: null,
+    playbackRate: null,
     manualPause: false,
     applyingRemote: false,
     lastSeq: -1,
@@ -1634,6 +1714,7 @@ function formatDebugInfo(status: EngineStatus): string {
     `clock_offset_ms: ${status.clockOffsetMs.toFixed(1)}`,
     `rtt_ms: ${status.rttMs === null ? "null" : status.rttMs.toFixed(1)}`,
     `drift_s: ${status.driftS === null ? "null" : status.driftS.toFixed(3)}`,
+    `playback_rate: ${status.playbackRate === null ? "null" : status.playbackRate.toFixed(3)}`,
     `manual_pause: ${status.manualPause}`,
     `applying_remote: ${status.applyingRemote}`,
     `last_seq: ${status.lastSeq}`,

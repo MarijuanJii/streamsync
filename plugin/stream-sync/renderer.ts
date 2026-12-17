@@ -455,6 +455,13 @@ function syncConfigUI(): void {
   }
 }
 
+function formatPlaybackRate(rate: number): string {
+  const label = `${rate.toFixed(2)}x`;
+  if (rate > 1.001) return `${label} (catch-up)`;
+  if (rate < 0.999) return `${label} (slow-down)`;
+  return label;
+}
+
 function renderStatus(): void {
   if (!ui) return;
   const s = status;
@@ -485,6 +492,10 @@ function renderStatus(): void {
         : "not synced",
     ],
     ["Drift", s.driftS === null ? "—" : `${s.driftS >= 0 ? "+" : ""}${s.driftS.toFixed(2)}s`],
+    [
+      "Playback rate",
+      s.playbackRate === null ? "—" : formatPlaybackRate(s.playbackRate),
+    ],
     ["Stream Mode", s.streamMode ? `on (${STREAM_MODE_OFFSET_S.toFixed(1)}s offset)` : "off"],
     ["Manual pause", s.manualPause ? "yes" : "no"],
     ["Seq / packet", `${s.lastSeq}${s.lastPacketAt ? ` · ${new Date(s.lastPacketAt).toLocaleTimeString()}` : ""}`],
