@@ -773,7 +773,7 @@ function createPanel(): void {
         <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
           <input type="url" data-el="directoryInput" placeholder="https://directory.example.com" spellcheck="false" autocomplete="off" />
         </label>
-        <label class="ss-field"><span>Room ID</span>
+        <label class="ss-field"><span>Room ID <small style="opacity:.7">(3–32 lowercase: a-z, 0-9, _, -)</small></span>
           <div class="ss-row">
             <input type="text" data-el="roomInput" placeholder="chill-room" maxlength="32" spellcheck="false" autocomplete="off" />
             <button type="button" class="ss-button ss-small" data-el="generateRoom">Generate</button>
