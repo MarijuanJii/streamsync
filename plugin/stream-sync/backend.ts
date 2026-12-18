@@ -1415,7 +1415,7 @@ class SyncEngine {
     let title: string | undefined;
     try {
       const res = await fetch(
-        `https://youtube.com{encodeURIComponent(`https://youtube.com{videoId}`)}&format=json`,
+        "https://youtube.com" + encodeURIComponent("https://youtube.com" + videoId),
       );
       if (res.ok) {
         const meta = (await res.json()) as { title?: unknown };
