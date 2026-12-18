@@ -85,6 +85,18 @@ export async function playVideo(): Promise<boolean> {
   }
 }
 
+export function isMuted(): boolean {
+  const video = getVideoElement();
+  return video ? video.muted : false;
+}
+
+export function toggleMuted(): boolean {
+  const video = getVideoElement();
+  if (!video) return false;
+  video.muted = !video.muted;
+  return video.muted;
+}
+
 /** Pause playback via `video.pause()`. */
 export function pauseVideo(): boolean {
   const video = getVideoElement();

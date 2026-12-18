@@ -14,7 +14,9 @@ import {
   getVideoElement,
   getVideoId,
   isAdPlaying,
+  isMuted,
   isPaused,
+  toggleMuted,
   pauseVideo,
   playVideo,
   setCurrentTime,
@@ -95,6 +97,8 @@ interface PanelUI {
   npProgressFill: HTMLElement;
   npTime: HTMLElement;
   npPlayPause: HTMLButtonElement;
+  npMute: HTMLButtonElement;
+  npInvite: HTMLButtonElement;
   npSnap: HTMLButtonElement;
   statusSummary: HTMLElement;
   statusDetails: HTMLElement;
@@ -532,6 +536,7 @@ function updateNowProgress(): void {
     ? `${formatClock(pos)} / ${formatClock(duration)}`
     : formatClock(pos);
   ui.npPlayPause.textContent = isPaused() ? "▶ Play" : "⏸ Pause";
+  ui.npMute.textContent = isMuted() ? "🔇 Unmute" : "🔊 Mute";
 }
 
 function renderNowPlaying(s: EngineStatus | null): void {
@@ -568,18 +573,21 @@ function renderNowPlaying(s: EngineStatus | null): void {
     ui.npArtist.textContent = np?.artist ?? "";
   }
 
-  // Snap-back button: listener mode only; highlighted when out of sync.
-  const drifted =
+  // Snap-back button: listener mode only; shown when paused, drifted, or >1.5s off.
+  const trackDrifted =
     np !== null &&
     np.videoId !== null &&
     lastVideoId !== null &&
     lastVideoId !== np.videoId;
-  const highlight = (s?.manualPause ?? false) || drifted;
-  if (config.mode === "listener") {
+  const timeDrifted =
+    s?.driftS !== null && s?.driftS !== undefined && Math.abs(s.driftS) > 1.5;
+  const outOfSync = (s?.manualPause ?? false) || trackDrifted || timeDrifted;
+  if (config.mode === "listener" && outOfSync) {
     ui.npSnap.style.display = "";
-    ui.npSnap.classList.toggle("ss-snap-highlight", highlight);
+    ui.npSnap.classList.add("ss-snap-highlight");
   } else {
     ui.npSnap.style.display = "none";
+    ui.npSnap.classList.remove("ss-snap-highlight");
   }
 
   updateNowProgress();
@@ -895,7 +903,9 @@ function createPanel(): void {
         <div class="ss-now-actions">
           <span class="ss-now-badge" data-el="npBadge"></span>
           <button type="button" class="ss-button ss-small" data-el="npPlayPause" title="Play or pause local playback">⏸ Pause</button>
-          <button type="button" class="ss-button ss-small ss-snap" data-el="npSnap" title="Clear manual pause and re-sync to the host immediately">⏪ Snap back to Host</button>
+          <button type="button" class="ss-button ss-small" data-el="npMute" title="Mute or unmute local audio without losing sync">🔊 Mute</button>
+          <button type="button" class="ss-button ss-small" data-el="npInvite" title="Copy room invite link">🔗 Invite</button>
+          <button type="button" class="ss-button ss-small ss-snap" data-el="npSnap" title="Clear manual pause and re-sync to the host immediately" style="display:none">⏪ Snap back to Host</button>
         </div>
       </div>
 
@@ -1006,6 +1016,8 @@ function createPanel(): void {
     npProgressFill: requireEl<HTMLElement>(root, '[data-el="npProgressFill"]'),
     npTime: requireEl<HTMLElement>(root, '[data-el="npTime"]'),
     npPlayPause: requireEl<HTMLButtonElement>(root, '[data-el="npPlayPause"]'),
+    npMute: requireEl<HTMLButtonElement>(root, '[data-el="npMute"]'),
+    npInvite: requireEl<HTMLButtonElement>(root, '[data-el="npInvite"]'),
     npSnap: requireEl<HTMLButtonElement>(root, '[data-el="npSnap"]'),
     statusSummary: requireEl<HTMLElement>(root, '[data-el="statusSummary"]'),
     statusDetails: requireEl<HTMLElement>(root, '[data-el="statusDetails"]'),
@@ -1051,6 +1063,13 @@ function createPanel(): void {
       pauseVideo();
       if (ui) ui.npPlayPause.textContent = "▶ Play";
     }
+  });
+  ui.npMute.addEventListener("click", () => {
+    const muted = toggleMuted();
+    if (ui) ui.npMute.textContent = muted ? "🔇 Unmute" : "🔊 Mute";
+  });
+  ui.npInvite.addEventListener("click", () => {
+    ui?.copyInvite.click();
   });
   ui.npSnap.addEventListener("click", () => {
     if (!ctx) return;
