@@ -555,7 +555,11 @@ function sendTrackSuggestion(): void {
   if (!ctx || !ui) return;
   const value = ui.suggestInput.value.trim();
   if (!value) return;
-  void Promise.resolve(ctx.ipc.invoke(IPC.suggestTrack, value))
+  const sender = ui.displayNameInput.value.trim();
+  if (sender !== config.displayName) {
+    updateConfig({ displayName: sender });
+  }
+  void Promise.resolve(ctx.ipc.invoke(IPC.suggestTrack, { input: value, sender }))
     .then((raw: unknown) => {
       if (!ui) return;
       const result = isRecord(raw) ? raw : null;
