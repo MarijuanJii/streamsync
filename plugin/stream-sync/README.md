@@ -2,31 +2,43 @@
 
 Synchronized playback for Pear Desktop: one person hosts, everyone else follows.
 
-## Self-Hosting Your Own Cloudflare Relay (Free or Paid)
+## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
-By default, StreamSync connects to the shared free community relay (`https://streamsync-relay.streamsync-app.workers.dev`). **If you are hosting large streams, public rooms, or Discord watch-parties, spinning up your own private Cloudflare relay takes ~2 minutes** and keeps your rooms independent from shared daily quotas.
+By default, StreamSync uses a shared community relay (`https://workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 3 minutes and avoids shared daily limits.
 
-### Which Cloudflare Plan Should You Choose?
+### Free vs. Paid Cloudflare Plans
+- **Workers Free ($0/month):** Includes 100,000 requests/day and SQLite Durable Objects. Great for friend groups and small rooms (automatically uses HTTP polling if a room gets busy).
+- **Workers Paid ($5/month):** Includes 10M requests/month. Best for large streams and public rooms (keeps everyone on real-time WebSockets).
 
-| Plan | Cost | Daily / Monthly Limits | Best For |
-| :--- | :--- | :--- | :--- |
-| **Workers Free** (`RELAY_TIER = "free"`) | **$0 / mo** | 100,000 requests/day; SQLite Durable Objects (100k reads + 50k writes/day) | Personal friend groups & small rooms (automatically shifts busy rooms to HTTP polling to stay inside free limits) |
-| **Workers Paid** (`RELAY_TIER = "paid"`) | **$5 / mo** | 10M requests/month included + high Durable Object throughput | Streamers, public directory hubs & large rooms (keeps rooms on low-latency WebSockets without polling fallback) |
+### Step-by-Step Setup (Windows, macOS, & Linux)
 
-### 4-Step Setup Guide
+#### 1. Install Prerequisites
+- **Node.js (Required):** Download and install the LTS version from [nodejs.org](https://nodejs.org).
+- **Git (Optional):** Install from [git-scm.com](https://git-scm.com), or simply click **Code -> Download ZIP** on this GitHub page and extract it.
 
-1. **Create a free Cloudflare account** at https://dash.cloudflare.com/sign-up (includes a free `*.workers.dev` subdomain—no custom domain needed).
-2. **Clone this repo and install Wrangler dependencies:**
-   ```bash
-   git clone https://github.com/MarijuanJii/streamsync.git
-   cd streamsync/relay
-   npm install
-   ```
-3. *(Optional)* **Switch to Paid Tier:** If you subscribe to Workers Paid ($5/mo), open `relay/wrangler.jsonc` and change `"RELAY_TIER": "free"` to `"RELAY_TIER": "paid"`.
-4. **Log in and deploy to Cloudflare's edge:**
+#### 2. Create a Free Cloudflare Account
+- Sign up at [https://cloudflare.com](https://cloudflare.com). A free `*.workers.dev` subdomain is included automatically—you do not need to buy a domain.
+
+#### 3. Open Your Terminal in the Relay Folder
+- **Windows:** Open the extracted `streamsync` folder, click the address bar at the top, type `powershell`, and press **Enter**.
+- **macOS / Linux:** Open Terminal and `cd` into your downloaded `streamsync` folder.
+
+Run these commands to enter the relay folder and install Wrangler:
+```bash
+cd relay
+npm install
+```
+
+*(Optional)* If you bought the $5/mo Workers Paid plan, open `relay/wrangler.jsonc` in any text editor and change `"RELAY_TIER": "free"` to `"RELAY_TIER": "paid"`.
+
+#### 4. Log In and Deploy
+Run these two commands:
 ```bash
 npx wrangler login
 npx wrangler deploy
 ```
-Wrangler automatically creates the SQLite Durable Objects (`RoomDurableObject` and `DirectoryDurableObject`) and outputs your personal relay URL (`https://streamsync-relay.<your-subdomain>.workers.dev`).
-5. **Connect StreamSync to your relay:** Paste your new `*.workers.dev` URL into **Relay origin** (and **Directory relay**) in StreamSync's panel—every invite link you copy will automatically include your custom relay URL.
+- The first command opens your browser—click **Allow** to connect Wrangler to Cloudflare.
+- The second command deploys your server and prints your personal URL (e.g., `https://streamsync-relay.<your-name>.workers.dev`).
+
+#### 5. Connect StreamSync
+Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Directory relay**) inside the StreamSync panel. Any invite link you copy will now automatically use your private relay!
