@@ -4,7 +4,7 @@ Synchronized playback for Pear Desktop: one person hosts, everyone else follows.
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
-By default, StreamSync uses a shared community relay (`https://workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 3 minutes and avoids shared daily limits.
+By default, StreamSync uses a shared community relay (`https://streamsync-relay.streamsync-app.workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 3 minutes and avoids shared daily limits.
 
 ### Free vs. Paid Cloudflare Plans
 - **Workers Free ($0/month):** Includes 100,000 requests/day and SQLite Durable Objects. Great for friend groups and small rooms (automatically uses HTTP polling if a room gets busy).
