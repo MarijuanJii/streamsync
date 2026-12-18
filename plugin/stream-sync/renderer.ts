@@ -611,10 +611,16 @@ function renderSuggestions(s: EngineStatus | null): void {
         return (
           `<div class="ss-suggestion-row">` +
           `<img class="ss-suggestion-thumb" src="${thumbUrl}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
-          `<span class="ss-suggestion-title" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` +
+          `<div class="ss-suggestion-body">` +
+          `<div class="ss-suggestion-title" title="${escapeHtml(label)}">${escapeHtml(label)}</div>` +
+          `<div class="ss-suggestion-foot">` +
           senderLabel +
+          `<div class="ss-suggestion-btns">` +
           `<button type="button" class="ss-button ss-small ss-suggestion-play" data-id="${escapeHtml(item.id)}" title="Load and play this track now">▶ Play Now</button>` +
           `<button type="button" class="ss-button ss-small ss-suggestion-dismiss" data-id="${escapeHtml(item.id)}" title="Dismiss this suggestion" aria-label="Dismiss suggestion">✕</button>` +
+          `</div>` +
+          `</div>` +
+          `</div>` +
           `</div>`
         );
       })
