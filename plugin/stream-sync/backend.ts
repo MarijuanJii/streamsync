@@ -566,6 +566,8 @@ class SyncEngine {
    * re-applies the latest host packet (bypassing the seq guard so an
    * unchanged packet still forces a load/seek/play correction).
    */
+  private forceSnapOnce = false;
+
   snapToHost(): void {
     if (!this.running || this.mode !== "listener") return;
     this.manualPause = false;
@@ -574,9 +576,14 @@ class SyncEngine {
       this.emitStatus();
       return;
     }
+    this.forceSnapOnce = true;
+    this.resetNudge();
     // Step the seq guard back so applyPacket re-processes this exact packet.
     this.lastSeq = Math.min(this.lastSeq, packet.seq - 1);
-    void this.applyPacket(packet, this.epoch).finally(() => this.emitStatus());
+    void this.applyPacket(packet, this.epoch).finally(() => {
+      this.forceSnapOnce = false;
+      this.emitStatus();
+    });
   }
 
   /** Structured Now Playing summary for the panel card. */
@@ -1530,9 +1537,7 @@ class SyncEngine {
       return;
     }
 
-    const target = this.clockSynced
-      ? this.targetPosFor(packet, Date.now())
-      : packet.pos;
+    const target = this.targetPosFor(packet, Date.now());
     const videoChanged =
       packet.video_id !== null &&
       (snap === null || snap.videoId !== packet.video_id);
@@ -1605,7 +1610,11 @@ class SyncEngine {
       if (snap === null || snap.paused !== false) {
         actions.push({ type: "play" });
       }
-      if (this.clockSynced) {
+      if (this.forceSnapOnce) {
+        this.forceSnapOnce = false;
+        this.driftS = 0;
+        actions.push({ type: "rate", rate: 1 }, { type: "seek", seconds: Math.max(0, target) });
+      } else {
         actions.push(...this.computeDriftActions(packet, Date.now()));
       }
     }
