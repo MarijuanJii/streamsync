@@ -111,6 +111,7 @@ interface PanelUI {
   generateSecret: HTMLButtonElement;
   copyInvite: HTMLButtonElement;
   inviteText: HTMLElement;
+  hostOptions: HTMLElement;
   streamMode: HTMLInputElement;
   listed: HTMLInputElement;
   allowSuggestions: HTMLInputElement;
@@ -323,19 +324,15 @@ function sanitizeRemoteActions(raw: unknown): RemoteAction[] {
 
 async function executeRemoteAction(action: RemoteAction): Promise<void> {
   if (action.type === "load") {
+    const watchHref = `/watch?v=${encodeURIComponent(action.videoId)}`;
     const ytApp = document.querySelector("ytmusic-app");
     if (ytApp) {
-      ytApp.dispatchEvent(
-        new CustomEvent("yt-navigate", {
-          bubbles: true,
-          composed: true,
-          detail: {
-            command: {
-              watchEndpoint: { videoId: action.videoId },
-            },
-          },
-        }),
-      );
+      const link = document.createElement("a");
+      link.href = watchHref;
+      link.style.display = "none";
+      ytApp.appendChild(link);
+      link.click();
+      link.remove();
     }
     if (playerApi && typeof playerApi.loadVideoById === "function") {
       playerApi.loadVideoById(action.videoId, action.startSeconds, "default");
@@ -482,6 +479,7 @@ function syncConfigUI(): void {
   if (document.activeElement !== ui.displayNameInput) {
     ui.displayNameInput.value = config.displayName;
   }
+  ui.hostOptions.style.display = config.mode === "host" ? "" : "none";
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
@@ -1071,7 +1069,7 @@ function createPanel(): void {
           <input type="checkbox" data-el="streamMode" />
           <span><strong>Stream Mode</strong> (-2.5s offset)</span>
         </label>
-        <div class="ss-host-options">
+        <div class="ss-host-options" data-el="hostOptions">
           <label class="ss-check">
             <input type="checkbox" data-el="listed" />
             <span>List in Public Directory</span>
@@ -1157,6 +1155,7 @@ function createPanel(): void {
     generateSecret: requireEl<HTMLButtonElement>(root, '[data-el="generateSecret"]'),
     copyInvite: requireEl<HTMLButtonElement>(root, '[data-el="copyInvite"]'),
     inviteText: requireEl<HTMLElement>(root, '[data-el="inviteText"]'),
+    hostOptions: requireEl<HTMLElement>(root, '[data-el="hostOptions"]'),
     streamMode: requireEl<HTMLInputElement>(root, '[data-el="streamMode"]'),
     listed: requireEl<HTMLInputElement>(root, '[data-el="listed"]'),
     allowSuggestions: requireEl<HTMLInputElement>(root, '[data-el="allowSuggestions"]'),
