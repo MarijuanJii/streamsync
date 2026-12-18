@@ -7,6 +7,9 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Host** — publishes playback state (track changes, play/pause, seeks) to a relay room.
 - **Listener** — subscribes to the room and mirrors the host's state, correcting clock drift.
 - **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
+- **Collaborative Up-Next Queue** — host-toggleable democratic queue (up to 25 tracks) with live listener upvoting and optional host auto-advance.
+- **Live Emoji Reactions** — real-time floating reactions (`🔥 ❤️ 🙌 😂 🎶`) broadcast across desktop and mobile listeners.
+- **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
 - **Web & Mobile PWA** — iOS, Android, and desktop browser listeners can join any room with zero setup at [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev).
 
 ## Web & Mobile PWA Companion (iOS, Android, & Web)
@@ -16,7 +19,7 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 - **Open the Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
 - **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
 - **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
-- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, and two-way **Track Suggestions**.
+- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, and **VOD Soundtrack Replay** (`vod.html`).
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
@@ -94,8 +97,9 @@ Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Dire
 5. **Join Random Room** (panel button or menu action) picks a random live room from
    the public directory, respecting the active genre filter, and joins it as a listener.
 6. **Live Now Playing & Controls** — shows the active track cover, progress bar, listener count badge (`🎧 N listening`), **Play/Pause**, **Mute**, **Invite**, and an auto-hiding **Snap back to Host** recovery button whenever paused or out of sync.
-7. **Listener Track Suggestions** — hosts can toggle **Allow Listener Suggestions** so connected listeners can suggest YouTube Music tracks (with an optional nickname) for 1-click **Play Now** or dismissal.
-8. **1-Click Deep Links** — opening a `pear://join?...` or `youtubemusic://join?...` URI launches Pear Desktop directly into Listener mode on that room.
+7. **Listener Track Suggestions & Collaborative Queue** — hosts can toggle **Allow Listener Suggestions** for 1-by-1 track pitches or **Allow Up-Next Queue (Listener Voting)** + **Auto-play Top Queued Track** for a live voted queue.
+8. **Live Reactions & VOD Setlist Recorder** — send floating emoji reactions (`🔥 ❤️ 🙌 😂 🎶`), record timestamped VOD setlists (`setlist.json` + YouTube chapters), and get automatic guidance if the shared community relay hits its daily free limit.
+9. **1-Click Deep Links** — opening a `pear://join?...` or `youtubemusic://join?...` URI launches Pear Desktop directly into Listener mode on that room.
 
 ## Bridge CLI (Headless / Advanced)
 
