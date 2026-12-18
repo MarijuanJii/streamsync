@@ -1415,12 +1415,18 @@ class SyncEngine {
     let title: string | undefined;
     try {
       const res = await fetch(
-        "https://youtube.com" + encodeURIComponent("https://youtube.com" + videoId),
+        "https://youtube.com" +
+          encodeURIComponent("https://youtube.com" + videoId),
       );
       if (res.ok) {
-        const meta = (await res.json()) as { title?: unknown };
+        const meta = (await res.json()) as { title?: unknown; author_name?: unknown };
         if (typeof meta.title === "string" && meta.title.trim().length > 0) {
-          title = meta.title.trim().slice(0, 120);
+          const songTitle = meta.title.trim();
+          const author =
+            typeof meta.author_name === "string"
+              ? meta.author_name.replace(/\s*-\s*Topic$/i, "").trim()
+              : "";
+          title = (author.length > 0 ? `${songTitle} — ${author}` : songTitle).slice(0, 120);
         }
       }
     } catch {
