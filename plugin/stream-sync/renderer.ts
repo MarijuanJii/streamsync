@@ -101,6 +101,26 @@ let directoryTag: DirectoryTag | 'all' = 'all';
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 let nowPlayingTimer: number | null = null;
 
+// ---------------------------------------------------------------------------
+// VOD setlist recorder (Host mode)
+// ---------------------------------------------------------------------------
+
+interface VodSetlistEvent {
+  video_id: string | null;
+  title: string | null;
+  artist: string | null;
+  pos: number;
+  is_playing: boolean;
+  status: 'live' | 'idle' | 'ad_break' | 'paused';
+  vod_offset_ms: number;
+}
+
+let vodRecording = false;
+let vodEvents: VodSetlistEvent[] = [];
+let vodRecordStartedAt = 0;
+// Key of the last recorded state so only genuine transitions are captured.
+let lastVodKey: string | null = null;
+
 interface PanelUI {
   root: HTMLElement;
   body: HTMLElement;
@@ -148,6 +168,11 @@ interface PanelUI {
   displayNameInput: HTMLInputElement;
   suggestSend: HTMLButtonElement;
   copyDebug: HTMLButtonElement;
+  vodSection: HTMLElement;
+  vodToggle: HTMLButtonElement;
+  vodExport: HTMLButtonElement;
+  vodChapters: HTMLButtonElement;
+  vodStatus: HTMLElement;
   feedback: HTMLElement;
 }
 
@@ -250,6 +275,7 @@ function emitPlayerEvent(requestedType: PlayerEventType): void {
   if (!ctx) return;
   const snapshot = buildSnapshot(requestedType);
   const { changed } = updateTrackIdentity(snapshot);
+  if (vodRecording) recordVodTransition(snapshot);
   const type: PlayerEventType =
     changed && requestedType !== 'track_change'
       ? 'track_change'
@@ -280,6 +306,7 @@ function handleSnapshotRequest(requestId: unknown): void {
   if (!ctx || typeof requestId !== 'string') return;
   const snapshot = buildSnapshot('snapshot');
   const { changed } = updateTrackIdentity(snapshot);
+  if (vodRecording) recordVodTransition(snapshot);
   ctx.ipc.send(IPC.snapshotResponse, requestId, snapshot);
   if (changed && !isApplyingRemote()) {
     const event: PlayerEvent = { type: 'track_change', snapshot };
@@ -319,6 +346,132 @@ function detachDomListeners(): void {
   }
   domListeners = [];
 }
+
+// ---------------------------------------------------------------------------
+// VOD setlist recorder implementation
+// ---------------------------------------------------------------------------
+
+function deriveVodStatus(snapshot: PlayerSnapshot): VodSetlistEvent['status'] {
+  if (snapshot.isAd) return 'ad_break';
+  if (!snapshot.videoId) return 'idle';
+  if (snapshot.paused) return 'paused';
+  return 'live';
+}
+
+/** Records a host state transition while the VOD recorder is running. */
+function recordVodTransition(snapshot: PlayerSnapshot): void {
+  const status = deriveVodStatus(snapshot);
+  const key = `${snapshot.videoId ?? ''}|${status}`;
+  if (key === lastVodKey) return; // Not a transition; skip duplicates.
+  lastVodKey = key;
+  vodEvents.push({
+    video_id: snapshot.videoId,
+    title: snapshot.title,
+    artist: snapshot.artist,
+    pos: snapshot.currentTime,
+    is_playing: !snapshot.paused && status === 'live',
+    status,
+    vod_offset_ms: Math.max(0, Date.now() - vodRecordStartedAt),
+  });
+  updateVodUI();
+}
+
+function startVodRecording(): void {
+  vodEvents = [];
+  lastVodKey = null;
+  vodRecordStartedAt = Date.now();
+  vodRecording = true;
+  // Capture the current state immediately so the first event anchors at 0ms.
+  recordVodTransition(buildSnapshot('vod-record-start'));
+  updateVodUI();
+}
+
+function stopVodRecording(): void {
+  vodRecording = false;
+  lastVodKey = null;
+  updateVodUI();
+}
+
+function buildVodSetlistJson(): string {
+  return JSON.stringify(
+    {
+      v: 1,
+      room: config.room,
+      recorded_at: new Date().toISOString(),
+      events: vodEvents,
+    },
+    null,
+    2,
+  );
+}
+
+function formatChapterTimestamp(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(seconds).padStart(2, '0');
+  return hours > 0 ? `${String(hours).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/** YouTube chapter lines (`00:00 Artist - Title`), deduping consecutive identical tracks. */
+function buildVodChapters(): string {
+  const lines: string[] = [];
+  let lastKey: string | null = null;
+  for (const event of vodEvents) {
+    if (!event.video_id) continue;
+    const key = `${event.video_id}|${event.artist ?? ''}|${event.title ?? ''}`;
+    if (key === lastKey) continue;
+    lastKey = key;
+    const artist = event.artist && event.artist.length > 0 ? event.artist : 'Unknown Artist';
+    const title = event.title && event.title.length > 0 ? event.title : 'Unknown Title';
+    lines.push(`${formatChapterTimestamp(event.vod_offset_ms)} ${artist} - ${title}`);
+  }
+  return lines.join('\n');
+}
+
+function exportVodSetlist(): void {
+  if (vodEvents.length === 0) {
+    showFeedback('No VOD events recorded yet.');
+    return;
+  }
+  try {
+    const blob = new Blob([buildVodSetlistJson()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    const room = config.room && config.room.length > 0 ? config.room : 'room';
+    anchor.href = url;
+    anchor.download = `streamsync-vod-setlist-${room}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5_000);
+    showFeedback('VOD setlist exported.');
+  } catch {
+    // Fall back to clipboard when downloads are unavailable.
+    copyText(buildVodSetlistJson()).then((ok) => {
+      showFeedback(ok ? 'Download blocked; setlist copied instead.' : 'Could not export setlist.');
+    });
+  }
+}
+
+function updateVodUI(): void {
+  if (!ui) return;
+  ui.vodToggle.textContent = vodRecording
+    ? `■ Stop Recording (${vodEvents.length})`
+    : '● Record VOD Setlist';
+  ui.vodToggle.classList.toggle('ss-active', vodRecording);
+  const hasEvents = vodEvents.length > 0;
+  ui.vodExport.style.display = hasEvents ? '' : 'none';
+  ui.vodChapters.style.display = hasEvents ? '' : 'none';
+  ui.vodStatus.textContent = vodRecording
+    ? `Recording host transitions… ${vodEvents.length} event${vodEvents.length === 1 ? '' : 's'}.`
+    : hasEvents
+      ? `${vodEvents.length} event${vodEvents.length === 1 ? '' : 's'} recorded.`
+      : '';
+}
+
 
 // ---------------------------------------------------------------------------
 // Remote action execution
@@ -633,6 +786,8 @@ function syncConfigUI(): void {
   }
   ui.hostOptions.style.display = config.mode === 'host' ? '' : 'none';
   ui.secretField.style.display = config.mode === 'host' ? '' : 'none';
+  ui.vodSection.style.display = config.mode === 'host' ? '' : 'none';
+  if (config.mode !== 'host' && vodRecording) stopVodRecording();
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
@@ -1321,6 +1476,16 @@ function createPanel(): void {
         </div>
       </div>
 
+      <div class="ss-section" data-el="vodSection" style="display:none">
+        <div class="ss-label">VOD Setlist Recorder</div>
+        <div class="ss-row">
+          <button type="button" class="ss-button ss-small" data-el="vodToggle" title="Record every host track change with VOD timestamps so the soundtrack can be replayed later">● Record VOD Setlist</button>
+          <button type="button" class="ss-button ss-small" data-el="vodExport" style="display:none" title="Download the recorded setlist as JSON">Export VOD Setlist</button>
+          <button type="button" class="ss-button ss-small" data-el="vodChapters" style="display:none" title="Copy YouTube chapter timestamps for the recorded tracks">Copy YT Chapters</button>
+        </div>
+        <div class="ss-hint" data-el="vodStatus"></div>
+      </div>
+
       <div class="ss-section">
         <div class="ss-section-head">
           <div class="ss-label">Public Directory</div>
@@ -1438,6 +1603,11 @@ function createPanel(): void {
     ),
     suggestSend: requireEl<HTMLButtonElement>(root, '[data-el="suggestSend"]'),
     copyDebug: requireEl<HTMLButtonElement>(root, '[data-el="copyDebug"]'),
+    vodSection: requireEl<HTMLElement>(root, '[data-el="vodSection"]'),
+    vodToggle: requireEl<HTMLButtonElement>(root, '[data-el="vodToggle"]'),
+    vodExport: requireEl<HTMLButtonElement>(root, '[data-el="vodExport"]'),
+    vodChapters: requireEl<HTMLButtonElement>(root, '[data-el="vodChapters"]'),
+    vodStatus: requireEl<HTMLElement>(root, '[data-el="vodStatus"]'),
     feedback: requireEl<HTMLElement>(root, '[data-el="feedback"]'),
   };
 
@@ -1578,6 +1748,32 @@ function createPanel(): void {
       const ok = await copyText(info);
       showFeedback(ok ? 'Debug info copied.' : 'Could not copy debug info.');
     })().catch(() => {});
+  });
+  ui.vodToggle.addEventListener('click', () => {
+    if (vodRecording) {
+      stopVodRecording();
+      showFeedback(
+        vodEvents.length > 0
+          ? `Stopped recording (${vodEvents.length} events).`
+          : 'Stopped recording (no events captured).',
+      );
+    } else {
+      startVodRecording();
+      showFeedback('Recording VOD setlist…');
+    }
+  });
+  ui.vodExport.addEventListener('click', () => {
+    exportVodSetlist();
+  });
+  ui.vodChapters.addEventListener('click', () => {
+    const chapters = buildVodChapters();
+    if (!chapters) {
+      showFeedback('No playable tracks recorded.');
+      return;
+    }
+    copyText(chapters).then((ok) => {
+      showFeedback(ok ? 'YouTube chapters copied.' : 'Could not copy chapters.');
+    });
   });
   ui.collapse.addEventListener('click', () => {
     const collapsed = root.classList.toggle('ss-collapsed');

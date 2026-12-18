@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VOD Replay · StreamSync</title>
+  <meta name="description" content="Replay a YouTube VOD with its synchronized soundtrack driven by a recorded StreamSync setlist.">
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='116' fill='%230b0d12'/%3E%3Ccircle cx='256' cy='256' r='148' fill='none' stroke='%237c6cff' stroke-width='36'/%3E%3Cpath d='M214 186l124 70-124 70z' fill='%23a89bff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <span id="conn-dot" class="conn-dot dot-live" aria-hidden="true"></span>
+    <h1><a href="./index.html" style="color:inherit;text-decoration:none">StreamSync</a></h1>
+  </div>
+  <a href="./index.html" class="vod-back-link">← Rooms</a>
+</header>
+
+<main>
+
+  <!-- =============================================================== setup -->
+  <section id="setup-view">
+    <div class="card join-card">
+      <h2>VOD Soundtrack Replay</h2>
+      <p class="hint">
+        Paste a YouTube VOD link and load the setlist JSON recorded by the host
+        (StreamSync panel → Host mode → Record VOD Setlist). The soundtrack
+        player below follows the VOD so every song hits at the right moment.
+      </p>
+      <form id="setup-form">
+        <label for="vod-input">YouTube VOD URL or 11-char video ID</label>
+        <input id="vod-input" type="text" inputmode="url" autocomplete="off"
+               spellcheck="false" placeholder="https://www.youtube.com/watch?v=...">
+
+        <label for="setlist-text">Setlist JSON (paste)</label>
+        <textarea id="setlist-text" rows="5" spellcheck="false"
+                  placeholder='{"v":1,"room":"...","events":[...]}'></textarea>
+
+        <div class="control-row">
+          <button id="btn-file" class="btn btn-ghost" type="button">Upload setlist file…</button>
+          <input id="setlist-file" type="file" accept=".json,application/json" hidden>
+        </div>
+
+        <button class="btn btn-primary" type="submit">Load replay</button>
+        <p id="setup-error" class="error" role="alert" hidden></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- =============================================================== replay -->
+  <section id="replay-view" hidden>
+    <div class="card">
+      <h2>Stream VOD</h2>
+      <div class="player-shell">
+        <div id="vod-player"></div>
+      </div>
+      <p id="vod-meta" class="hint"></p>
+    </div>
+
+    <div class="card">
+      <h2>Soundtrack</h2>
+      <div class="player-shell">
+        <div id="st-player"></div>
+        <div id="st-unlock-overlay">
+          <button id="btn-st-unlock" class="btn btn-primary btn-lg" type="button">Tap to unlock soundtrack audio</button>
+        </div>
+      </div>
+      <div class="now-playing">
+        <span id="st-title" class="track-title">Waiting for the VOD…</span>
+        <div id="st-artist" class="track-artist"></div>
+        <div id="st-status" class="drift-status"></div>
+      </div>
+    </div>
+
+    <div class="card directory-card">
+      <div class="directory-head">
+        <h2>Tracklist</h2>
+        <button id="btn-reload" class="btn btn-ghost" type="button">Load another VOD</button>
+      </div>
+      <p class="hint">Click any chapter to jump the VOD (and soundtrack) to that song.</p>
+      <div id="tracklist" class="room-list" aria-live="polite"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="app-footer">StreamSync VOD Replay &middot; setlists recorded by Pear Desktop hosts</footer>
+
+<script src="vod.js" defer></script>
+</body>
+</html>
