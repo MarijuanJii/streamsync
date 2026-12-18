@@ -1,0 +1,919 @@
+/**
+ * StreamSync web PWA client.
+ *
+ * Protocol mirrors shared/protocol.ts + relay/src/index.ts:
+ *   GET  /rooms/:room/state.json          -> RoomStatePacket (v:1)
+ *   GET  /rooms/:room/ws                  -> WS state packets + ping/pong clock sync
+ *   POST /rooms/:room/ping                -> { ok, listeners } poll fallback
+ *   GET  /directory.json                  -> { v:1, updated_at, rooms:[...] }
+ *   WS   { type:"suggest", video_id, title?, sender? } (opt-in per room)
+ */
+"use strict";
+
+/* ------------------------------------------------------------- constants */
+
+const DEFAULT_RELAY_ORIGIN = "https://streamsync-relay.streamsync-app.workers.dev";
+const ROOM_ID_RE = /^[a-z0-9_-]{3,32}$/;
+const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const DIRECTORY_TAGS = ["chill", "synthwave", "hip-hop", "metal", "indie", "electronic", "study", "variety"];
+
+const POLL_INTERVAL_MS = 3000;          // relay-side POLL_INTERVAL_MS
+const PING_INTERVAL_MS = 20000;         // RTT clock-sync cadence
+const WS_RECONNECT_MIN_MS = 1000;
+const WS_RECONNECT_MAX_MS = 30000;
+
+// Drift-correction tiers (seconds of |drift|).
+const DRIFT_IGNORE_S = 1.5;             // below: ignore / restore normal rate
+const DRIFT_SEEK_S = 4.0;               // above: hard seek to host position
+
+/* --------------------------------------------------------------- helpers */
+
+const $ = (id) => document.getElementById(id);
+
+function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) sec = 0;
+  const s = Math.floor(sec % 60);
+  const m = Math.floor(sec / 60) % 60;
+  const h = Math.floor(sec / 3600);
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+  return (h > 0 ? h + ":" : "") + mm + ":" + String(s).padStart(2, "0");
+}
+
+/** Mirrors validateRelayOrigin() in shared/protocol.ts. */
+function validateRelayOrigin(origin, allowLocalDev = true) {
+  let u;
+  try {
+    u = new URL(origin);
+  } catch {
+    return null;
+  }
+  if (u.pathname !== "/" || u.search || u.hash || u.username || u.password) return null;
+
+  const host = u.hostname.toLowerCase();
+  const isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1";
+
+  if (u.protocol === "https:") {
+    // Prod rules: no IPs, no localhost/.local names.
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;
+    if (isLocal) return null;
+    if (host.endsWith(".local")) return null;
+    return u.origin;
+  }
+  if (u.protocol === "http:" && allowLocalDev && isLocal) {
+    return u.origin; // local dev only
+  }
+  return null;
+}
+
+function stateJsonUrl(origin, room) {
+  return origin + "/rooms/" + encodeURIComponent(room) + "/state.json";
+}
+
+function roomWsUrl(origin, room) {
+  const u = new URL(origin);
+  u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+  u.pathname = "/rooms/" + encodeURIComponent(room) + "/ws";
+  u.search = "";
+  return u.toString();
+}
+
+function extractVideoId(input) {
+  const raw = (input || "").trim();
+  if (VIDEO_ID_RE.test(raw)) return raw;
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^www\./, "").toLowerCase();
+  if (host === "youtu.be") {
+    const id = u.pathname.slice(1).split("/")[0];
+    return VIDEO_ID_RE.test(id) ? id : null;
+  }
+  if (!/(^|\.)youtube\.com$/.test(host) && !/(^|\.)music\.youtube\.com$/.test(host)) return null;
+  const v = u.searchParams.get("v");
+  if (v && VIDEO_ID_RE.test(v)) return v;
+  // youtu.be-style paths under youtube.com: /embed/<id>, /shorts/<id>, /live/<id>
+  const parts = u.pathname.split("/").filter(Boolean);
+  if ((parts[0] === "embed" || parts[0] === "shorts" || parts[0] === "live" || parts[0] === "v") &&
+      parts[1] && VIDEO_ID_RE.test(parts[1])) {
+    return parts[1];
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------------- state */
+
+const el = {
+  connDot: $("conn-dot"),
+  connLabel: $("conn-label"),
+  lobbyView: $("lobby-view"),
+  roomView: $("room-view"),
+  roomName: $("room-name"),
+  roomStatusPill: $("room-status-pill"),
+  listenerBadge: $("listener-badge"),
+  embedWarning: $("embed-warning"),
+  unlockOverlay: $("unlock-overlay"),
+  btnUnlock: $("btn-unlock"),
+  trackTitle: $("track-title"),
+  trackArtist: $("track-artist"),
+  tsCurrent: $("ts-current"),
+  tsDuration: $("ts-duration"),
+  progressFill: $("progress-fill"),
+  driftStatus: $("drift-status"),
+  btnSnap: $("btn-snap"),
+  btnMute: $("btn-mute"),
+  btnWake: $("btn-wake"),
+  suggestCard: $("suggest-card"),
+  suggestForm: $("suggest-form"),
+  suggestNick: $("suggest-nick"),
+  suggestUrl: $("suggest-url"),
+  suggestMsg: $("suggest-msg"),
+  joinForm: $("join-form"),
+  roomInput: $("room-input"),
+  relayInput: $("relay-input"),
+  joinError: $("join-error"),
+  tagChips: $("tag-chips"),
+  btnRandom: $("btn-random"),
+  btnRefresh: $("btn-refresh"),
+  sortPopular: $("sort-popular"),
+  sortNew: $("sort-new"),
+  roomList: $("room-list"),
+  directoryMsg: $("directory-msg"),
+  btnShare: $("btn-share"),
+  btnLeave: $("btn-leave"),
+};
+
+const app = {
+  relayOrigin: DEFAULT_RELAY_ORIGIN,
+  room: null,
+  ws: null,
+  wsConnected: false,
+  wsRetries: 0,
+  pollTimer: null,
+  pingTimer: null,
+  clockOffsetMs: 0,      // serverTime ≈ Date.now() + clockOffsetMs
+  lastPacket: null,      // most recent RoomStatePacket
+  player: null,          // YT.Player
+  ytReady: false,
+  unlocked: false,       // user tapped "Join & Sync" (autoplay unlock)
+  muted: false,
+  wakeLock: null,
+  snapRequested: false,
+  directoryRooms: [],
+  activeTag: null,
+  sortBy: "popular",
+};
+
+/* ------------------------------------------------------- connection dot */
+
+function setConn(state, label) {
+  el.connDot.className = "conn-dot" + (state ? " dot-" + state : "");
+  if (label !== undefined) el.connLabel.textContent = label;
+}
+
+/* ------------------------------------------------------ clock sync (WS) */
+
+function sendPing() {
+  if (!app.ws || app.ws.readyState !== WebSocket.OPEN) return;
+  const t0 = Date.now();
+  try {
+    app.ws.send(JSON.stringify({ type: "ping", t0 }));
+  } catch { /* socket closing; ignore */ }
+}
+
+function handlePong(msg) {
+  // msg.t0 echoes our sent timestamp (or null); server_stamp is server ms.
+  const t0 = typeof msg.t0 === "number" ? msg.t0 : Date.now();
+  const serverStamp = typeof msg.server_stamp === "number" ? msg.server_stamp : Date.now();
+  const rtt = Date.now() - t0;
+  // clock_offset = server_time - (t_send + rtt/2)  (matches bridge/src/index.ts)
+  app.clockOffsetMs = serverStamp - (t0 + rtt / 2);
+}
+
+function serverNow() {
+  return Date.now() + app.clockOffsetMs;
+}
+
+/* ----------------------------------------------------------- WS session */
+
+function connectWs() {
+  if (!app.room) return;
+  teardownWs();
+
+  let ws;
+  try {
+    ws = new WebSocket(roomWsUrl(app.relayOrigin, app.room));
+  } catch (err) {
+    setConn("error", "WS URL invalid");
+    scheduleReconnect();
+    return;
+  }
+  app.ws = ws;
+
+  ws.addEventListener("open", () => {
+    if (app.ws !== ws) return;
+    app.wsConnected = true;
+    app.wsRetries = 0;
+    setConn("live", "Live · WebSocket");
+    stopPolling(); // WS is authoritative; drop the HTTP fallback loop
+    sendPing();
+    app.pingTimer = setInterval(sendPing, PING_INTERVAL_MS);
+  });
+
+  ws.addEventListener("message", (event) => {
+    if (app.ws !== ws) return;
+    let msg;
+    try {
+      msg = JSON.parse(event.data);
+    } catch {
+      return; // relay may send plain text "pong"
+    }
+    if (!msg || typeof msg !== "object") return;
+
+    if (msg.type === "pong") {
+      handlePong(msg);
+      return;
+    }
+    if (msg.type === "state" || typeof msg.video_id === "string") {
+      applyStatePacket(msg);
+    }
+  });
+
+  ws.addEventListener("close", () => {
+    if (app.ws !== ws) return;
+    app.wsConnected = false;
+    app.ws = null;
+    clearInterval(app.pingTimer);
+    app.pingTimer = null;
+    if (app.room) {
+      setConn("connecting", "Reconnecting…");
+      startPolling(); // keep the UI fresh while WS is down
+      scheduleReconnect();
+    }
+  });
+
+  ws.addEventListener("error", () => { /* close event follows */ });
+}
+
+function teardownWs() {
+  clearInterval(app.pingTimer);
+  app.pingTimer = null;
+  const ws = app.ws;
+  app.ws = null;
+  app.wsConnected = false;
+  if (ws) {
+    ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null;
+    try { ws.close(); } catch { /* already gone */ }
+  }
+}
+
+function scheduleReconnect() {
+  const delay = Math.min(WS_RECONNECT_MAX_MS, WS_RECONNECT_MIN_MS * 2 ** app.wsRetries);
+  app.wsRetries += 1;
+  setTimeout(() => { if (app.room) connectWs(); }, delay);
+}
+
+/* -------------------------------------------------- HTTP poll fallback */
+
+async function fetchStateJson() {
+  const url = stateJsonUrl(app.relayOrigin, app.room) + "?t=" + Date.now(); // bust max-age=2 cache
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error("state.json HTTP " + res.status);
+  return res.json();
+}
+
+async function pollOnce() {
+  try {
+    const packet = await fetchStateJson();
+    applyStatePacket(packet);
+    setConn(app.wsConnected ? "live" : "poll", app.wsConnected ? "Live · WebSocket" : "Polling");
+    // Keep listener count fresh via the ping endpoint (returns { ok, listeners }).
+    try {
+      const res = await fetch(app.relayOrigin + "/rooms/" + encodeURIComponent(app.room) + "/ping", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      if (res.ok) {
+        const j = await res.json();
+        if (j && typeof j.listeners === "number") updateListenerBadge(j.listeners);
+      }
+    } catch { /* non-fatal */ }
+  } catch (err) {
+    setConn("error", "Cannot reach relay");
+  }
+}
+
+function startPolling() {
+  stopPolling();
+  pollOnce();
+  app.pollTimer = setInterval(pollOnce, POLL_INTERVAL_MS);
+}
+
+function stopPolling() {
+  clearInterval(app.pollTimer);
+  app.pollTimer = null;
+}
+
+/* --------------------------------------------------- state application */
+
+function updateListenerBadge(n) {
+  el.listenerBadge.textContent = n + " listening";
+}
+
+function applyStatePacket(p) {
+  if (!p || typeof p !== "object" || p.v !== 1) return;
+  app.lastPacket = p;
+
+  // Status pill.
+  const status = p.status === "live" || p.status === "ad_break" ? p.status : "idle";
+  el.roomStatusPill.textContent = status.replace("_", " ");
+  el.roomStatusPill.className = "pill pill-" + status;
+
+  if (typeof p.listeners === "number") updateListenerBadge(p.listeners);
+
+  // Track metadata.
+  const title = p.title || "";
+  const artist = p.artist || "";
+  el.trackTitle.textContent = title || (p.video_id ? "Loading track…" : "Nothing playing yet");
+  el.trackArtist.textContent = artist;
+  document.title = title ? title + (artist ? " — " + artist : "") + " · StreamSync" : "StreamSync";
+
+  // Suggestion box visibility (relay default: allow_suggestions=false).
+  el.suggestCard.hidden = !(p.allow_suggestions === true);
+
+  // Player sync.
+  if (p.video_id && p.video_id !== app.currentVideoId) {
+    onTrackChange(p);
+  } else if (app.player && app.ytReady) {
+    syncToPacket(p, false);
+  }
+
+  updateMediaSession(p, title, artist);
+}
+
+app.currentVideoId = null;
+
+function onTrackChange(p) {
+  app.currentVideoId = p.video_id;
+  el.embedWarning.hidden = true;
+  if (!app.player || !app.ytReady) return;
+  try {
+    app.player.loadVideoById({ videoId: p.video_id, startSeconds: 0 });
+  } catch { /* player busy */ }
+  // Sync immediately against the packet so we don't start from zero.
+  syncToPacket(p, true);
+}
+
+/** Estimated host position right now (seconds). */
+function targetPosFor(p) {
+  if (!p || typeof p.pos !== "number") return null;
+  const elapsed = (serverNow() - p.server_stamp) / 1000;
+  return Math.max(0, p.pos + elapsed);
+}
+
+/**
+ * Three-tier drift correction:
+ *   |drift| < 1.5s            -> ignore
+ *   1.5s <= |drift| <= 4.0s   -> 0.95x / 1.05x rate nudge until <= 0.35s
+ *   |drift| > 4.0s            -> hard seek
+ */
+function syncToPacket(p, forceSeek) {
+  if (!app.player || !app.ytReady || !p) return;
+  const target = targetPosFor(p);
+  if (target === null) return;
+
+  let current;
+  try { current = app.player.getCurrentTime(); } catch { return; }
+  if (!Number.isFinite(current)) return;
+
+  const drift = current - target; // + means we're ahead of the host
+  const abs = Math.abs(drift);
+
+  el.driftStatus.textContent = abs < DRIFT_IGNORE_S && !forceSeek
+    ? "In sync (" + (drift >= 0 ? "+" : "") + drift.toFixed(2) + "s)"
+    : "";
+
+  if (forceSeek || abs > DRIFT_SEEK_S) {
+    try { app.player.seekTo(target, true); } catch { /* ignore */ }
+    el.driftStatus.textContent = "Resynced to host (" + (drift >= 0 ? "+" : "") + drift.toFixed(2) + "s)";
+    return;
+  }
+
+  if (abs >= DRIFT_IGNORE_S) {
+    // Nudge playback rate: ahead -> slow down (0.95x), behind -> speed up (1.05x).
+    const rate = drift > 0 ? 0.95 : 1.05;
+    try { app.player.setPlaybackRate(rate); } catch { /* ignore */ }
+    el.driftStatus.textContent = "Adjusting (" + (drift >= 0 ? "+" : "") + drift.toFixed(2) + "s)…";
+  } else {
+    // Back within the ignore band: restore normal rate if we nudged it.
+    try {
+      if (app.player.getPlaybackRate && app.player.getPlaybackRate() !== 1) app.player.setPlaybackRate(1);
+    } catch { /* ignore */ }
+  }
+}
+
+/* ------------------------------------------------- MediaSession metadata */
+
+function updateMediaSession(p, title, artist) {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    if (p && p.video_id) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: title || "StreamSync",
+        artist: artist || "",
+        album: app.room ? "Room: " + app.room : "StreamSync",
+        artwork: [
+          { src: "https://i.ytimg.com/vi/" + p.video_id + "/mqdefault.jpg", sizes: "320x180", type: "image/jpeg" },
+        ],
+      });
+    }
+  } catch { /* MediaMetadata unsupported */ }
+}
+
+/* --------------------------------------------------------- wake lock */
+
+async function toggleWakeLock() {
+  if (app.wakeLock) {
+    try { await app.wakeLock.release(); } catch { /* already released */ }
+    app.wakeLock = null;
+    el.btnWake.classList.remove("active");
+    el.btnWake.textContent = "Keep Screen Awake";
+    return;
+  }
+  if (!("wakeLock" in navigator)) {
+    el.driftStatus.textContent = "Screen wake lock not supported on this device.";
+    return;
+  }
+  try {
+    app.wakeLock = await navigator.wakeLock.request("screen");
+    app.wakeLock.addEventListener("release", () => {
+      app.wakeLock = null;
+      el.btnWake.classList.remove("active");
+      el.btnWake.textContent = "Keep Screen Awake";
+    });
+    el.btnWake.classList.add("active");
+    el.btnWake.textContent = "Screen awake ✓";
+  } catch {
+    el.driftStatus.textContent = "Could not acquire screen wake lock.";
+  }
+}
+
+// Re-acquire after tab visibility changes (spec: locks drop when hidden).
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && app.wakeLock === null && el.btnWake.classList.contains("active")) {
+    toggleWakeLock();
+  }
+});
+
+/* ------------------------------------------------------ YouTube IFrame */
+
+function loadYouTubeApi() {
+  return new Promise((resolve, reject) => {
+    if (window.YT && window.YT.Player) { resolve(); return; }
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prev === "function") prev();
+      resolve();
+    };
+    const tag = document.createElement("script");
+    tag.src = "https://www.youtube.com/iframe_api";
+    tag.onerror = () => reject(new Error("Failed to load YouTube IFrame API"));
+    document.head.appendChild(tag);
+  });
+}
+
+function createPlayer() {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const player = new YT.Player("yt-player", {
+      width: "100%",
+      height: "100%",
+      playerVars: {
+        autoplay: 0,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        rel: 0,
+        origin: location.origin,
+      },
+      events: {
+        onReady: () => {
+          if (settled) return;
+          settled = true;
+          app.player = player;
+          app.ytReady = true;
+          resolve(player);
+        },
+        onError: (e) => handleYouTubeError(e && e.data),
+      },
+    });
+    // Safety net in case onReady never fires.
+    setTimeout(() => { if (!settled) { settled = true; reject(new Error("YT player init timeout")); } }, 15000);
+  });
+}
+
+function handleYouTubeError(code) {
+  // 101 / 150: embedding disabled by the uploader.
+  if (code === 101 || code === 150) {
+    el.embedWarning.hidden = false;
+    return;
+  }
+  const names = {
+    2: "Invalid video ID in request.",
+    5: "HTML5 player error.",
+    100: "Video not found or private.",
+  };
+  el.driftStatus.textContent = "YouTube error " + code + (names[code] ? ": " + names[code] : ".");
+}
+
+/* -------------------------------------------------- progress ticker */
+
+setInterval(() => {
+  const p = app.lastPacket;
+  if (!p || !app.room) return;
+  let pos = targetPosFor(p);
+  if (pos === null && app.player && app.ytReady) {
+    try { pos = app.player.getCurrentTime(); } catch { pos = null; }
+  }
+  if (pos === null) return;
+  const dur = typeof p.duration_s === "number" && p.duration_s > 0 ? p.duration_s : null;
+  el.tsCurrent.textContent = fmtTime(pos);
+  el.tsDuration.textContent = dur ? fmtTime(dur) : "--:--";
+  el.progressFill.style.width = dur ? Math.min(100, (pos / dur) * 100) + "%" : "0%";
+
+  // Periodic drift check while the track is playing.
+  if (app.player && app.ytReady && p.is_playing !== false) syncToPacket(p, app.snapRequested);
+  app.snapRequested = false;
+}, 500);
+
+/* ---------------------------------------------------------- suggestions */
+
+async function sendSuggestion(videoId) {
+  if (!app.ws || app.ws.readyState !== WebSocket.OPEN) {
+    throw new Error("Not connected — try again in a moment.");
+  }
+  app.ws.send(JSON.stringify({ type: "suggest", video_id: videoId, sender: el.suggestNick.value.trim() || undefined }));
+}
+
+el.suggestForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = el.suggestMsg;
+  msg.className = "hint";
+  const videoId = extractVideoId(el.suggestUrl.value);
+  if (!videoId) {
+    msg.classList.add("err");
+    msg.textContent = "Enter a YouTube/YT Music URL or an 11-character video ID.";
+    return;
+  }
+  try {
+    await sendSuggestion(videoId);
+    msg.classList.add("ok");
+    msg.textContent = "Suggestion sent to the host!";
+    el.suggestUrl.value = "";
+  } catch (err) {
+    msg.classList.add("err");
+    msg.textContent = err.message || "Failed to send suggestion.";
+  }
+});
+
+/* ------------------------------------------------------------- directory */
+
+async function loadDirectory() {
+  el.directoryMsg.textContent = "Loading…";
+  try {
+    const res = await fetch(app.relayOrigin + "/directory.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    app.directoryRooms = Array.isArray(data.rooms) ? data.rooms : [];
+    el.directoryMsg.textContent = "";
+    renderDirectory();
+  } catch {
+    el.directoryMsg.textContent = "Could not load the directory.";
+    renderDirectory();
+  }
+}
+
+function renderDirectory() {
+  let rooms = app.directoryRooms.slice();
+  if (app.activeTag) rooms = rooms.filter((r) => r.tag === app.activeTag);
+  if (app.sortBy === "popular") {
+    rooms.sort((a, b) => (b.listeners || 0) - (a.listeners || 0));
+  } else {
+    rooms.sort((a, b) => (b.started_at || 0) - (a.started_at || 0));
+  }
+
+  el.roomList.textContent = "";
+  if (!rooms.length) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = "No rooms right now — be the first to start one from Pear Desktop!";
+    el.roomList.appendChild(p);
+    return;
+  }
+
+  for (const room of rooms) {
+    const card = document.createElement("div");
+    card.className = "room-card";
+
+    const top = document.createElement("div");
+    top.className = "room-card-top";
+    const name = document.createElement("span");
+    name.className = "room-card-name";
+    name.textContent = room.room;
+    top.appendChild(name);
+    if (room.verified) {
+      const v = document.createElement("span");
+      v.className = "verified";
+      v.textContent = "✓";
+      v.title = "Verified host";
+      top.appendChild(v);
+    }
+    card.appendChild(top);
+
+    const meta = document.createElement("div");
+    meta.className = "room-card-meta";
+    if (room.tag) {
+      const tag = document.createElement("span");
+      tag.className = "tag-chip";
+      tag.textContent = room.tag;
+      meta.appendChild(tag);
+    }
+    const status = document.createElement("span");
+    const dot = document.createElement("span");
+    dot.className = "status-dot status-" + (room.status === "live" || room.status === "ad_break" ? room.status : "idle");
+    status.appendChild(dot);
+    status.appendChild(document.createTextNode(room.status === "ad_break" ? "ad break" : (room.status || "idle")));
+    meta.appendChild(status);
+    if (typeof room.listeners === "number") {
+      const lis = document.createElement("span");
+      lis.textContent = room.listeners + " listening";
+      meta.appendChild(lis);
+    }
+    card.appendChild(meta);
+
+    if (room.now_playing) {
+      const now = document.createElement("div");
+      now.className = "room-card-now";
+      now.textContent = "♪ " + room.now_playing;
+      card.appendChild(now);
+    }
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn";
+    btn.textContent = "Join";
+    btn.addEventListener("click", () => {
+      // Directory entries may point at another relay (multi-relay setups).
+      const origin = room.relay_url ? validateRelayOrigin(room.relay_url) : null;
+      enterRoom(room.room, origin || app.relayOrigin);
+    });
+    card.appendChild(btn);
+
+    el.roomList.appendChild(card);
+  }
+}
+
+function renderTagChips() {
+  el.tagChips.textContent = "";
+  const all = document.createElement("button");
+  all.type = "button";
+  all.className = "chip" + (app.activeTag === null ? " active" : "");
+  all.textContent = "All";
+  all.addEventListener("click", () => { app.activeTag = null; renderTagChips(); renderDirectory(); });
+  el.tagChips.appendChild(all);
+
+  for (const tag of DIRECTORY_TAGS) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip" + (app.activeTag === tag ? " active" : "");
+    chip.textContent = tag;
+    chip.addEventListener("click", () => { app.activeTag = tag; renderTagChips(); renderDirectory(); });
+    el.tagChips.appendChild(chip);
+  }
+}
+
+/* -------------------------------------------------------- join / leave */
+
+function enterRoom(room, relayOrigin) {
+  if (!ROOM_ID_RE.test(room)) return false;
+  const origin = validateRelayOrigin(relayOrigin || app.relayOrigin);
+  if (!origin) return false;
+
+  showJoinError(null);
+  app.room = room;
+  app.relayOrigin = origin;
+  app.currentVideoId = null;
+  app.lastPacket = null;
+  app.clockOffsetMs = 0;
+
+  el.lobbyView.hidden = true;
+  el.roomView.hidden = false;
+  el.roomName.textContent = "Room: " + room;
+  updateListenerBadge(0);
+  el.embedWarning.hidden = true;
+  el.driftStatus.textContent = "";
+  el.trackTitle.textContent = "Connecting…";
+  el.trackArtist.textContent = "";
+
+  const url = new URL(location.href);
+  url.searchParams.set("room", room);
+  if (origin !== DEFAULT_RELAY_ORIGIN) url.searchParams.set("relay", origin);
+  else url.searchParams.delete("relay");
+  history.replaceState(null, "", url.toString());
+
+  setConn("connecting", "Connecting…");
+  fetchStateJson().then(applyStatePacket).catch(() => { /* WS/poll will retry */ });
+  connectWs();
+  startPolling(); // immediate state + fallback until WS opens
+  return true;
+}
+
+function leaveRoom() {
+  teardownWs();
+  stopPolling();
+  app.room = null;
+  app.lastPacket = null;
+  app.currentVideoId = null;
+  if (app.player) {
+    try { app.player.destroy(); } catch { /* ignore */ }
+    app.player = null;
+    app.ytReady = false;
+    $("yt-player").innerHTML = "";
+  }
+  el.roomView.hidden = true;
+  el.lobbyView.hidden = false;
+  setConn("", "Not connected");
+  const url = new URL(location.href);
+  url.searchParams.delete("room");
+  url.searchParams.delete("relay");
+  history.replaceState(null, "", url.toString());
+  loadDirectory();
+}
+
+function showJoinError(message) {
+  if (message) {
+    el.joinError.textContent = message;
+    el.joinError.hidden = false;
+  } else {
+    el.joinError.hidden = true;
+  }
+}
+
+el.joinForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const room = el.roomInput.value.trim().toLowerCase();
+  if (!ROOM_ID_RE.test(room)) {
+    showJoinError("Room IDs are 3–32 characters: lowercase letters, numbers, - or _.");
+    return;
+  }
+  const relayRaw = el.relayInput.value.trim();
+  let origin = app.relayOrigin;
+  if (relayRaw) {
+    const validated = validateRelayOrigin(relayRaw);
+    if (!validated) {
+      showJoinError("Invalid relay origin. Use https:// (or http:// for localhost), no path/query.");
+      return;
+    }
+    origin = validated;
+  }
+  showJoinError(null);
+  enterRoom(room, origin);
+});
+
+el.btnLeave.addEventListener("click", leaveRoom);
+
+el.btnShare.addEventListener("click", async () => {
+  const shareUrl = new URL(location.href);
+  shareUrl.searchParams.set("room", app.room || "");
+  if (app.relayOrigin !== DEFAULT_RELAY_ORIGIN) shareUrl.searchParams.set("relay", app.relayOrigin);
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "StreamSync room " + app.room, url: shareUrl.toString() });
+    } else {
+      await navigator.clipboard.writeText(shareUrl.toString());
+      el.btnShare.textContent = "Copied!";
+      setTimeout(() => { el.btnShare.textContent = "Share"; }, 1500);
+    }
+  } catch { /* user cancelled */ }
+});
+
+el.btnSnap.addEventListener("click", () => { app.snapRequested = true; });
+
+el.btnMute.addEventListener("click", () => {
+  if (!app.player || !app.ytReady) return;
+  app.muted = !app.muted;
+  try { app.muted ? app.player.mute() : app.player.unMute(); } catch { /* ignore */ }
+  el.btnMute.classList.toggle("active", app.muted);
+  el.btnMute.textContent = app.muted ? "Unmute" : "Mute";
+});
+
+el.btnWake.addEventListener("click", toggleWakeLock);
+
+/* ------------------------------------------------------------ unlock */
+
+el.btnUnlock.addEventListener("click", async () => {
+  if (app.unlocked) return;
+  app.unlocked = true;
+  el.unlockOverlay.hidden = true;
+  if (!app.ytReady) {
+    try {
+      await loadYouTubeApi();
+      await createPlayer();
+    } catch { /* surfaced via onError / drift status */ }
+  }
+  if (app.player && app.ytReady) {
+    try {
+      app.player.unMute();
+      app.muted = false;
+      el.btnMute.classList.remove("active");
+      el.btnMute.textContent = "Mute";
+      app.player.playVideo(); // user gesture satisfies autoplay policy
+    } catch { /* ignore */ }
+    // Re-apply the latest packet so a track that arrived pre-unlock loads.
+    if (app.lastPacket) {
+      const vid = app.lastPacket.video_id;
+      app.currentVideoId = null;
+      applyStatePacket(app.lastPacket);
+      if (vid && app.currentVideoId === vid) syncToPacket(app.lastPacket, true);
+    }
+  }
+});
+
+/* ------------------------------------------------------ lobby controls */
+
+el.btnRefresh.addEventListener("click", loadDirectory);
+
+el.btnRandom.addEventListener("click", () => {
+  const live = app.directoryRooms.filter((r) => r.status === "live");
+  const pool = live.length ? live : app.directoryRooms;
+  if (!pool.length) {
+    el.directoryMsg.textContent = "No rooms to join right now.";
+    return;
+  }
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const origin = pick.relay_url ? validateRelayOrigin(pick.relay_url) : null;
+  enterRoom(pick.room, origin || app.relayOrigin);
+});
+
+el.sortPopular.addEventListener("click", () => {
+  app.sortBy = "popular";
+  el.sortPopular.classList.add("active");
+  el.sortNew.classList.remove("active");
+  renderDirectory();
+});
+
+el.sortNew.addEventListener("click", () => {
+  app.sortBy = "new";
+  el.sortNew.classList.add("active");
+  el.sortPopular.classList.remove("active");
+  renderDirectory();
+});
+
+/* --------------------------------------------------------------- boot */
+
+async function boot() {
+  // Service worker for the offline shell.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* non-fatal */ });
+  }
+
+  renderTagChips();
+  loadDirectory();
+
+  // Parse ?room= / ?relay= deep links.
+  const params = new URLSearchParams(location.search);
+  const roomParam = (params.get("room") || "").trim().toLowerCase();
+  const relayParam = params.get("relay");
+
+  if (roomParam) {
+    if (!ROOM_ID_RE.test(roomParam)) {
+      showJoinError("That room ID isn't valid — check the link and try again.");
+    } else {
+      let origin = DEFAULT_RELAY_ORIGIN;
+      if (relayParam) {
+        const validated = validateRelayOrigin(relayParam);
+        if (validated) origin = validated;
+        else showJoinError("Ignored an invalid ?relay= value; using the default relay.");
+      }
+      enterRoom(roomParam, origin);
+    }
+  }
+
+  // YouTube IFrame API: load only when we're already in a room via deep link;
+  // lobby-only visitors load it on the "Tap to Join & Sync" gesture instead.
+  if (app.room) {
+    try {
+      await loadYouTubeApi();
+      await createPlayer().catch(() => { /* handled via onError */ });
+    } catch {
+      el.driftStatus.textContent = "Could not load the YouTube player.";
+    }
+  }
+}
+
+boot();

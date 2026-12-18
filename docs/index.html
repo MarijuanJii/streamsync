@@ -112,7 +112,8 @@
   </div>
 
   <div class="row">
-    <button type="button" id="retryJoin">Open in Pear Desktop</button>
+    <a id="webPlayerBtn" href="https://streamsync-web.streamsync-app.workers.dev" style="text-decoration:none"><button type="button">Listen in Web / PWA</button></a>
+    <button type="button" class="secondary" id="retryJoin">Open in Pear Desktop</button>
     <a id="directLink" class="secondary" style="display:none" href="#"></a>
   </div>
 
@@ -241,6 +242,8 @@
 
   var deepLink = "pear://join?room=" + encodeURIComponent(room) +
     "&relay=" + encodeURIComponent(relay);
+  var webUrl = "https://streamsync-web.streamsync-app.workers.dev/?room=" + encodeURIComponent(room) + (relay !== DEFAULT_RELAY ? "&relay=" + encodeURIComponent(relay) : "");
+  document.getElementById("webPlayerBtn").href = webUrl;
 
   // ---- Attempt to open Pear Desktop ------------------------------------------
   var opened = false;

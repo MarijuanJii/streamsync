@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>StreamSync</title>
+  <meta name="description" content="Browse StreamSync rooms and listen in sync with Pear Desktop hosts.">
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='116' fill='%230b0d12'/%3E%3Ccircle cx='256' cy='256' r='148' fill='none' stroke='%237c6cff' stroke-width='36'/%3E%3Cpath d='M214 186l124 70-124 70z' fill='%23a89bff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <span id="conn-dot" class="conn-dot" aria-hidden="true"></span>
+    <h1>StreamSync</h1>
+  </div>
+  <span id="conn-label" class="conn-label">Not connected</span>
+</header>
+
+<main>
+
+  <!-- ================================================================ room -->
+  <section id="room-view" hidden>
+    <div class="card room-head-card">
+      <div class="room-head">
+        <div>
+          <h2 id="room-name">Room</h2>
+          <div class="room-meta">
+            <span id="room-status-pill" class="pill pill-idle">idle</span>
+            <span id="listener-badge" class="pill">0 listening</span>
+          </div>
+        </div>
+        <div class="room-actions">
+          <button id="btn-share" class="btn btn-ghost" type="button">Share</button>
+          <button id="btn-leave" class="btn btn-ghost" type="button">Leave</button>
+        </div>
+      </div>
+
+      <div id="embed-warning" class="banner banner-warn" hidden>
+        This video can't be embedded. Open it on
+        <a href="https://music.youtube.com" target="_blank" rel="noopener noreferrer">music.youtube.com</a>
+        instead.
+      </div>
+
+      <div class="player-shell">
+        <div id="yt-player"></div>
+        <div id="unlock-overlay">
+          <button id="btn-unlock" class="btn btn-primary btn-lg" type="button">Tap to Join &amp; Sync</button>
+        </div>
+      </div>
+
+      <div class="now-playing">
+        <span id="track-title" class="track-title">Nothing playing yet</span>
+        <div id="track-artist" class="track-artist"></div>
+
+        <div class="progress-row">
+          <span id="ts-current" class="timestamp">0:00</span>
+          <div class="progress"><div id="progress-fill" class="progress-fill"></div></div>
+          <span id="ts-duration" class="timestamp">0:00</span>
+        </div>
+        <div id="drift-status" class="drift-status"></div>
+
+        <div class="control-row">
+          <button id="btn-snap" class="btn" type="button">Snap to Host</button>
+          <button id="btn-mute" class="btn" type="button">Mute</button>
+          <button id="btn-wake" class="btn" type="button">Keep Screen Awake</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="suggest-card" class="card suggest-card" hidden>
+      <h3>Suggest a track</h3>
+      <form id="suggest-form">
+        <label for="suggest-nick">Nickname (optional)</label>
+        <input id="suggest-nick" type="text" maxlength="40" autocomplete="off" placeholder="who's asking?">
+        <label for="suggest-url">YouTube / YT Music URL or 11-char video ID</label>
+        <input id="suggest-url" type="text" inputmode="url" autocomplete="off" required
+               placeholder="https://music.youtube.com/watch?v=...">
+        <button class="btn btn-primary" type="submit">Send suggestion</button>
+        <p id="suggest-msg" class="hint" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- =============================================================== lobby -->
+  <section id="lobby-view">
+    <div class="card join-card">
+      <h2>Join a room</h2>
+      <form id="join-form">
+        <label for="room-input">Room ID</label>
+        <input id="room-input" type="text" autocomplete="off" autocapitalize="none"
+               spellcheck="false" placeholder="e.g. lofi-lounge" required>
+        <details>
+          <summary>Custom relay server (optional)</summary>
+          <div class="relay-body">
+            <label for="relay-input">Relay origin</label>
+            <input id="relay-input" type="url" autocomplete="off" spellcheck="false"
+                   placeholder="https://streamsync-relay.streamsync-app.workers.dev">
+            <p class="hint">Leave blank to use the default relay. http:// is only allowed for localhost / 127.0.0.1.</p>
+          </div>
+        </details>
+        <button class="btn btn-primary" type="submit">Join room</button>
+        <p id="join-error" class="error" role="alert" hidden></p>
+      </form>
+    </div>
+
+    <div class="card directory-card">
+      <div class="directory-head">
+        <h2>Public directory</h2>
+        <div class="directory-actions">
+          <button id="btn-random" class="btn btn-ghost" type="button">Join random</button>
+          <button id="btn-refresh" class="btn btn-ghost" type="button">Refresh</button>
+        </div>
+      </div>
+
+      <div id="tag-chips" class="chips" role="group" aria-label="Filter by genre"></div>
+
+      <div class="sort-row" role="group" aria-label="Sort rooms">
+        <button id="sort-popular" class="btn btn-sort active" type="button">Popular</button>
+        <button id="sort-new" class="btn btn-sort" type="button">Newest</button>
+      </div>
+
+      <div id="room-list" class="room-list" aria-live="polite"></div>
+      <p id="directory-msg" class="hint"></p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="app-footer">StreamSync web &middot; listens in sync with Pear Desktop hosts</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>
