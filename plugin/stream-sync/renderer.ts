@@ -79,7 +79,7 @@ let directoryError: string | null = null;
 let directorySort: DirectorySort = "popular";
 let directoryTag: DirectoryTag | "all" = "all";
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
-let nowPlayingTimer: ReturnType<typeof setInterval> | null = null;
+let nowPlayingTimer: number | null = null;
 
 interface PanelUI {
   root: HTMLElement;
