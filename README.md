@@ -29,14 +29,20 @@ By default, StreamSync uses a shared community relay (`https://streamsync-relay.
 - **Workers Free ($0/month):** Includes 100,000 requests/day and SQLite Durable Objects. Great for friend groups and small rooms (automatically uses HTTP polling if a room gets busy).
 - **Workers Paid ($5/month):** Includes 10M requests/month. Best for large streams and public rooms (keeps everyone on real-time WebSockets).
 
-### Option A: 1-Click Browser Deploy (Easiest — No Terminal or Downloads)
+### Option A: 1-Click Browser Deploy (No Coding or Terminal Needed)
 
-1. **Sign up / log in first:** Create a free Cloudflare account at [cloudflare.com](https://cloudflare.com) (and claim your free `*.workers.dev` subdomain when prompted).
-2. **Deploy in 1 click:** Once logged in, click the button below and follow the prompts—Cloudflare automatically clones the relay and provisions the SQLite Durable Objects:
+Anyone can set up their own private relay in about 2 minutes using just a web browser:
+
+1. **Sign up for two free accounts first:**
+   - Create a free GitHub account at [github.com](https://github.com) (Cloudflare uses this to save your copy of the relay).
+   - Create a free Cloudflare account at [cloudflare.com](https://cloudflare.com) and choose your free `*.workers.dev` name when asked.
+2. **Click the deploy button below:**
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MarijuanJii/streamsync/tree/main/relay)
 
-3. **Connect StreamSync:** Copy your new `https://streamsync-relay.<your-name>.workers.dev` URL and paste it into **Relay origin** (and **Directory relay**) inside StreamSync.
+3. **Click through the prompts:** Authorize GitHub when asked, leave all default settings as-is, and click **Deploy**.
+   - *(Only if you pay Cloudflare $5/mo for the Workers Paid plan)*: After deploying, open your `streamsync-relay` project in Cloudflare → **Settings → Variables and Secrets**, click **Edit** next to `RELAY_TIER`, and change `free` to `paid`.
+4. **Copy your link into StreamSync:** When Cloudflare finishes, copy your `https://streamsync-relay.<your-name>.workers.dev` link and paste it into **Relay origin** (and **Directory relay**) inside StreamSync.
 
 ### Option B: Terminal Deploy (Windows, macOS, & Linux)
 
