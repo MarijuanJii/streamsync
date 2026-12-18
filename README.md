@@ -70,7 +70,7 @@ Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Dire
 | --- | --- |
 | `plugin/stream-sync/` | Pear Desktop plugin (panel UI, menu actions, config, connection lifecycle) |
 | `relay/` | Cloudflare Worker relay + Durable Object rooms and directory (`wrangler.jsonc`) |
-| `bridge/src/index.ts` | Phase 1 CLI bridge that talks to Pear Desktop's local API server |
+| `bridge/src/index.ts` | Headless CLI bridge that talks to Pear Desktop's local API server |
 | `shared/protocol.ts` | Wire protocol shared by plugin, relay, and bridge (SPEC.md §4A) |
 | `web/` | Installable iOS, Android, and desktop web listener PWA (`https://streamsync-web.streamsync-app.workers.dev`) |
 | `docs/index.html` | GitHub Pages invite landing page (`?room=<id>&relay=<origin>`) |
@@ -97,7 +97,7 @@ Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Dire
 7. **Listener Track Suggestions** — hosts can toggle **Allow Listener Suggestions** so connected listeners can suggest YouTube Music tracks (with an optional nickname) for 1-click **Play Now** or dismissal.
 8. **1-Click Deep Links** — opening a `pear://join?...` or `youtubemusic://join?...` URI launches Pear Desktop directly into Listener mode on that room.
 
-## Bridge CLI (Phase 1)
+## Bridge CLI (Headless / Advanced)
 
 The bridge talks to Pear Desktop's built-in API server on `127.0.0.1:26538`:
 
