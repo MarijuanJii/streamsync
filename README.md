@@ -23,7 +23,7 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
-By default, StreamSync uses a shared community relay (`https://streamsync-relay.streamsync-app.workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 3 minutes and avoids shared daily limits.
+By default, StreamSync uses a shared community relay (`https://streamsync-relay.streamsync-app.workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 5–10 minutes and avoids shared daily limits.
 
 ### Free vs. Paid Cloudflare Plans
 - **Workers Free ($0/month):** Includes 100,000 requests/day and SQLite Durable Objects. Great for friend groups and small rooms (automatically uses HTTP polling if a room gets busy).
@@ -31,7 +31,7 @@ By default, StreamSync uses a shared community relay (`https://streamsync-relay.
 
 ### Option A: 1-Click Browser Deploy (No Coding or Terminal Needed)
 
-Anyone can set up their own private relay in about 2 minutes using just a web browser:
+Anyone can set up their own private relay in about 5–10 minutes using just a web browser:
 
 1. **Sign up for two free accounts first:**
    - Create a free GitHub account at [github.com](https://github.com) (Cloudflare uses this to save your copy of the relay).
