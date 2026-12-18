@@ -370,6 +370,7 @@ function onTrackChange(p) {
 /** Estimated host position right now (seconds). */
 function targetPosFor(p) {
   if (!p || typeof p.pos !== "number") return null;
+  if (p.is_playing === false || p.status !== "live") return Math.max(0, p.pos);
   const elapsed = (serverNow() - p.server_stamp) / 1000;
   return Math.max(0, p.pos + elapsed);
 }
@@ -384,6 +385,21 @@ function syncToPacket(p, forceSeek) {
   if (!app.player || !app.ytReady || !p) return;
   const target = targetPosFor(p);
   if (target === null) return;
+
+  const shouldPlay = p.is_playing !== false && p.status === "live";
+  if (!shouldPlay) {
+    try {
+      if (app.player.getPlaybackRate && app.player.getPlaybackRate() !== 1) app.player.setPlaybackRate(1);
+      const cur = app.player.getCurrentTime ? app.player.getCurrentTime() : target;
+      if (Number.isFinite(cur) && (forceSeek || Math.abs(cur - target) > 1.5)) app.player.seekTo(target, true);
+      if (!app.player.getPlayerState || app.player.getPlayerState() !== YT.PlayerState.PAUSED) app.player.pauseVideo();
+    } catch {}
+    el.driftStatus.textContent = p.status === "ad_break" ? "Host on ad break" : "Host paused";
+    return;
+  }
+  try {
+    if (app.player.getPlayerState && app.player.getPlayerState() !== YT.PlayerState.PLAYING) app.player.playVideo();
+  } catch {}
 
   let current;
   try { current = app.player.getCurrentTime(); } catch { return; }
