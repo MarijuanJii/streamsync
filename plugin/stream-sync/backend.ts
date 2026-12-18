@@ -6,6 +6,8 @@
  * synchronization. The renderer only reads local player state, applies
  * remote actions, and renders the lightweight UI.
  */
+import { app } from "electron";
+
 import { createBackend } from "@/utils";
 
 import {
@@ -1875,7 +1877,59 @@ export const backend = createBackend<{}, StreamSyncConfig>({
       fetchDirectoryFromOrigin(origin),
     );
 
+    const handleInviteUri = (rawUrl: string): boolean => {
+      if (!backendContext) return false;
+      const lower = rawUrl.toLowerCase();
+      if (!lower.startsWith("pear://") && !lower.startsWith("youtubemusic://")) {
+        return false;
+      }
+      let parsed: URL;
+      try {
+        parsed = new URL(rawUrl);
+      } catch {
+        return false;
+      }
+      const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
+      if (action !== "join") return false;
+      const room = (parsed.searchParams.get("room") ?? "").trim().toLowerCase();
+      if (!validRoomId(room)) return false;
+      const relayParam = (parsed.searchParams.get("relay") ?? "").trim();
+      const nextPatch: Partial<StreamSyncConfig> = {
+        mode: "listener",
+        room,
+      };
+      if (relayParam.length > 0 && validateRelayOrigin(relayParam).ok) {
+        nextPatch.relay = relayParam.replace(/\/+$/, "");
+      }
+      const updated = normalizeConfig({ ...activeConfig, ...nextPatch });
+      activeConfig = updated;
+      void Promise.resolve(backendContext.setConfig(nextPatch)).catch(() => undefined);
+      void startEngineFor(backendContext, activeConfig);
+      if (backendContext.window && !backendContext.window.isDestroyed()) {
+        if (backendContext.window.isMinimized()) backendContext.window.restore();
+        backendContext.window.show();
+        backendContext.window.focus();
+      }
+      return true;
+    };
+
+    const onSecondInstance = (_event: unknown, argv: string[]) => {
+      for (const arg of argv) {
+        if (handleInviteUri(arg)) break;
+      }
+    };
+    const onOpenUrl = (event: { preventDefault?: () => void }, url: string) => {
+      if (handleInviteUri(url)) {
+        event.preventDefault?.();
+      }
+    };
+    app.on("second-instance", onSecondInstance);
+    app.on("open-url", onOpenUrl);
+
     await startEngineFor(ctx, activeConfig);
+    for (const arg of process.argv) {
+      if (handleInviteUri(arg)) break;
+    }
   },
 
   async stop(ctx) {
