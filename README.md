@@ -17,17 +17,6 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 - **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
 - **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
 - **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, and two-way **Track Suggestions**.
-- **Web & Mobile PWA** — iOS, Android, and desktop browser listeners can join any room at [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev).
-
-## Web & Mobile PWA Companion (iOS, Android, & Web)
-
-Friends without Pear Desktop—or listeners on iPhone, iPad, or Android—can join any public or private room directly in their browser or install StreamSync as a standalone app:
-
-- **Live Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
-- **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
-- **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
-- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, and two-way **Track Suggestions**.
-- **Self-Hosting:** Deploy the static `web/` directory to Cloudflare Workers Static Assets with `npx -y wrangler deploy --name streamsync-web --assets web --compatibility-date 2026-12-01`.
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
