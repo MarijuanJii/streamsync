@@ -1898,8 +1898,9 @@ export const backend = createBackend<{}, StreamSyncConfig>({
         mode: "listener",
         room,
       };
-      if (relayParam.length > 0 && validateRelayOrigin(relayParam).ok) {
-        nextPatch.relay = relayParam.replace(/\/+$/, "");
+      const validRelay = validateRelayOrigin(relayParam);
+      if (validRelay !== null) {
+        nextPatch.relay = validRelay;
       }
       const updated = normalizeConfig({ ...activeConfig, ...nextPatch });
       activeConfig = updated;
