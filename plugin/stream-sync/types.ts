@@ -10,10 +10,11 @@ import {
   validRoomId,
   type DirectoryTag,
   type PublishReason,
-} from "./protocol";
-import type { PluginConfig } from "@/types/plugins";
+} from './protocol';
 
-export const PLUGIN_VERSION = "1.0.0";
+import type { PluginConfig } from '@/types/plugins';
+
+export const PLUGIN_VERSION = '1.0.0';
 
 /** Stream Mode plays the listener 2.5s behind the host stream. */
 export const STREAM_MODE_OFFSET_S = -2.5;
@@ -23,9 +24,9 @@ export const STREAM_MODE_OFFSET_S = -2.5;
  * as the fallback when a saved config has no relay yet, and by invite links.
  */
 export const DEFAULT_RELAY_ORIGIN =
-  "https://streamsync-relay.streamsync-app.workers.dev";
+  'https://streamsync-relay.streamsync-app.workers.dev';
 
-export type StreamSyncMode = "off" | "host" | "listener";
+export type StreamSyncMode = 'off' | 'host' | 'listener';
 
 export interface StreamSyncConfig extends PluginConfig {
   /** Execution mode. `off` keeps the plugin loaded but makes no network calls. */
@@ -52,16 +53,16 @@ export interface StreamSyncConfig extends PluginConfig {
 
 export const defaultConfig: StreamSyncConfig = {
   enabled: false,
-  mode: "off",
-  room: "",
+  mode: 'off',
+  room: '',
   relay: DEFAULT_RELAY_ORIGIN,
   directoryRelay: DEFAULT_RELAY_ORIGIN,
-  masterSecret: "",
+  masterSecret: '',
   streamMode: false,
   listed: false,
-  tag: "variety",
+  tag: 'variety',
   allowSuggestions: false,
-  displayName: "",
+  displayName: '',
 };
 
 export function normalizeConfig(
@@ -69,33 +70,36 @@ export function normalizeConfig(
 ): StreamSyncConfig {
   const raw = input ?? {};
   const mode: StreamSyncMode =
-    raw.mode === "host" || raw.mode === "listener" || raw.mode === "off"
+    raw.mode === 'host' || raw.mode === 'listener' || raw.mode === 'off'
       ? raw.mode
       : defaultConfig.mode;
   const tag: DirectoryTag = isValidDirectoryTag(raw.tag)
     ? raw.tag
     : defaultConfig.tag;
   return {
-    enabled: typeof raw.enabled === "boolean" ? raw.enabled : defaultConfig.enabled,
+    enabled:
+      typeof raw.enabled === 'boolean' ? raw.enabled : defaultConfig.enabled,
     mode,
     room: normalizeRoomId(raw.room),
     // Migrate configs saved before the community default existed: an empty or
     // missing relay falls back to DEFAULT_RELAY_ORIGIN. An empty directoryRelay
     // keeps its meaning ("follow the relay") and is not migrated.
     relay:
-      typeof raw.relay === "string" && raw.relay.trim().length > 0
+      typeof raw.relay === 'string' && raw.relay.trim().length > 0
         ? raw.relay.trim()
         : defaultConfig.relay,
     directoryRelay:
-      typeof raw.directoryRelay === "string" ? raw.directoryRelay.trim() : "",
+      typeof raw.directoryRelay === 'string' ? raw.directoryRelay.trim() : '',
     masterSecret:
-      typeof raw.masterSecret === "string" ? raw.masterSecret.trim() : "",
+      typeof raw.masterSecret === 'string' ? raw.masterSecret.trim() : '',
     streamMode: raw.streamMode === true,
     listed: raw.listed === true,
     tag,
     allowSuggestions: raw.allowSuggestions === true,
     displayName:
-      typeof raw.displayName === "string" ? raw.displayName.trim().slice(0, 24) : "",
+      typeof raw.displayName === 'string'
+        ? raw.displayName.trim().slice(0, 24)
+        : '',
   };
 }
 
@@ -115,12 +119,12 @@ export interface PlayerSnapshot {
 }
 
 export type PlayerEventType =
-  | "play"
-  | "pause"
-  | "seek"
-  | "rate"
-  | "track_change"
-  | "state";
+  | 'play'
+  | 'pause'
+  | 'seek'
+  | 'rate'
+  | 'track_change'
+  | 'state';
 
 export interface PlayerEvent {
   type: PlayerEventType;
@@ -129,11 +133,11 @@ export interface PlayerEvent {
 
 /** Actions the main-process engine asks the renderer to apply. */
 export type RemoteAction =
-  | { type: "load"; videoId: string; startSeconds: number }
-  | { type: "seek"; seconds: number }
-  | { type: "rate"; rate: number }
-  | { type: "play" }
-  | { type: "pause" };
+  | { type: 'load'; videoId: string; startSeconds: number }
+  | { type: 'seek'; seconds: number }
+  | { type: 'rate'; rate: number }
+  | { type: 'play' }
+  | { type: 'pause' };
 
 export interface ApplyRemotePayload {
   requestId: string;
@@ -143,25 +147,25 @@ export interface ApplyRemotePayload {
 export interface DirectoryFetchResult {
   ok: boolean;
   origin?: string;
-  payload?: import("./protocol").DirectoryPayload;
+  payload?: import('./protocol').DirectoryPayload;
   error?: string;
 }
 
 /** IPC channel names shared by backend, renderer and menu. */
 export const IPC = {
-  status: "stream-sync:status",
-  getStatus: "stream-sync:get-status",
-  getDebugInfo: "stream-sync:get-debug-info",
-  fetchDirectory: "stream-sync:fetch-directory",
-  requestSnapshot: "stream-sync:request-snapshot",
-  snapshotResponse: "stream-sync:snapshot-response",
-  playerEvent: "stream-sync:player-event",
-  applyRemote: "stream-sync:apply-remote",
-  remoteApplied: "stream-sync:remote-applied",
-  openPanel: "stream-sync:open-panel",
-  snapToHost: "stream-sync:snap-to-host",
-  suggestTrack: "stream-sync:suggest-track",
-  resolveSuggestion: "stream-sync:resolve-suggestion",
+  status: 'stream-sync:status',
+  getStatus: 'stream-sync:get-status',
+  getDebugInfo: 'stream-sync:get-debug-info',
+  fetchDirectory: 'stream-sync:fetch-directory',
+  requestSnapshot: 'stream-sync:request-snapshot',
+  snapshotResponse: 'stream-sync:snapshot-response',
+  playerEvent: 'stream-sync:player-event',
+  applyRemote: 'stream-sync:apply-remote',
+  remoteApplied: 'stream-sync:remote-applied',
+  openPanel: 'stream-sync:open-panel',
+  snapToHost: 'stream-sync:snap-to-host',
+  suggestTrack: 'stream-sync:suggest-track',
+  resolveSuggestion: 'stream-sync:resolve-suggestion',
 } as const;
 
 /** A listener's track suggestion, held transiently for host review. */
@@ -203,7 +207,7 @@ export interface EngineStatus {
   /** Pending listener suggestions (host mode only, newest last, capped at 10). */
   suggestions: TrackSuggestion[];
   connected: boolean;
-  transport: "none" | "ws" | "poll";
+  transport: 'none' | 'ws' | 'poll';
   clockSynced: boolean;
   clockOffsetMs: number;
   rttMs: number | null;
@@ -223,12 +227,12 @@ export interface EngineStatus {
   inviteLink: string;
 }
 
-export type DirectorySort = "popular" | "new";
+export type DirectorySort = 'popular' | 'new';
 
 export function randomHex(bytes: number): string {
   const buf = new Uint8Array(Math.max(1, Math.floor(bytes)));
   crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Random lowercase room id (8 hex chars, always valid under ^[a-z0-9_-]{3,32}$). */
@@ -243,16 +247,16 @@ export function randomRoomId(): string {
  */
 export function buildInviteLink(room: string, relay: string): string {
   const normalizedRoom = validRoomId(room);
-  if (!normalizedRoom) return "";
+  if (!normalizedRoom) return '';
   const params = new URLSearchParams();
-  params.set("room", normalizedRoom);
-  if (relay.trim().length > 0) params.set("relay", relay.trim());
+  params.set('room', normalizedRoom);
+  if (relay.trim().length > 0) params.set('relay', relay.trim());
   return `https://marijuanjii.github.io/streamsync/?${params.toString()}`;
 }
 
 export function tagLabel(tag: string): string {
-  if (tag === "all") return "All";
-  const spaced = tag.replace(/-/g, " ");
+  if (tag === 'all') return 'All';
+  const spaced = tag.replace(/-/g, ' ');
   return spaced.length > 0
     ? spaced.charAt(0).toUpperCase() + spaced.slice(1)
     : spaced;

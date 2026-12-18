@@ -1,7 +1,7 @@
-import { clipboard } from "electron";
+import { clipboard, type MenuItemConstructorOptions } from 'electron';
 
-import { getDebugInfo } from "./backend";
-import { DIRECTORY_TAGS } from "./protocol";
+import { getDebugInfo } from './backend';
+import { DIRECTORY_TAGS } from './protocol';
 import {
   IPC,
   buildInviteLink,
@@ -9,10 +9,9 @@ import {
   tagLabel,
   type StreamSyncConfig,
   type StreamSyncMode,
-} from "./types";
+} from './types';
 
-import type { MenuContext } from "@/types/contexts";
-import type { MenuItemConstructorOptions } from "electron";
+import type { MenuContext } from '@/types/contexts';
 
 export const menu = async (
   ctx: MenuContext<StreamSyncConfig>,
@@ -20,18 +19,16 @@ export const menu = async (
   const config = normalizeConfig(await ctx.getConfig());
   const invite = buildInviteLink(config.room, config.relay);
 
-  const update = (
-    patch: Partial<Omit<StreamSyncConfig, "enabled">>,
-  ): void => {
-    void Promise.resolve(ctx.setConfig(patch)).catch((err: unknown) => {
-      console.error("[stream-sync] set config failed:", err);
+  const update = (patch: Partial<Omit<StreamSyncConfig, 'enabled'>>): void => {
+    Promise.resolve(ctx.setConfig(patch)).catch((err: unknown) => {
+      console.error('[stream-sync] set config failed:', err);
     });
   };
   const setMode = (mode: StreamSyncMode): void => update({ mode });
 
   const tagItems: MenuItemConstructorOptions[] = DIRECTORY_TAGS.map((tag) => ({
     label: tagLabel(tag),
-    type: "radio",
+    type: 'radio',
     checked: config.tag === tag,
     click() {
       update({ tag });
@@ -40,78 +37,78 @@ export const menu = async (
 
   return [
     {
-      label: "Open StreamSync Panel",
+      label: 'Open StreamSync Panel',
       click() {
         ctx.window.webContents.send(IPC.openPanel);
       },
     },
     {
-      label: "Browse Public Directory",
+      label: 'Browse Public Directory',
       click() {
-        ctx.window.webContents.send(IPC.openPanel, "directory");
+        ctx.window.webContents.send(IPC.openPanel, 'directory');
       },
     },
     {
-      label: "Join Random Room",
+      label: 'Join Random Room',
       click() {
         // The renderer picks a random live room from the loaded directory
         // (respecting the active genre filter) and joins it as listener.
-        ctx.window.webContents.send(IPC.openPanel, "random");
+        ctx.window.webContents.send(IPC.openPanel, 'random');
       },
     },
-    { type: "separator" },
+    { type: 'separator' },
     {
-      label: "Mode",
-      type: "submenu",
+      label: 'Mode',
+      type: 'submenu',
       submenu: [
         {
-          label: "Off",
-          type: "radio",
-          checked: config.mode === "off",
+          label: 'Off',
+          type: 'radio',
+          checked: config.mode === 'off',
           click() {
-            setMode("off");
+            setMode('off');
           },
         },
         {
-          label: "Host",
-          type: "radio",
-          checked: config.mode === "host",
+          label: 'Host',
+          type: 'radio',
+          checked: config.mode === 'host',
           click() {
-            setMode("host");
+            setMode('host');
           },
         },
         {
-          label: "Listener",
-          type: "radio",
-          checked: config.mode === "listener",
+          label: 'Listener',
+          type: 'radio',
+          checked: config.mode === 'listener',
           click() {
-            setMode("listener");
+            setMode('listener');
           },
         },
       ],
     },
     {
-      label: config.room ? `Room ID: ${config.room}` : "Room ID: (not set)",
+      label: config.room ? `Room ID: ${config.room}` : 'Room ID: (not set)',
       enabled: false,
     },
     {
-      label: invite ? "Copy Invite Link" : "Copy Invite Link (set room first)",
+      label: invite ? 'Copy Invite Link' : 'Copy Invite Link (set room first)',
       enabled: invite.length > 0,
       click() {
         if (invite) clipboard.writeText(invite);
       },
     },
     {
-      label: "Stream Mode (-2.5s offset)",
-      type: "checkbox",
+      label: 'Stream Mode (-2.5s offset)',
+      type: 'checkbox',
       checked: config.streamMode,
       click(item) {
         update({ streamMode: item.checked });
       },
     },
     {
-      label: "List in Public Directory",
-      type: "checkbox",
+      label: 'List in Public Directory',
+      type: 'checkbox',
       checked: config.listed,
       click(item) {
         update({ listed: item.checked });
@@ -119,12 +116,12 @@ export const menu = async (
     },
     {
       label: `Directory Tag: ${tagLabel(config.tag)}`,
-      type: "submenu",
+      type: 'submenu',
       submenu: tagItems,
     },
-    { type: "separator" },
+    { type: 'separator' },
     {
-      label: "Copy Debug Info",
+      label: 'Copy Debug Info',
       click() {
         clipboard.writeText(getDebugInfo());
       },

@@ -3,8 +3,14 @@
  * remote action execution. No network/timers/drift logic lives here; the
  * main-process backend owns the sync engine.
  */
-import { createRenderer } from "@/utils";
+import { createRenderer } from '@/utils';
 
+import {
+  DIRECTORY_TAGS,
+  type DirectoryEntry,
+  type DirectoryPayload,
+  type DirectoryTag,
+} from './protocol';
 import {
   getArtist,
   getCurrentTime,
@@ -21,7 +27,7 @@ import {
   playVideo,
   setCurrentTime,
   setPlaybackRate,
-} from "./selectors";
+} from './selectors';
 import {
   IPC,
   STREAM_MODE_OFFSET_S,
@@ -40,16 +46,10 @@ import {
   type PlayerSnapshot,
   type RemoteAction,
   type StreamSyncConfig,
-} from "./types";
-import {
-  DIRECTORY_TAGS,
-  type DirectoryEntry,
-  type DirectoryPayload,
-  type DirectoryTag,
-} from "./protocol";
+} from './types';
 
-import type { RendererContext } from "@/types/contexts";
-import type { MusicPlayer } from "@/types/music-player";
+import type { RendererContext } from '@/types/contexts';
+import type { MusicPlayer } from '@/types/music-player';
 
 // ---------------------------------------------------------------------------
 // Module state (single plugin instance)
@@ -75,11 +75,11 @@ let apiListenersAttached = false;
 let panel: HTMLElement | null = null;
 let ui: PanelUI | null = null;
 let directory: DirectoryPayload | null = null;
-let directoryOrigin = "";
+let directoryOrigin = '';
 let directoryLoading = false;
 let directoryError: string | null = null;
-let directorySort: DirectorySort = "popular";
-let directoryTag: DirectoryTag | "all" = "all";
+let directorySort: DirectorySort = 'popular';
+let directoryTag: DirectoryTag | 'all' = 'all';
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 let nowPlayingTimer: number | null = null;
 
@@ -134,7 +134,7 @@ interface PanelUI {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isApplyingRemote(): boolean {
@@ -149,13 +149,15 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
   const video = getVideoElement();
   const data = playerApi?.getVideoData();
   const apiVideoId =
-    typeof data?.video_id === "string" && data.video_id.length > 0
+    typeof data?.video_id === 'string' && data.video_id.length > 0
       ? data.video_id
       : null;
   const apiTitle =
-    typeof data?.title === "string" && data.title.length > 0 ? data.title : null;
+    typeof data?.title === 'string' && data.title.length > 0
+      ? data.title
+      : null;
   const apiArtist =
-    typeof data?.author === "string" && data.author.length > 0
+    typeof data?.author === 'string' && data.author.length > 0
       ? data.author
       : null;
 
@@ -164,7 +166,7 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
   const artist = getArtist() ?? apiArtist;
 
   let currentTime = getCurrentTime();
-  if (!video && playerApi && typeof playerApi.getCurrentTime === "function") {
+  if (!video && playerApi && typeof playerApi.getCurrentTime === 'function') {
     const fromApi = playerApi.getCurrentTime();
     if (Number.isFinite(fromApi) && fromApi >= 0) currentTime = fromApi;
   }
@@ -172,23 +174,25 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
   let duration = getDuration();
   if (duration <= 0) {
     let fromApi = 0;
-    if (playerApi && typeof playerApi.getDuration === "function") {
+    if (playerApi && typeof playerApi.getDuration === 'function') {
       fromApi = playerApi.getDuration();
     }
     if (!Number.isFinite(fromApi) || fromApi <= 0) {
-      const parsed = Number((data as Record<string, unknown> | undefined)?.lengthSeconds);
+      const parsed = Number(
+        (data as Record<string, unknown> | undefined)?.lengthSeconds,
+      );
       fromApi = Number.isFinite(parsed) ? parsed : 0;
     }
     if (Number.isFinite(fromApi) && fromApi > 0) duration = fromApi;
   }
 
   let paused = video ? isPaused() : true;
-  if (!video && playerApi && typeof playerApi.getPlayerState === "function") {
+  if (!video && playerApi && typeof playerApi.getPlayerState === 'function') {
     paused = playerApi.getPlayerState() !== 1;
   }
 
   let playbackRate = getPlaybackRate();
-  if (!video && playerApi && typeof playerApi.getPlaybackRate === "function") {
+  if (!video && playerApi && typeof playerApi.getPlaybackRate === 'function') {
     const fromApi = playerApi.getPlaybackRate();
     if (Number.isFinite(fromApi) && fromApi > 0) playbackRate = fromApi;
   }
@@ -200,7 +204,8 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
     duration: duration > 0 && Number.isFinite(duration) ? duration : null,
     currentTime: Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0,
     paused,
-    playbackRate: Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1,
+    playbackRate:
+      Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1,
     isAd: isAdPlaying(),
     at: Date.now(),
   };
@@ -229,7 +234,9 @@ function emitPlayerEvent(requestedType: PlayerEventType): void {
   const { changed } = updateTrackIdentity(snapshot);
   if (applyingRemote || Date.now() < remoteGuardUntil) return;
   const type: PlayerEventType =
-    changed && requestedType !== "track_change" ? "track_change" : requestedType;
+    changed && requestedType !== 'track_change'
+      ? 'track_change'
+      : requestedType;
   const event: PlayerEvent = { type, snapshot };
   try {
     ctx.ipc.send(IPC.playerEvent, event);
@@ -239,12 +246,12 @@ function emitPlayerEvent(requestedType: PlayerEventType): void {
 }
 
 function handleSnapshotRequest(requestId: unknown): void {
-  if (!ctx || typeof requestId !== "string") return;
-  const snapshot = buildSnapshot("snapshot");
+  if (!ctx || typeof requestId !== 'string') return;
+  const snapshot = buildSnapshot('snapshot');
   const { changed } = updateTrackIdentity(snapshot);
   ctx.ipc.send(IPC.snapshotResponse, requestId, snapshot);
   if (changed && !isApplyingRemote()) {
-    const event: PlayerEvent = { type: "track_change", snapshot };
+    const event: PlayerEvent = { type: 'track_change', snapshot };
     ctx.ipc.send(IPC.playerEvent, event);
   }
 }
@@ -259,14 +266,14 @@ function attachDomListeners(): void {
     };
 
   const map: Array<[string, PlayerEventType]> = [
-    ["play", "play"],
-    ["pause", "pause"],
-    ["seeking", "seek"],
-    ["seeked", "seek"],
-    ["ratechange", "rate"],
-    ["loadedmetadata", "state"],
-    ["durationchange", "state"],
-    ["emptied", "state"],
+    ['play', 'play'],
+    ['pause', 'pause'],
+    ['seeking', 'seek'],
+    ['seeked', 'seek'],
+    ['ratechange', 'rate'],
+    ['loadedmetadata', 'state'],
+    ['durationchange', 'state'],
+    ['emptied', 'state'],
   ];
   for (const [domEvent, playerType] of map) {
     const listener = onEvent(playerType);
@@ -290,53 +297,53 @@ function sanitizeRemoteActions(raw: unknown): RemoteAction[] {
   if (!Array.isArray(raw)) return [];
   const actions: RemoteAction[] = [];
   for (const item of raw) {
-    if (!isRecord(item) || typeof item.type !== "string") continue;
-    if (item.type === "load" && typeof item.videoId === "string") {
+    if (!isRecord(item) || typeof item.type !== 'string') continue;
+    if (item.type === 'load' && typeof item.videoId === 'string') {
       actions.push({
-        type: "load",
+        type: 'load',
         videoId: item.videoId,
         startSeconds:
-          typeof item.startSeconds === "number" &&
+          typeof item.startSeconds === 'number' &&
           Number.isFinite(item.startSeconds)
             ? Math.max(0, item.startSeconds)
             : 0,
       });
     } else if (
-      item.type === "seek" &&
-      typeof item.seconds === "number" &&
+      item.type === 'seek' &&
+      typeof item.seconds === 'number' &&
       Number.isFinite(item.seconds)
     ) {
-      actions.push({ type: "seek", seconds: Math.max(0, item.seconds) });
+      actions.push({ type: 'seek', seconds: Math.max(0, item.seconds) });
     } else if (
-      item.type === "rate" &&
-      typeof item.rate === "number" &&
+      item.type === 'rate' &&
+      typeof item.rate === 'number' &&
       Number.isFinite(item.rate) &&
       item.rate > 0
     ) {
-      actions.push({ type: "rate", rate: item.rate });
-    } else if (item.type === "play") {
-      actions.push({ type: "play" });
-    } else if (item.type === "pause") {
-      actions.push({ type: "pause" });
+      actions.push({ type: 'rate', rate: item.rate });
+    } else if (item.type === 'play') {
+      actions.push({ type: 'play' });
+    } else if (item.type === 'pause') {
+      actions.push({ type: 'pause' });
     }
   }
   return actions;
 }
 
 async function executeRemoteAction(action: RemoteAction): Promise<void> {
-  if (action.type === "load") {
+  if (action.type === 'load') {
     const watchHref = `/watch?v=${encodeURIComponent(action.videoId)}`;
-    const ytApp = document.querySelector("ytmusic-app");
+    const ytApp = document.querySelector('ytmusic-app');
     if (ytApp) {
-      const link = document.createElement("a");
+      const link = document.createElement('a');
       link.href = watchHref;
-      link.style.display = "none";
+      link.style.display = 'none';
       ytApp.appendChild(link);
       link.click();
       link.remove();
     }
-    if (playerApi && typeof playerApi.loadVideoById === "function") {
-      playerApi.loadVideoById(action.videoId, action.startSeconds, "default");
+    if (playerApi && typeof playerApi.loadVideoById === 'function') {
+      playerApi.loadVideoById(action.videoId, action.startSeconds, 'default');
       pendingLoad = null;
     } else {
       pendingLoad = {
@@ -346,25 +353,25 @@ async function executeRemoteAction(action: RemoteAction): Promise<void> {
     }
     return;
   }
-  if (action.type === "seek") {
+  if (action.type === 'seek') {
     if (!setCurrentTime(action.seconds)) {
       playerApi?.seekTo?.(action.seconds);
     }
     return;
   }
-  if (action.type === "rate") {
+  if (action.type === 'rate') {
     rateAdjusted = Math.abs(action.rate - 1) > 0.001;
     if (!setPlaybackRate(action.rate)) {
       playerApi?.setPlaybackRate?.(action.rate);
     }
     return;
   }
-  if (action.type === "play") {
+  if (action.type === 'play') {
     const ok = await playVideo();
     if (!ok) playerApi?.playVideo?.();
     return;
   }
-  if (action.type === "pause") {
+  if (action.type === 'pause') {
     if (!pauseVideo()) playerApi?.pauseVideo?.();
   }
 }
@@ -372,7 +379,7 @@ async function executeRemoteAction(action: RemoteAction): Promise<void> {
 async function handleApplyRemote(rawPayload: unknown): Promise<void> {
   if (!ctx || !isRecord(rawPayload)) return;
   const requestId = rawPayload.requestId;
-  if (typeof requestId !== "string") return;
+  if (typeof requestId !== 'string') return;
   const actions = sanitizeRemoteActions(rawPayload.actions);
   applyingRemote = true;
   remoteGuardUntil = Math.max(remoteGuardUntil, Date.now() + 250);
@@ -409,11 +416,11 @@ function requireEl<T extends Element>(root: ParentNode, selector: string): T {
 
 function escapeHtml(value: string): string {
   return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function showFeedback(message: string): void {
@@ -422,14 +429,17 @@ function showFeedback(message: string): void {
   if (feedbackTimer) clearTimeout(feedbackTimer);
   feedbackTimer = setTimeout(() => {
     feedbackTimer = null;
-    if (ui) ui.feedback.textContent = "";
+    if (ui) ui.feedback.textContent = '';
   }, 2_600);
 }
 
 async function copyText(text: string): Promise<boolean> {
   if (!text) return false;
   try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    if (
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === 'function'
+    ) {
       await navigator.clipboard.writeText(text);
       return true;
     }
@@ -437,15 +447,17 @@ async function copyText(text: string): Promise<boolean> {
     // Fall through to textarea fallback.
   }
   try {
-    const area = document.createElement("textarea");
+    const area = document.createElement('textarea');
     area.value = text;
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    area.style.pointerEvents = "none";
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    area.style.pointerEvents = 'none';
     document.body.appendChild(area);
     area.focus();
     area.select();
-    const ok = typeof document.execCommand === "function" && document.execCommand("copy");
+    const ok =
+      typeof document.execCommand === 'function' &&
+      document.execCommand('copy');
     area.remove();
     return ok;
   } catch {
@@ -457,12 +469,14 @@ function activeDirectoryOrigin(): string {
   return (config.directoryRelay.trim() || config.relay.trim()).trim();
 }
 
-function updateConfig(patch: Partial<Omit<StreamSyncConfig, "enabled">>): void {
+function updateConfig(patch: Partial<Omit<StreamSyncConfig, 'enabled'>>): void {
   if (!ctx) return;
   config = normalizeConfig({ ...config, ...patch });
   syncConfigUI();
-  void Promise.resolve(ctx.setConfig(patch)).catch((err: unknown) => {
-    showFeedback(`Could not save settings: ${err instanceof Error ? err.message : String(err)}`);
+  Promise.resolve(ctx.setConfig(patch)).catch((err: unknown) => {
+    showFeedback(
+      `Could not save settings: ${err instanceof Error ? err.message : String(err)}`,
+    );
   });
 }
 
@@ -470,28 +484,32 @@ function syncConfigUI(): void {
   if (!ui) return;
   for (const button of ui.modeButtons) {
     const active = button.dataset.mode === config.mode;
-    button.classList.toggle("ss-active", active);
-    button.setAttribute("aria-pressed", active ? "true" : "false");
+    button.classList.toggle('ss-active', active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
-  if (document.activeElement !== ui.relayInput) ui.relayInput.value = config.relay;
-  if (document.activeElement !== ui.directoryInput) ui.directoryInput.value = config.directoryRelay;
+  if (document.activeElement !== ui.relayInput)
+    ui.relayInput.value = config.relay;
+  if (document.activeElement !== ui.directoryInput)
+    ui.directoryInput.value = config.directoryRelay;
   if (document.activeElement !== ui.roomInput) ui.roomInput.value = config.room;
-  if (document.activeElement !== ui.secretInput) ui.secretInput.value = config.masterSecret;
+  if (document.activeElement !== ui.secretInput)
+    ui.secretInput.value = config.masterSecret;
   if (document.activeElement !== ui.displayNameInput) {
     ui.displayNameInput.value = config.displayName;
   }
-  ui.hostOptions.style.display = config.mode === "host" ? "" : "none";
-  ui.secretField.style.display = config.mode === "host" ? "" : "none";
+  ui.hostOptions.style.display = config.mode === 'host' ? '' : 'none';
+  ui.secretField.style.display = config.mode === 'host' ? '' : 'none';
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
   ui.tagSelect.value = config.tag;
   const invite = buildInviteLink(config.room, config.relay);
-  ui.inviteText.textContent = invite || "Set a valid room and relay to create an invite link.";
+  ui.inviteText.textContent =
+    invite || 'Set a valid room and relay to create an invite link.';
   ui.copyInvite.disabled = invite.length === 0;
   ui.inviteText.title = invite;
-  ui.root.classList.toggle("ss-mode-off", config.mode === "off");
-  if (!config.mode || config.mode === "off") {
+  ui.root.classList.toggle('ss-mode-off', config.mode === 'off');
+  if (!config.mode || config.mode === 'off') {
     // Keep the panel visible so the mode can be changed back.
   }
 }
@@ -504,15 +522,15 @@ function formatPlaybackRate(rate: number): string {
 }
 
 function formatClock(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const total = Math.floor(seconds);
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
   if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
-  return `${minutes}:${String(secs).padStart(2, "0")}`;
+  return `${minutes}:${String(secs).padStart(2, '0')}`;
 }
 
 /** Interpolates the host position forward while playback is not paused. */
@@ -542,12 +560,12 @@ function updateNowProgress(): void {
   const duration = np.duration !== null && np.duration > 0 ? np.duration : null;
   ui.npProgressFill.style.width = duration
     ? `${Math.min(100, Math.max(0, (pos / duration) * 100)).toFixed(2)}%`
-    : "0%";
+    : '0%';
   ui.npTime.textContent = duration
     ? `${formatClock(pos)} / ${formatClock(duration)}`
     : formatClock(pos);
-  ui.npPlayPause.textContent = isPaused() ? "▶ Play" : "⏸ Pause";
-  ui.npMute.textContent = isMuted() ? "🔇 Unmute" : "🔊 Mute";
+  ui.npPlayPause.textContent = isPaused() ? '▶ Play' : '⏸ Pause';
+  ui.npMute.textContent = isMuted() ? '🔇 Unmute' : '🔊 Mute';
 }
 
 /** Listener: send the typed track (URL or video id) to the host via the backend. */
@@ -559,35 +577,47 @@ function sendTrackSuggestion(): void {
   if (sender !== config.displayName) {
     updateConfig({ displayName: sender });
   }
-  void Promise.resolve(ctx.ipc.invoke(IPC.suggestTrack, { input: value, sender }))
+  Promise.resolve(ctx.ipc.invoke(IPC.suggestTrack, { input: value, sender }))
     .then((raw: unknown) => {
       if (!ui) return;
       const result = isRecord(raw) ? raw : null;
       if (result && result.ok === true) {
-        ui.suggestInput.value = "";
-        showFeedback("Suggestion sent to the host.");
+        ui.suggestInput.value = '';
+        showFeedback('Suggestion sent to the host.');
       } else {
-        showFeedback(String(result?.error ?? "Could not send the suggestion."));
+        showFeedback(
+          typeof result?.error === 'string'
+            ? result.error
+            : 'Could not send the suggestion.',
+        );
       }
     })
     .catch((err: unknown) => {
-      showFeedback(`Suggest failed: ${err instanceof Error ? err.message : String(err)}`);
+      showFeedback(
+        `Suggest failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     });
 }
 
 /** Host: play or dismiss a pending listener suggestion. */
-function resolveSuggestionRemote(id: string, action: "play" | "dismiss"): void {
+function resolveSuggestionRemote(id: string, action: 'play' | 'dismiss'): void {
   if (!ctx) return;
-  if (action === "play") showFeedback("Loading suggested track…");
-  void Promise.resolve(ctx.ipc.invoke(IPC.resolveSuggestion, { id, action }))
+  if (action === 'play') showFeedback('Loading suggested track…');
+  Promise.resolve(ctx.ipc.invoke(IPC.resolveSuggestion, { id, action }))
     .then((raw: unknown) => {
       const result = isRecord(raw) ? raw : null;
       if (!result || result.ok !== true) {
-        showFeedback(String(result?.error ?? "Could not resolve that suggestion."));
+        showFeedback(
+          typeof result?.error === 'string'
+            ? result.error
+            : 'Could not resolve that suggestion.',
+        );
       }
     })
     .catch((err: unknown) => {
-      showFeedback(`Suggestion failed: ${err instanceof Error ? err.message : String(err)}`);
+      showFeedback(
+        `Suggestion failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     });
 }
 
@@ -595,59 +625,60 @@ function resolveSuggestionRemote(id: string, action: "play" | "dismiss"): void {
 function renderSuggestions(s: EngineStatus | null): void {
   if (!ui) return;
 
-  const suggestions = s !== null && s.mode === "host" ? s.suggestions : [];
-  ui.suggestionsCard.style.display = suggestions.length > 0 ? "" : "none";
+  const suggestions = s !== null && s.mode === 'host' ? s.suggestions : [];
+  ui.suggestionsCard.style.display = suggestions.length > 0 ? '' : 'none';
   if (suggestions.length === 0) {
-    ui.suggestionsList.innerHTML = "";
+    ui.suggestionsList.innerHTML = '';
   } else {
     ui.suggestionsList.innerHTML = suggestions
       .map((item) => {
-        const label = item.title && item.title.length > 0 ? item.title : item.videoId;
+        const label =
+          item.title && item.title.length > 0 ? item.title : item.videoId;
         const senderLabel =
-          item.sender && item.sender.length > 0 && item.sender !== "Listener"
+          item.sender && item.sender.length > 0 && item.sender !== 'Listener'
             ? `<span class="ss-suggestion-sender" title="Suggested by ${escapeHtml(item.sender)}">from ${escapeHtml(item.sender)}</span>`
-            : "";
+            : '';
         const thumbUrl = `https://i.ytimg.com/vi/${encodeURIComponent(item.videoId)}/default.jpg`;
         return (
-          `<div class="ss-suggestion-row">` +
+          '<div class="ss-suggestion-row">' +
           `<img class="ss-suggestion-thumb" src="${thumbUrl}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
-          `<div class="ss-suggestion-body">` +
+          '<div class="ss-suggestion-body">' +
           `<div class="ss-suggestion-title" title="${escapeHtml(label)}">${escapeHtml(label)}</div>` +
-          `<div class="ss-suggestion-foot">` +
+          '<div class="ss-suggestion-foot">' +
           senderLabel +
-          `<div class="ss-suggestion-btns">` +
+          '<div class="ss-suggestion-btns">' +
           `<button type="button" class="ss-button ss-small ss-suggestion-play" data-id="${escapeHtml(item.id)}" title="Load and play this track now">▶ Play Now</button>` +
           `<button type="button" class="ss-button ss-small ss-suggestion-dismiss" data-id="${escapeHtml(item.id)}" title="Dismiss this suggestion" aria-label="Dismiss suggestion">✕</button>` +
-          `</div>` +
-          `</div>` +
-          `</div>` +
-          `</div>`
+          '</div>' +
+          '</div>' +
+          '</div>' +
+          '</div>'
         );
       })
-      .join("");
+      .join('');
     for (const button of Array.from(
-      ui.suggestionsList.querySelectorAll<HTMLButtonElement>("button[data-id]"),
+      ui.suggestionsList.querySelectorAll<HTMLButtonElement>('button[data-id]'),
     )) {
-      button.addEventListener("click", () => {
+      button.addEventListener('click', () => {
         const id = button.dataset.id;
         if (!id) return;
         resolveSuggestionRemote(
           id,
-          button.classList.contains("ss-suggestion-play") ? "play" : "dismiss",
+          button.classList.contains('ss-suggestion-play') ? 'play' : 'dismiss',
         );
       });
     }
   }
 
   const showSuggestInput =
-    s !== null && s.mode === "listener" && s.allowSuggestions === true;
-  ui.suggestCard.style.display = showSuggestInput ? "" : "none";
+    s !== null && s.mode === 'listener' && s.allowSuggestions === true;
+  ui.suggestCard.style.display = showSuggestInput ? '' : 'none';
 }
 
 function renderNowPlaying(s: EngineStatus | null): void {
   if (!ui) return;
-  const live = s !== null && s.running && s.mode !== "off";
-  ui.nowCard.style.display = live ? "" : "none";
+  const live = s !== null && s.running && s.mode !== 'off';
+  ui.nowCard.style.display = live ? '' : 'none';
   if (!live) return;
   ensureNowPlayingTimer();
 
@@ -657,25 +688,25 @@ function renderNowPlaying(s: EngineStatus | null): void {
   // Active listener badge.
   if (listeners !== null && listeners > 0) {
     ui.npBadge.textContent = `🎧 ${listeners} listening`;
-    ui.npBadge.style.display = "";
+    ui.npBadge.style.display = '';
   } else {
-    ui.npBadge.style.display = "none";
+    ui.npBadge.style.display = 'none';
   }
 
   // Thumbnail + track identity.
   if (np && np.videoId) {
     const thumbSrc = `https://i.ytimg.com/vi/${encodeURIComponent(np.videoId)}/mqdefault.jpg`;
-    if (ui.npThumb.getAttribute("src") !== thumbSrc) {
-      ui.npThumb.style.visibility = "";
-      ui.npThumb.setAttribute("src", thumbSrc);
+    if (ui.npThumb.getAttribute('src') !== thumbSrc) {
+      ui.npThumb.style.visibility = '';
+      ui.npThumb.setAttribute('src', thumbSrc);
     }
-    ui.npThumb.style.display = "";
-    ui.npTitle.textContent = np.title ?? "Unknown title";
-    ui.npArtist.textContent = np.artist ?? "";
+    ui.npThumb.style.display = '';
+    ui.npTitle.textContent = np.title ?? 'Unknown title';
+    ui.npArtist.textContent = np.artist ?? '';
   } else {
-    ui.npThumb.style.display = "none";
-    ui.npTitle.textContent = np?.title ?? "Waiting for host…";
-    ui.npArtist.textContent = np?.artist ?? "";
+    ui.npThumb.style.display = 'none';
+    ui.npTitle.textContent = np?.title ?? 'Waiting for host…';
+    ui.npArtist.textContent = np?.artist ?? '';
   }
 
   // Snap-back button: listener mode only; shown when paused, drifted, or >1.5s off.
@@ -687,12 +718,12 @@ function renderNowPlaying(s: EngineStatus | null): void {
   const timeDrifted =
     s?.driftS !== null && s?.driftS !== undefined && Math.abs(s.driftS) > 1.5;
   const outOfSync = (s?.manualPause ?? false) || trackDrifted || timeDrifted;
-  if (config.mode === "listener" && outOfSync) {
-    ui.npSnap.style.display = "";
-    ui.npSnap.classList.add("ss-snap-highlight");
+  if (config.mode === 'listener' && outOfSync) {
+    ui.npSnap.style.display = '';
+    ui.npSnap.classList.add('ss-snap-highlight');
   } else {
-    ui.npSnap.style.display = "none";
-    ui.npSnap.classList.remove("ss-snap-highlight");
+    ui.npSnap.style.display = 'none';
+    ui.npSnap.classList.remove('ss-snap-highlight');
   }
 
   updateNowProgress();
@@ -702,53 +733,79 @@ function renderStatus(): void {
   if (!ui) return;
   const s = status;
   const modeLabel =
-    config.mode === "host" ? "Host" : config.mode === "listener" ? "Listener" : "Off";
+    config.mode === 'host'
+      ? 'Host'
+      : config.mode === 'listener'
+        ? 'Listener'
+        : 'Off';
   if (!s) {
     ui.statusSummary.textContent = `${modeLabel} — waiting for backend status…`;
-    ui.dot.className = "ss-dot ss-dot-idle";
-    ui.statusDetails.innerHTML = "";
-    ui.errorLine.textContent = "";
+    ui.dot.className = 'ss-dot ss-dot-idle';
+    ui.statusDetails.innerHTML = '';
+    ui.errorLine.textContent = '';
     renderNowPlaying(null);
     renderSuggestions(null);
     return;
   }
-  const stateLabel = s.running ? "running" : "stopped";
-  const connectedLabel = s.connected ? "connected" : "disconnected";
+  const stateLabel = s.running ? 'running' : 'stopped';
+  const connectedLabel = s.connected ? 'connected' : 'disconnected';
   ui.statusSummary.textContent = `${modeLabel} ${stateLabel} · ${connectedLabel} · ${s.transport}`;
   ui.dot.className = `ss-dot ${
-    s.error ? "ss-dot-error" : s.running && s.connected ? "ss-dot-live" : s.running ? "ss-dot-warn" : "ss-dot-idle"
+    s.error
+      ? 'ss-dot-error'
+      : s.running && s.connected
+        ? 'ss-dot-live'
+        : s.running
+          ? 'ss-dot-warn'
+          : 'ss-dot-idle'
   }`;
   const rows: Array<[string, string]> = [
-    ["Room", s.room || "(unset)"],
-    ["Relay", s.relay || "(unset)"],
-    ["Directory relay", s.directoryRelay || "(unset)"],
-    ["Transport", `${s.transport}${s.connected ? "" : " (offline)"}`],
+    ['Room', s.room || '(unset)'],
+    ['Relay', s.relay || '(unset)'],
+    ['Directory relay', s.directoryRelay || '(unset)'],
+    ['Transport', `${s.transport}${s.connected ? '' : ' (offline)'}`],
     [
-      "Clock",
+      'Clock',
       s.clockSynced
-        ? `synced · offset ${s.clockOffsetMs >= 0 ? "+" : ""}${s.clockOffsetMs.toFixed(0)}ms${s.rttMs !== null ? ` · rtt ${s.rttMs.toFixed(0)}ms` : ""}`
-        : "not synced",
+        ? `synced · offset ${s.clockOffsetMs >= 0 ? '+' : ''}${s.clockOffsetMs.toFixed(0)}ms${s.rttMs !== null ? ` · rtt ${s.rttMs.toFixed(0)}ms` : ''}`
+        : 'not synced',
     ],
-    ["Drift", s.driftS === null ? "—" : `${s.driftS >= 0 ? "+" : ""}${s.driftS.toFixed(2)}s`],
     [
-      "Playback rate",
-      s.playbackRate === null ? "—" : formatPlaybackRate(s.playbackRate),
+      'Drift',
+      s.driftS === null
+        ? '—'
+        : `${s.driftS >= 0 ? '+' : ''}${s.driftS.toFixed(2)}s`,
     ],
-    ["Stream Mode", s.streamMode ? `on (${STREAM_MODE_OFFSET_S.toFixed(1)}s offset)` : "off"],
-    ["Manual pause", s.manualPause ? "yes" : "no"],
-    ["Seq / packet", `${s.lastSeq}${s.lastPacketAt ? ` · ${new Date(s.lastPacketAt).toLocaleTimeString()}` : ""}`],
-    ["Listeners", s.listeners === null ? "—" : String(s.listeners)],
-    ["Relay version", s.relayVersion ? `${s.relayVersion}${s.minPluginVersion ? ` (min plugin ${s.minPluginVersion})` : ""}` : "—"],
-    ["Applying remote", s.applyingRemote ? "yes" : "no"],
+    [
+      'Playback rate',
+      s.playbackRate === null ? '—' : formatPlaybackRate(s.playbackRate),
+    ],
+    [
+      'Stream Mode',
+      s.streamMode ? `on (${STREAM_MODE_OFFSET_S.toFixed(1)}s offset)` : 'off',
+    ],
+    ['Manual pause', s.manualPause ? 'yes' : 'no'],
+    [
+      'Seq / packet',
+      `${s.lastSeq}${s.lastPacketAt ? ` · ${new Date(s.lastPacketAt).toLocaleTimeString()}` : ''}`,
+    ],
+    ['Listeners', s.listeners === null ? '—' : String(s.listeners)],
+    [
+      'Relay version',
+      s.relayVersion
+        ? `${s.relayVersion}${s.minPluginVersion ? ` (min plugin ${s.minPluginVersion})` : ''}`
+        : '—',
+    ],
+    ['Applying remote', s.applyingRemote ? 'yes' : 'no'],
   ];
   ui.statusDetails.innerHTML = rows
     .map(
       ([label, value]) =>
         `<div class="ss-status-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`,
     )
-    .join("");
-  ui.errorLine.textContent = s.error ?? "";
-  ui.errorLine.style.display = s.error ? "block" : "none";
+    .join('');
+  ui.errorLine.textContent = s.error ?? '';
+  ui.errorLine.style.display = s.error ? 'block' : 'none';
   renderNowPlaying(s);
   renderSuggestions(s);
 }
@@ -758,53 +815,57 @@ function renderDirectory(): void {
   const origin = activeDirectoryOrigin();
   ui.directoryOriginText.textContent = origin
     ? `Browsing ${directoryOrigin || origin}`
-    : "Set a relay or directory origin to browse.";
+    : 'Set a relay or directory origin to browse.';
 
   for (const button of ui.sortButtons) {
-    button.classList.toggle("ss-active", button.dataset.sort === directorySort);
-    button.setAttribute("aria-pressed", button.dataset.sort === directorySort ? "true" : "false");
+    button.classList.toggle('ss-active', button.dataset.sort === directorySort);
+    button.setAttribute(
+      'aria-pressed',
+      button.dataset.sort === directorySort ? 'true' : 'false',
+    );
   }
   for (const pill of ui.tagPills) {
-    const active = (pill.dataset.tag ?? "all") === directoryTag;
-    pill.classList.toggle("ss-active", active);
-    pill.setAttribute("aria-pressed", active ? "true" : "false");
+    const active = (pill.dataset.tag ?? 'all') === directoryTag;
+    pill.classList.toggle('ss-active', active);
+    pill.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
 
   // Random join is only possible when the loaded directory has a live room
   // matching the active genre filter.
-  ui.joinRandom.disabled = directoryLoading || liveDirectoryEntries().length === 0;
+  ui.joinRandom.disabled =
+    directoryLoading || liveDirectoryEntries().length === 0;
 
   const list = ui.directoryList;
-  list.textContent = "";
+  list.textContent = '';
   if (directoryLoading) {
-    const loading = document.createElement("div");
-    loading.className = "ss-empty";
-    loading.textContent = "Loading public directory…";
+    const loading = document.createElement('div');
+    loading.className = 'ss-empty';
+    loading.textContent = 'Loading public directory…';
     list.appendChild(loading);
     return;
   }
   if (directoryError) {
-    const error = document.createElement("div");
-    error.className = "ss-empty ss-empty-error";
+    const error = document.createElement('div');
+    error.className = 'ss-empty ss-empty-error';
     error.textContent = directoryError;
     list.appendChild(error);
     return;
   }
   if (!directory) {
-    const empty = document.createElement("div");
-    empty.className = "ss-empty";
+    const empty = document.createElement('div');
+    empty.className = 'ss-empty';
     empty.textContent = origin
-      ? "Press Refresh to load the public directory."
-      : "Enter a relay or directory origin first.";
+      ? 'Press Refresh to load the public directory.'
+      : 'Enter a relay or directory origin first.';
     list.appendChild(empty);
     return;
   }
 
   const rooms = directory.rooms.filter(
-    (entry) => directoryTag === "all" || entry.tag === directoryTag,
+    (entry) => directoryTag === 'all' || entry.tag === directoryTag,
   );
   const sorted = [...rooms].sort((a, b) => {
-    if (directorySort === "popular") {
+    if (directorySort === 'popular') {
       const diff = (b.listeners ?? 0) - (a.listeners ?? 0);
       if (diff !== 0) return diff;
     }
@@ -813,58 +874,60 @@ function renderDirectory(): void {
   });
 
   if (sorted.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "ss-empty";
+    const empty = document.createElement('div');
+    empty.className = 'ss-empty';
     empty.textContent =
       directory.rooms.length === 0
-        ? "No live rooms listed right now."
-        : "No rooms match this genre filter.";
+        ? 'No live rooms listed right now.'
+        : 'No rooms match this genre filter.';
     list.appendChild(empty);
     return;
   }
 
   for (const entry of sorted) {
-    const card = document.createElement("div");
-    card.className = "ss-directory-card";
+    const card = document.createElement('div');
+    card.className = 'ss-directory-card';
 
-    const head = document.createElement("div");
-    head.className = "ss-directory-head";
-    const roomName = document.createElement("strong");
+    const head = document.createElement('div');
+    head.className = 'ss-directory-head';
+    const roomName = document.createElement('strong');
     roomName.textContent = entry.room;
-    const badge = document.createElement("span");
-    badge.className = `ss-badge ${entry.verified ? "ss-badge-verified" : "ss-badge-community"}`;
-    badge.textContent = entry.verified ? "Verified" : "Community Relay";
+    const badge = document.createElement('span');
+    badge.className = `ss-badge ${entry.verified ? 'ss-badge-verified' : 'ss-badge-community'}`;
+    badge.textContent = entry.verified ? 'Verified' : 'Community Relay';
     head.append(roomName, badge);
 
-    const meta = document.createElement("div");
-    meta.className = "ss-directory-meta";
+    const meta = document.createElement('div');
+    meta.className = 'ss-directory-meta';
     const bits = [
       tagLabel(entry.tag),
-      entry.status === "live" ? "live" : entry.status,
+      entry.status === 'live' ? 'live' : entry.status,
     ];
-    if (typeof entry.listeners === "number") {
-      bits.push(`${entry.listeners} listener${entry.listeners === 1 ? "" : "s"}`);
+    if (typeof entry.listeners === 'number') {
+      bits.push(
+        `${entry.listeners} listener${entry.listeners === 1 ? '' : 's'}`,
+      );
     }
     try {
       bits.push(new URL(entry.relay_url).host);
     } catch {
       bits.push(entry.relay_url);
     }
-    meta.textContent = bits.join(" · ");
+    meta.textContent = bits.join(' · ');
 
-    const nowPlaying = document.createElement("div");
-    nowPlaying.className = "ss-directory-now";
-    nowPlaying.textContent = entry.now_playing || "Nothing playing";
-    nowPlaying.title = entry.now_playing || "Nothing playing";
+    const nowPlaying = document.createElement('div');
+    nowPlaying.className = 'ss-directory-now';
+    nowPlaying.textContent = entry.now_playing || 'Nothing playing';
+    nowPlaying.title = entry.now_playing || 'Nothing playing';
 
-    const actions = document.createElement("div");
-    actions.className = "ss-directory-actions";
-    const join = document.createElement("button");
-    join.type = "button";
-    join.className = "ss-button ss-button-primary ss-small";
-    join.textContent = "Join as Listener";
-    join.addEventListener("click", () => {
-      void joinDirectoryEntry(entry);
+    const actions = document.createElement('div');
+    actions.className = 'ss-directory-actions';
+    const join = document.createElement('button');
+    join.type = 'button';
+    join.className = 'ss-button ss-button-primary ss-small';
+    join.textContent = 'Join as Listener';
+    join.addEventListener('click', () => {
+      joinDirectoryEntry(entry).catch(() => {});
     });
     actions.appendChild(join);
 
@@ -877,7 +940,7 @@ async function joinDirectoryEntry(entry: DirectoryEntry): Promise<void> {
   const origin = activeDirectoryOrigin();
   config = normalizeConfig({
     ...config,
-    mode: "listener",
+    mode: 'listener',
     room: entry.room,
     relay: entry.relay_url,
     directoryRelay: config.directoryRelay.trim() || origin,
@@ -886,14 +949,16 @@ async function joinDirectoryEntry(entry: DirectoryEntry): Promise<void> {
   if (ctx) {
     try {
       await ctx.setConfig({
-        mode: "listener",
+        mode: 'listener',
         room: entry.room,
         relay: entry.relay_url,
         directoryRelay: config.directoryRelay,
       });
       showFeedback(`Joining ${entry.room} as listener…`);
     } catch (err) {
-      showFeedback(`Could not join room: ${err instanceof Error ? err.message : String(err)}`);
+      showFeedback(
+        `Could not join room: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 }
@@ -903,8 +968,8 @@ function liveDirectoryEntries(): DirectoryEntry[] {
   if (!directory) return [];
   return directory.rooms.filter(
     (entry) =>
-      entry.status === "live" &&
-      (directoryTag === "all" || entry.tag === directoryTag),
+      entry.status === 'live' &&
+      (directoryTag === 'all' || entry.tag === directoryTag),
   );
 }
 
@@ -920,10 +985,10 @@ async function joinRandomRoom(): Promise<void> {
       directoryError
         ? directoryError
         : directory
-          ? "No live rooms match the current genre filter."
+          ? 'No live rooms match the current genre filter.'
           : hasOrigin
-            ? "Public directory is not loaded yet — press Refresh and try again."
-            : "Set a relay or directory origin first.",
+            ? 'Public directory is not loaded yet — press Refresh and try again.'
+            : 'Set a relay or directory origin first.',
     );
     return;
   }
@@ -937,7 +1002,7 @@ async function loadDirectory(): Promise<void> {
   if (!ctx) return;
   const chosen = activeDirectoryOrigin();
   if (!chosen) {
-    directoryOrigin = "";
+    directoryOrigin = '';
     directory = null;
     directoryError = null;
     directoryLoading = false;
@@ -949,14 +1014,17 @@ async function loadDirectory(): Promise<void> {
   directoryError = null;
   renderDirectory();
   try {
-    const result = (await ctx.ipc.invoke(IPC.fetchDirectory, chosen)) as DirectoryFetchResult;
+    const result = (await ctx.ipc.invoke(
+      IPC.fetchDirectory,
+      chosen,
+    )) as DirectoryFetchResult;
     if (result.ok && result.payload) {
       directory = result.payload;
       directoryOrigin = result.origin ?? chosen;
       directoryError = null;
     } else {
       directory = null;
-      directoryError = result.error ?? "Directory request failed.";
+      directoryError = result.error ?? 'Directory request failed.';
     }
   } catch (err) {
     directory = null;
@@ -969,20 +1037,20 @@ async function loadDirectory(): Promise<void> {
 
 function createPanel(): void {
   if (panel) panel.remove();
-  panel = document.createElement("div");
-  panel.id = "stream-sync-panel";
-  panel.className = "stream-sync-panel";
+  panel = document.createElement('div');
+  panel.id = 'stream-sync-panel';
+  panel.className = 'stream-sync-panel';
 
   const tagOptions = DIRECTORY_TAGS.map(
     (tag) => `<option value="${tag}">${escapeHtml(tagLabel(tag))}</option>`,
-  ).join("");
+  ).join('');
   const pills = [
-    `<button type="button" class="ss-pill ss-active" data-tag="all" aria-pressed="true">All</button>`,
+    '<button type="button" class="ss-pill ss-active" data-tag="all" aria-pressed="true">All</button>',
     ...DIRECTORY_TAGS.map(
       (tag) =>
         `<button type="button" class="ss-pill" data-tag="${tag}" aria-pressed="false">${escapeHtml(tagLabel(tag))}</button>`,
     ),
-  ].join("");
+  ].join('');
 
   panel.innerHTML = `
     <div class="ss-header">
@@ -1121,13 +1189,13 @@ function createPanel(): void {
   document.body.appendChild(panel);
   const root = panel;
   const modeButtons = Array.from(
-    root.querySelectorAll<HTMLButtonElement>(".ss-mode"),
+    root.querySelectorAll<HTMLButtonElement>('.ss-mode'),
   );
   const sortButtons = Array.from(
-    root.querySelectorAll<HTMLButtonElement>("[data-sort]"),
+    root.querySelectorAll<HTMLButtonElement>('[data-sort]'),
   );
   const tagPills = Array.from(
-    root.querySelectorAll<HTMLButtonElement>(".ss-pill[data-tag]"),
+    root.querySelectorAll<HTMLButtonElement>('.ss-pill[data-tag]'),
   );
   ui = {
     root,
@@ -1150,165 +1218,207 @@ function createPanel(): void {
     statusDetails: requireEl<HTMLElement>(root, '[data-el="statusDetails"]'),
     errorLine: requireEl<HTMLElement>(root, '[data-el="errorLine"]'),
     relayInput: requireEl<HTMLInputElement>(root, '[data-el="relayInput"]'),
-    directoryInput: requireEl<HTMLInputElement>(root, '[data-el="directoryInput"]'),
+    directoryInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="directoryInput"]',
+    ),
     roomInput: requireEl<HTMLInputElement>(root, '[data-el="roomInput"]'),
-    generateRoom: requireEl<HTMLButtonElement>(root, '[data-el="generateRoom"]'),
+    generateRoom: requireEl<HTMLButtonElement>(
+      root,
+      '[data-el="generateRoom"]',
+    ),
     secretField: requireEl<HTMLElement>(root, '[data-el="secretField"]'),
     secretInput: requireEl<HTMLInputElement>(root, '[data-el="secretInput"]'),
-    generateSecret: requireEl<HTMLButtonElement>(root, '[data-el="generateSecret"]'),
+    generateSecret: requireEl<HTMLButtonElement>(
+      root,
+      '[data-el="generateSecret"]',
+    ),
     copyInvite: requireEl<HTMLButtonElement>(root, '[data-el="copyInvite"]'),
     inviteText: requireEl<HTMLElement>(root, '[data-el="inviteText"]'),
     hostOptions: requireEl<HTMLElement>(root, '[data-el="hostOptions"]'),
     streamMode: requireEl<HTMLInputElement>(root, '[data-el="streamMode"]'),
     listed: requireEl<HTMLInputElement>(root, '[data-el="listed"]'),
-    allowSuggestions: requireEl<HTMLInputElement>(root, '[data-el="allowSuggestions"]'),
+    allowSuggestions: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="allowSuggestions"]',
+    ),
     tagSelect: requireEl<HTMLSelectElement>(root, '[data-el="tagSelect"]'),
-    directoryOriginText: requireEl<HTMLElement>(root, '[data-el="directoryOriginText"]'),
-    refreshDirectory: requireEl<HTMLButtonElement>(root, '[data-el="refreshDirectory"]'),
+    directoryOriginText: requireEl<HTMLElement>(
+      root,
+      '[data-el="directoryOriginText"]',
+    ),
+    refreshDirectory: requireEl<HTMLButtonElement>(
+      root,
+      '[data-el="refreshDirectory"]',
+    ),
     joinRandom: requireEl<HTMLButtonElement>(root, '[data-el="joinRandom"]'),
     sortButtons,
     tagPills,
     directoryList: requireEl<HTMLElement>(root, '[data-el="directoryList"]'),
-    suggestionsCard: requireEl<HTMLElement>(root, '[data-el="suggestionsCard"]'),
-    suggestionsList: requireEl<HTMLElement>(root, '[data-el="suggestionsList"]'),
+    suggestionsCard: requireEl<HTMLElement>(
+      root,
+      '[data-el="suggestionsCard"]',
+    ),
+    suggestionsList: requireEl<HTMLElement>(
+      root,
+      '[data-el="suggestionsList"]',
+    ),
     suggestCard: requireEl<HTMLElement>(root, '[data-el="suggestCard"]'),
     suggestInput: requireEl<HTMLInputElement>(root, '[data-el="suggestInput"]'),
-    displayNameInput: requireEl<HTMLInputElement>(root, '[data-el="displayNameInput"]'),
+    displayNameInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="displayNameInput"]',
+    ),
     suggestSend: requireEl<HTMLButtonElement>(root, '[data-el="suggestSend"]'),
     copyDebug: requireEl<HTMLButtonElement>(root, '[data-el="copyDebug"]'),
     feedback: requireEl<HTMLElement>(root, '[data-el="feedback"]'),
   };
 
   for (const button of modeButtons) {
-    button.addEventListener("click", () => {
+    button.addEventListener('click', () => {
       const mode = button.dataset.mode;
-      if (mode === "off" || mode === "host" || mode === "listener") {
+      if (mode === 'off' || mode === 'host' || mode === 'listener') {
         updateConfig({ mode });
       }
     });
   }
-  ui.npThumb.addEventListener("error", () => {
-    if (ui) ui.npThumb.style.visibility = "hidden";
+  ui.npThumb.addEventListener('error', () => {
+    if (ui) ui.npThumb.style.visibility = 'hidden';
   });
-  ui.npPlayPause.addEventListener("click", () => {
+  ui.npPlayPause.addEventListener('click', () => {
     if (isPaused()) {
-      void playVideo().then(() => {
-        if (ui) ui.npPlayPause.textContent = "⏸ Pause";
-      });
+      playVideo()
+        .then(() => {
+          if (ui) ui.npPlayPause.textContent = '⏸ Pause';
+        })
+        .catch(() => {});
     } else {
       pauseVideo();
-      if (ui) ui.npPlayPause.textContent = "▶ Play";
+      if (ui) ui.npPlayPause.textContent = '▶ Play';
     }
   });
-  ui.npMute.addEventListener("click", () => {
+  ui.npMute.addEventListener('click', () => {
     const muted = toggleMuted();
-    if (ui) ui.npMute.textContent = muted ? "🔇 Unmute" : "🔊 Mute";
+    if (ui) ui.npMute.textContent = muted ? '🔇 Unmute' : '🔊 Mute';
   });
-  ui.npInvite.addEventListener("click", () => {
+  ui.npInvite.addEventListener('click', () => {
     ui?.copyInvite.click();
   });
-  ui.npSnap.addEventListener("click", () => {
+  ui.npSnap.addEventListener('click', () => {
     if (!ctx) return;
-    showFeedback("Snapping back to host…");
-    void Promise.resolve(ctx.ipc.invoke(IPC.snapToHost)).catch((err: unknown) => {
-      showFeedback(`Snap failed: ${err instanceof Error ? err.message : String(err)}`);
+    showFeedback('Snapping back to host…');
+    Promise.resolve(ctx.ipc.invoke(IPC.snapToHost)).catch((err: unknown) => {
+      showFeedback(
+        `Snap failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     });
   });
-  ui.relayInput.addEventListener("change", () => {
-    updateConfig({ relay: ui?.relayInput.value.trim() ?? "" });
+  ui.relayInput.addEventListener('change', () => {
+    updateConfig({ relay: ui?.relayInput.value.trim() ?? '' });
   });
-  ui.directoryInput.addEventListener("change", () => {
-    updateConfig({ directoryRelay: ui?.directoryInput.value.trim() ?? "" });
+  ui.directoryInput.addEventListener('change', () => {
+    updateConfig({ directoryRelay: ui?.directoryInput.value.trim() ?? '' });
   });
-  ui.roomInput.addEventListener("change", () => {
-    updateConfig({ room: (ui?.roomInput.value ?? "").trim().toLowerCase() });
+  ui.roomInput.addEventListener('change', () => {
+    updateConfig({ room: (ui?.roomInput.value ?? '').trim().toLowerCase() });
   });
-  ui.generateRoom.addEventListener("click", () => {
+  ui.generateRoom.addEventListener('click', () => {
     updateConfig({ room: randomRoomId() });
   });
-  ui.secretInput.addEventListener("change", () => {
-    updateConfig({ masterSecret: ui?.secretInput.value.trim() ?? "" });
+  ui.secretInput.addEventListener('change', () => {
+    updateConfig({ masterSecret: ui?.secretInput.value.trim() ?? '' });
   });
-  ui.generateSecret.addEventListener("click", () => {
+  ui.generateSecret.addEventListener('click', () => {
     updateConfig({ masterSecret: randomHex(24) });
   });
-  ui.copyInvite.addEventListener("click", () => {
+  ui.copyInvite.addEventListener('click', () => {
     const link = buildInviteLink(config.room, config.relay);
     if (!link) {
-      showFeedback("Set a valid room and relay first.");
+      showFeedback('Set a valid room and relay first.');
       return;
     }
-    void copyText(link).then((ok) => showFeedback(ok ? "Invite link copied." : "Could not copy invite link."));
+    copyText(link)
+      .then((ok) =>
+        showFeedback(
+          ok ? 'Invite link copied.' : 'Could not copy invite link.',
+        ),
+      )
+      .catch(() => {});
   });
-  ui.streamMode.addEventListener("change", () => {
+  ui.streamMode.addEventListener('change', () => {
     updateConfig({ streamMode: ui?.streamMode.checked ?? false });
   });
-  ui.listed.addEventListener("change", () => {
+  ui.listed.addEventListener('change', () => {
     updateConfig({ listed: ui?.listed.checked ?? false });
   });
-  ui.allowSuggestions.addEventListener("change", () => {
+  ui.allowSuggestions.addEventListener('change', () => {
     updateConfig({ allowSuggestions: ui?.allowSuggestions.checked ?? false });
   });
-  ui.suggestSend.addEventListener("click", () => {
+  ui.suggestSend.addEventListener('click', () => {
     sendTrackSuggestion();
   });
-  ui.displayNameInput.addEventListener("change", () => {
-    updateConfig({ displayName: ui?.displayNameInput.value.trim() ?? "" });
+  ui.displayNameInput.addEventListener('change', () => {
+    updateConfig({ displayName: ui?.displayNameInput.value.trim() ?? '' });
   });
-  ui.suggestInput.addEventListener("keydown", (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
+  ui.suggestInput.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
       event.preventDefault();
       sendTrackSuggestion();
     }
   });
-  ui.tagSelect.addEventListener("change", () => {
-    const value = ui?.tagSelect.value ?? "";
+  ui.tagSelect.addEventListener('change', () => {
+    const value = ui?.tagSelect.value ?? '';
     if (DIRECTORY_TAGS.includes(value as DirectoryTag)) {
       updateConfig({ tag: value as DirectoryTag });
     }
   });
-  ui.refreshDirectory.addEventListener("click", () => {
-    void loadDirectory();
+  ui.refreshDirectory.addEventListener('click', () => {
+    loadDirectory().catch(() => {});
   });
-  ui.joinRandom.addEventListener("click", () => {
-    void joinRandomRoom();
+  ui.joinRandom.addEventListener('click', () => {
+    joinRandomRoom().catch(() => {});
   });
   for (const button of sortButtons) {
-    button.addEventListener("click", () => {
+    button.addEventListener('click', () => {
       const sort = button.dataset.sort;
-      if (sort === "popular" || sort === "new") {
+      if (sort === 'popular' || sort === 'new') {
         directorySort = sort;
         renderDirectory();
       }
     });
   }
   for (const pill of tagPills) {
-    pill.addEventListener("click", () => {
-      const tag = pill.dataset.tag ?? "all";
+    pill.addEventListener('click', () => {
+      const tag = pill.dataset.tag ?? 'all';
       directoryTag =
-        tag === "all" ? "all" : DIRECTORY_TAGS.includes(tag as DirectoryTag)
-          ? (tag as DirectoryTag)
-          : "all";
+        tag === 'all'
+          ? 'all'
+          : DIRECTORY_TAGS.includes(tag as DirectoryTag)
+            ? (tag as DirectoryTag)
+            : 'all';
       renderDirectory();
     });
   }
-  ui.copyDebug.addEventListener("click", () => {
-    void (async () => {
+  ui.copyDebug.addEventListener('click', () => {
+    (async () => {
       if (!ctx) return;
-      let info = "";
+      let info: string;
       try {
         info = String(await ctx.ipc.invoke(IPC.getDebugInfo));
       } catch {
-        info = status ? JSON.stringify(status, null, 2) : "No status available";
+        info = status ? JSON.stringify(status, null, 2) : 'No status available';
       }
       const ok = await copyText(info);
-      showFeedback(ok ? "Debug info copied." : "Could not copy debug info.");
-    })();
+      showFeedback(ok ? 'Debug info copied.' : 'Could not copy debug info.');
+    })().catch(() => {});
   });
-  ui.collapse.addEventListener("click", () => {
-    const collapsed = root.classList.toggle("ss-collapsed");
-    ui!.collapse.textContent = collapsed ? "+" : "−";
-    ui!.collapse.setAttribute("aria-label", collapsed ? "Expand StreamSync panel" : "Collapse StreamSync panel");
+  ui.collapse.addEventListener('click', () => {
+    const collapsed = root.classList.toggle('ss-collapsed');
+    ui!.collapse.textContent = collapsed ? '+' : '−';
+    ui!.collapse.setAttribute(
+      'aria-label',
+      collapsed ? 'Expand StreamSync panel' : 'Collapse StreamSync panel',
+    );
   });
 
   syncConfigUI();
@@ -1318,17 +1428,19 @@ function createPanel(): void {
 
 function openPanel(): void {
   if (!ui) return;
-  ui.root.classList.remove("ss-collapsed");
-  ui.root.style.display = "";
-  ui.collapse.textContent = "−";
-  ui.collapse.setAttribute("aria-label", "Collapse StreamSync panel");
+  ui.root.classList.remove('ss-collapsed');
+  ui.root.style.display = '';
+  ui.collapse.textContent = '−';
+  ui.collapse.setAttribute('aria-label', 'Collapse StreamSync panel');
 }
 
 // ---------------------------------------------------------------------------
 // Renderer lifecycle
 // ---------------------------------------------------------------------------
 
-async function startRenderer(context: RendererContext<StreamSyncConfig>): Promise<void> {
+async function startRenderer(
+  context: RendererContext<StreamSyncConfig>,
+): Promise<void> {
   ctx = context;
   config = normalizeConfig(await context.getConfig());
   status = null;
@@ -1340,7 +1452,7 @@ async function startRenderer(context: RendererContext<StreamSyncConfig>): Promis
   lastVideoId = null;
   lastTitle = null;
   directory = null;
-  directoryOrigin = "";
+  directoryOrigin = '';
   directoryLoading = false;
   directoryError = null;
 
@@ -1356,15 +1468,15 @@ async function startRenderer(context: RendererContext<StreamSyncConfig>): Promis
     handleSnapshotRequest(requestId);
   });
   context.ipc.on(IPC.applyRemote, (raw: unknown) => {
-    void handleApplyRemote(raw);
+    handleApplyRemote(raw).catch(() => {});
   });
   context.ipc.on(IPC.openPanel, (section: unknown) => {
     openPanel();
-    if (section === "directory") {
-      ui?.directoryList.scrollIntoView?.({ block: "nearest" });
-    } else if (section === "random") {
+    if (section === 'directory') {
+      ui?.directoryList.scrollIntoView?.({ block: 'nearest' });
+    } else if (section === 'random') {
       // Menu action: join a random live room from the directory filter.
-      void joinRandomRoom();
+      joinRandomRoom().catch(() => {});
     }
   });
 
@@ -1378,8 +1490,8 @@ async function startRenderer(context: RendererContext<StreamSyncConfig>): Promis
   syncConfigUI();
   renderStatus();
   renderDirectory();
-  emitPlayerEvent("state");
-  if (activeDirectoryOrigin()) void loadDirectory();
+  emitPlayerEvent('state');
+  if (activeDirectoryOrigin()) loadDirectory().catch(() => {});
 }
 
 function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
@@ -1420,7 +1532,7 @@ function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
   remoteGuardUntil = 0;
   status = null;
   directory = null;
-  directoryOrigin = "";
+  directoryOrigin = '';
   directoryLoading = false;
   directoryError = null;
   hasTrackIdentity = false;
@@ -1436,10 +1548,10 @@ function onConfigChange(newConfig: StreamSyncConfig): void {
   renderStatus();
   const nextOrigin = activeDirectoryOrigin();
   if (nextOrigin && nextOrigin !== previousOrigin) {
-    void loadDirectory();
+    loadDirectory().catch(() => {});
   } else if (!nextOrigin && directory !== null) {
     directory = null;
-    directoryOrigin = "";
+    directoryOrigin = '';
     directoryError = null;
     renderDirectory();
   }
@@ -1447,25 +1559,25 @@ function onConfigChange(newConfig: StreamSyncConfig): void {
 
 function onPlayerApiReady(api: MusicPlayer): void {
   playerApi = api;
-  if (!apiListenersAttached && typeof api.addEventListener === "function") {
+  if (!apiListenersAttached && typeof api.addEventListener === 'function') {
     apiListenersAttached = true;
-    api.addEventListener("videodatachange", () => {
-      window.setTimeout(() => emitPlayerEvent("state"), 0);
+    api.addEventListener('videodatachange', () => {
+      window.setTimeout(() => emitPlayerEvent('state'), 0);
     });
   }
-  if (pendingLoad && typeof api.loadVideoById === "function") {
+  if (pendingLoad && typeof api.loadVideoById === 'function') {
     const load = pendingLoad;
     pendingLoad = null;
     try {
-      api.loadVideoById(load.videoId, load.startSeconds, "default");
+      api.loadVideoById(load.videoId, load.startSeconds, 'default');
     } catch {
       // Ignore player API load errors; the backend will correct on next tick.
     }
   }
-  window.setTimeout(() => emitPlayerEvent("state"), 0);
+  window.setTimeout(() => emitPlayerEvent('state'), 0);
 }
 
-export const renderer = createRenderer<{}, StreamSyncConfig>({
+export const renderer = createRenderer<object, StreamSyncConfig>({
   start: startRenderer,
   stop: stopRenderer,
   onConfigChange,

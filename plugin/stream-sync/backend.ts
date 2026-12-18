@@ -6,9 +6,9 @@
  * synchronization. The renderer only reads local player state, applies
  * remote actions, and renders the lightweight UI.
  */
-import { app } from "electron";
+import { app } from 'electron';
 
-import { createBackend } from "@/utils";
+import { createBackend } from '@/utils';
 
 import {
   deriveDirectoryKey,
@@ -26,7 +26,7 @@ import {
   type PublishReason,
   type RoomStatePacket,
   type RoomStatus,
-} from "./protocol";
+} from './protocol';
 import {
   IPC,
   PLUGIN_VERSION,
@@ -46,9 +46,9 @@ import {
   type StreamSyncConfig,
   type StreamSyncMode,
   type TrackSuggestion,
-} from "./types";
+} from './types';
 
-import type { BackendContext } from "@/types/contexts";
+import type { BackendContext } from '@/types/contexts';
 
 // ---------------------------------------------------------------------------
 // Tunables (SPEC.md: polling fallback 3s, keepalive 45s, drift hysteresis)
@@ -75,7 +75,7 @@ const MAX_PENDING_SUGGESTIONS = 10;
 // ---------------------------------------------------------------------------
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function errorMessage(err: unknown): string {
@@ -83,7 +83,7 @@ function errorMessage(err: unknown): string {
 }
 
 function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function isLocalDevOrigin(raw: string): boolean {
@@ -99,7 +99,7 @@ function normalizeOrigin(raw: string): string | null {
  * a music.youtube.com / youtube.com watch URL, or a youtu.be short link.
  */
 function extractVideoId(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== 'string') return null;
   const text = raw.trim();
   if (!text) return null;
   if (isValidVideoId(text)) return text;
@@ -109,19 +109,23 @@ function extractVideoId(raw: unknown): string | null {
   } catch {
     return null;
   }
-  const host = url.hostname.toLowerCase().replace(/^www\./, "");
-  if (host === "youtu.be") {
-    const id = (url.pathname.slice(1).split("/")[0] ?? "").trim();
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (host === 'youtu.be') {
+    const id = (url.pathname.slice(1).split('/')[0] ?? '').trim();
     return isValidVideoId(id) ? id : null;
   }
-  if (host === "music.youtube.com" || host === "youtube.com" || host === "m.youtube.com") {
-    const v = (url.searchParams.get("v") ?? "").trim();
+  if (
+    host === 'music.youtube.com' ||
+    host === 'youtube.com' ||
+    host === 'm.youtube.com'
+  ) {
+    const v = (url.searchParams.get('v') ?? '').trim();
     if (isValidVideoId(v)) return v;
-    const parts = url.pathname.split("/").filter(Boolean);
-    const kind = parts[0] ?? "";
-    const candidate = (parts[1] ?? "").trim();
+    const parts = url.pathname.split('/').filter(Boolean);
+    const kind = parts[0] ?? '';
+    const candidate = (parts[1] ?? '').trim();
     if (
-      (kind === "shorts" || kind === "embed" || kind === "live") &&
+      (kind === 'shorts' || kind === 'embed' || kind === 'live') &&
       isValidVideoId(candidate)
     ) {
       return candidate;
@@ -133,19 +137,19 @@ function extractVideoId(raw: unknown): string | null {
 async function readResponseError(res: Response): Promise<string> {
   try {
     const text = await res.text();
-    if (!text) return "";
+    if (!text) return '';
     try {
       const parsed: unknown = JSON.parse(text);
-      if (isRecord(parsed) && typeof parsed.error === "string") {
+      if (isRecord(parsed) && typeof parsed.error === 'string') {
         return ` (${parsed.error})`;
       }
     } catch {
       // Not JSON; include a short text snippet.
     }
     const trimmed = text.trim();
-    return trimmed.length > 0 ? ` (${trimmed.slice(0, 120)})` : "";
+    return trimmed.length > 0 ? ` (${trimmed.slice(0, 120)})` : '';
   } catch {
-    return "";
+    return '';
   }
 }
 
@@ -169,13 +173,13 @@ async function fetchWithTimeout(
 function sanitizeSnapshot(raw: unknown): PlayerSnapshot | null {
   if (!isRecord(raw)) return null;
   const videoId =
-    typeof raw.videoId === "string" && raw.videoId.length > 0
+    typeof raw.videoId === 'string' && raw.videoId.length > 0
       ? raw.videoId
       : null;
   const title =
-    typeof raw.title === "string" && raw.title.length > 0 ? raw.title : null;
+    typeof raw.title === 'string' && raw.title.length > 0 ? raw.title : null;
   const artist =
-    typeof raw.artist === "string" && raw.artist.length > 0 ? raw.artist : null;
+    typeof raw.artist === 'string' && raw.artist.length > 0 ? raw.artist : null;
   const duration =
     isFiniteNumber(raw.duration) && raw.duration > 0 ? raw.duration : null;
   const currentTime = isFiniteNumber(raw.currentTime)
@@ -197,22 +201,22 @@ function sanitizeSnapshot(raw: unknown): PlayerSnapshot | null {
     isAd: raw.isAd === true,
     at,
   };
-  if (typeof raw.reason === "string") snapshot.reason = raw.reason;
+  if (typeof raw.reason === 'string') snapshot.reason = raw.reason;
   return snapshot;
 }
 
 const PLAYER_EVENT_TYPES: ReadonlySet<string> = new Set([
-  "play",
-  "pause",
-  "seek",
-  "rate",
-  "track_change",
-  "state",
+  'play',
+  'pause',
+  'seek',
+  'rate',
+  'track_change',
+  'state',
 ]);
 
 function parsePlayerEvent(raw: unknown): PlayerEvent | null {
   if (!isRecord(raw)) return null;
-  if (typeof raw.type !== "string" || !PLAYER_EVENT_TYPES.has(raw.type)) {
+  if (typeof raw.type !== 'string' || !PLAYER_EVENT_TYPES.has(raw.type)) {
     return null;
   }
   const snapshot = sanitizeSnapshot(raw.snapshot);
@@ -220,18 +224,17 @@ function parsePlayerEvent(raw: unknown): PlayerEvent | null {
   return { type: raw.type as PlayerEventType, snapshot };
 }
 
-
 function parseRoomPacket(raw: unknown): RoomStatePacket | null {
   if (!isRecord(raw)) return null;
   if (raw.v !== 1 || !isFiniteNumber(raw.seq)) return null;
-  if (typeof raw.room !== "string" || !isFiniteNumber(raw.server_stamp)) {
+  if (typeof raw.room !== 'string' || !isFiniteNumber(raw.server_stamp)) {
     return null;
   }
-  if (typeof raw.status !== "string") return null;
+  if (typeof raw.status !== 'string') return null;
   const packet = raw as unknown as RoomStatePacket;
   if (!isFiniteNumber(packet.pos)) packet.pos = 0;
-  if (typeof packet.is_playing !== "boolean") {
-    packet.is_playing = packet.status === "live";
+  if (typeof packet.is_playing !== 'boolean') {
+    packet.is_playing = packet.status === 'live';
   }
   return packet;
 }
@@ -244,22 +247,21 @@ function parseDirectoryPayload(raw: unknown): DirectoryPayload | null {
     const room = validRoomId(item.room);
     if (!room) continue;
     if (!isValidDirectoryTag(item.tag)) continue;
-    if (typeof item.relay_url !== "string") continue;
+    if (typeof item.relay_url !== 'string') continue;
     const relayUrl = normalizeOrigin(item.relay_url);
     if (!relayUrl) continue;
     if (!isFiniteNumber(item.started_at)) continue;
     const status: RoomStatus =
-      item.status === "ad_break" || item.status === "idle"
+      item.status === 'ad_break' || item.status === 'idle'
         ? item.status
-        : "live";
+        : 'live';
     const entry: DirectoryEntry = {
       room,
       tag: item.tag,
       verified: item.verified === true,
       started_at: item.started_at,
       status,
-      now_playing:
-        typeof item.now_playing === "string" ? item.now_playing : "",
+      now_playing: typeof item.now_playing === 'string' ? item.now_playing : '',
       relay_url: relayUrl,
     };
     if (isFiniteNumber(item.listeners)) {
@@ -277,20 +279,20 @@ function parseDirectoryPayload(raw: unknown): DirectoryPayload | null {
 async function fetchDirectoryFromOrigin(
   rawOrigin: unknown,
 ): Promise<DirectoryFetchResult> {
-  const raw = typeof rawOrigin === "string" ? rawOrigin.trim() : "";
+  const raw = typeof rawOrigin === 'string' ? rawOrigin.trim() : '';
   const origin = normalizeOrigin(raw);
   if (!origin) {
     return {
       ok: false,
       error:
-        "Set a relay or directory origin (bare https:// host; http loopback only for dev).",
+        'Set a relay or directory origin (bare https:// host; http loopback only for dev).',
     };
   }
   const controllers = new Set<AbortController>();
   try {
     const res = await fetchWithTimeout(
       `${origin}/directory.json`,
-      { headers: { accept: "application/json" } },
+      { headers: { accept: 'application/json' } },
       8_000,
       controllers,
     );
@@ -306,12 +308,16 @@ async function fetchDirectoryFromOrigin(
       return {
         ok: false,
         origin,
-        error: "Directory response was not a valid v1 payload.",
+        error: 'Directory response was not a valid v1 payload.',
       };
     }
     return { ok: true, origin, payload };
   } catch (err) {
-    return { ok: false, origin, error: `Directory request failed: ${errorMessage(err)}` };
+    return {
+      ok: false,
+      origin,
+      error: `Directory request failed: ${errorMessage(err)}`,
+    };
   }
 }
 
@@ -327,12 +333,12 @@ class SyncEngine {
   private epoch = 0;
   private running = false;
   private mode: StreamSyncMode;
-  private room = "";
-  private relayOrigin = "";
-  private directoryOrigin = "";
+  private room = '';
+  private relayOrigin = '';
+  private directoryOrigin = '';
 
   private connected = false;
-  private transport: "none" | "ws" | "poll" = "none";
+  private transport: 'none' | 'ws' | 'poll' = 'none';
   private clockSynced = false;
   private clockOffsetMs = 0;
   private rttMs: number | null = null;
@@ -352,7 +358,10 @@ class SyncEngine {
   private snapshot: PlayerSnapshot | null = null;
   private readonly snapshotWaiters = new Map<
     string,
-    { resolve: (snapshot: PlayerSnapshot | null) => void; timer: ReturnType<typeof setTimeout> }
+    {
+      resolve: (snapshot: PlayerSnapshot | null) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
   >();
 
   private readonly pendingRemoteAcks = new Map<
@@ -419,7 +428,7 @@ class SyncEngine {
     this.listeners = null;
     this.suggestions = [];
 
-    if (this.mode === "off") {
+    if (this.mode === 'off') {
       this.running = false;
       this.error = null;
       this.emitStatus(true);
@@ -429,30 +438,30 @@ class SyncEngine {
     const room = validRoomId(this.config.room);
     if (!room) {
       this.fail(
-        "Room ID must be 3-32 characters: lowercase letters, digits, _ or -.",
+        'Room ID must be 3-32 characters: lowercase letters, digits, _ or -.',
       );
       return;
     }
     const relay = normalizeOrigin(this.config.relay);
     if (!relay) {
       this.fail(
-        "Relay must be a bare https:// origin (http://127.0.0.1 / localhost only for local dev).",
+        'Relay must be a bare https:// origin (http://127.0.0.1 / localhost only for local dev).',
       );
       return;
     }
-    let directoryRelay = "";
+    let directoryRelay = '';
     if (this.config.directoryRelay.trim().length > 0) {
       const parsed = normalizeOrigin(this.config.directoryRelay);
       if (!parsed) {
         this.fail(
-          "Directory relay must be a bare https:// origin (or leave it empty).",
+          'Directory relay must be a bare https:// origin (or leave it empty).',
         );
         return;
       }
       directoryRelay = parsed;
     }
-    if (this.mode === "host" && this.config.masterSecret.trim().length === 0) {
-      this.fail("Host mode needs a master secret.");
+    if (this.mode === 'host' && this.config.masterSecret.trim().length === 0) {
+      this.fail('Host mode needs a master secret.');
       return;
     }
 
@@ -462,10 +471,10 @@ class SyncEngine {
     this.running = true;
     this.error = null;
     this.connected = false;
-    this.transport = "none";
+    this.transport = 'none';
 
-    if (this.mode === "host") {
-      void this.runHost(epoch);
+    if (this.mode === 'host') {
+      this.runHost(epoch).catch(() => {});
     } else {
       this.runListener(epoch);
     }
@@ -473,13 +482,13 @@ class SyncEngine {
   }
 
   stop(signalIdle: boolean): void {
-    const wasHostLive = this.mode === "host" && this.claimed && this.relayKey;
+    const wasHostLive = this.mode === 'host' && this.claimed && this.relayKey;
     const idleSnapshot = this.snapshot;
 
     this.epoch += 1;
     this.running = false;
     this.connected = false;
-    this.transport = "none";
+    this.transport = 'none';
     this.clearHostTimers();
     this.clearListenerResources();
     for (const controller of this.controllers) {
@@ -502,12 +511,14 @@ class SyncEngine {
       this.pendingRemoteAcks.delete(id);
     }
 
-    if (this.mode === "listener" && this.rate !== 1) {
+    if (this.mode === 'listener' && this.rate !== 1) {
       this.rate = 1;
-      this.sendRemoteBestEffort([{ type: "rate", rate: 1 }]);
+      this.sendRemoteBestEffort([{ type: 'rate', rate: 1 }]);
     }
     if (signalIdle && wasHostLive && this.relayKey) {
-      void this.publishHostIdleBestEffort(this.relayKey, idleSnapshot);
+      this.publishHostIdleBestEffort(this.relayKey, idleSnapshot).catch(
+        () => {},
+      );
     }
 
     if (this.statusTimer) {
@@ -522,39 +533,39 @@ class SyncEngine {
     if (!event) return;
     this.acceptSnapshot(event.snapshot);
 
-    if (this.mode === "listener") {
+    if (this.mode === 'listener') {
       if (!this.isApplyingRemote()) {
-        if (event.type === "play") this.manualPause = false;
-        else if (event.type === "pause") this.manualPause = true;
+        if (event.type === 'play') this.manualPause = false;
+        else if (event.type === 'pause') this.manualPause = true;
       }
       this.emitStatus();
       return;
     }
 
-    if (this.mode !== "host") return;
+    if (this.mode !== 'host') return;
     if (!this.claimed) {
       this.emitStatus();
       return;
     }
-    if (event.type === "track_change") {
+    if (event.type === 'track_change') {
       this.cancelHostSeek();
-      this.enqueueHostPublish("track_change", event.snapshot);
-    } else if (event.type === "play") {
+      this.enqueueHostPublish('track_change', event.snapshot);
+    } else if (event.type === 'play') {
       this.cancelHostSeek();
-      this.enqueueHostPublish("play", event.snapshot);
-    } else if (event.type === "pause") {
+      this.enqueueHostPublish('play', event.snapshot);
+    } else if (event.type === 'pause') {
       this.cancelHostSeek();
-      this.enqueueHostPublish("pause", event.snapshot);
-    } else if (event.type === "seek") {
+      this.enqueueHostPublish('pause', event.snapshot);
+    } else if (event.type === 'seek') {
       this.scheduleHostSeek();
-    } else if (event.type === "state" && !this.hasPublished) {
-      this.enqueueHostPublish("state", event.snapshot);
+    } else if (event.type === 'state' && !this.hasPublished) {
+      this.enqueueHostPublish('state', event.snapshot);
     }
     this.emitStatus();
   }
 
   handleSnapshotResponse(requestId: unknown, rawSnapshot: unknown): void {
-    if (typeof requestId !== "string") return;
+    if (typeof requestId !== 'string') return;
     const waiter = this.snapshotWaiters.get(requestId);
     if (!waiter) return;
     this.snapshotWaiters.delete(requestId);
@@ -565,7 +576,7 @@ class SyncEngine {
   }
 
   handleRemoteAck(requestId: unknown): void {
-    if (typeof requestId !== "string") return;
+    if (typeof requestId !== 'string') return;
     const pending = this.pendingRemoteAcks.get(requestId);
     if (!pending) return;
     this.pendingRemoteAcks.delete(requestId);
@@ -590,10 +601,10 @@ class SyncEngine {
       listed: this.config.listed,
       tag: this.config.tag,
       allowSuggestions:
-        this.mode === "host"
+        this.mode === 'host'
           ? this.config.allowSuggestions
           : this.lastPacket?.allow_suggestions === true,
-      suggestions: this.mode === "host" ? [...this.suggestions] : [],
+      suggestions: this.mode === 'host' ? [...this.suggestions] : [],
       connected: this.connected,
       transport: this.transport,
       clockSynced: this.clockSynced,
@@ -610,7 +621,10 @@ class SyncEngine {
       relayVersion: this.relayVersion,
       minPluginVersion: this.minPluginVersion,
       error: this.error,
-      inviteLink: buildInviteLink(this.room || this.config.room, this.relayOrigin || this.config.relay),
+      inviteLink: buildInviteLink(
+        this.room || this.config.room,
+        this.relayOrigin || this.config.relay,
+      ),
     };
   }
 
@@ -622,7 +636,7 @@ class SyncEngine {
   private forceSnapOnce = false;
 
   snapToHost(): void {
-    if (!this.running || this.mode !== "listener") return;
+    if (!this.running || this.mode !== 'listener') return;
     this.manualPause = false;
     const packet = this.lastPacket;
     if (!packet) {
@@ -633,15 +647,17 @@ class SyncEngine {
     this.resetNudge();
     // Step the seq guard back so applyPacket re-processes this exact packet.
     this.lastSeq = Math.min(this.lastSeq, packet.seq - 1);
-    void this.applyPacket(packet, this.epoch).finally(() => {
-      this.forceSnapOnce = false;
-      this.emitStatus();
-    });
+    this.applyPacket(packet, this.epoch)
+      .finally(() => {
+        this.forceSnapOnce = false;
+        this.emitStatus();
+      })
+      .catch(() => {});
   }
 
   /** Structured Now Playing summary for the panel card. */
   private nowPlayingInfo(): NowPlayingInfo | null {
-    if (this.mode === "host") {
+    if (this.mode === 'host') {
       // Hosts do not receive room packets; mirror the local player instead.
       const snap = this.snapshot;
       if (!snap) return null;
@@ -660,8 +676,8 @@ class SyncEngine {
     const now = Date.now();
     const paused =
       packet.is_playing === false ||
-      packet.status === "idle" ||
-      packet.status === "ad_break";
+      packet.status === 'idle' ||
+      packet.status === 'ad_break';
     const livePos = paused
       ? packet.pos
       : Math.max(0, this.targetPosFor(packet, now));
@@ -669,7 +685,10 @@ class SyncEngine {
       videoId: packet.video_id,
       title: packet.title,
       artist: packet.artist,
-      pos: packet.duration_s !== null && packet.duration_s > 0 ? Math.min(livePos, packet.duration_s) : livePos,
+      pos:
+        packet.duration_s !== null && packet.duration_s > 0
+          ? Math.min(livePos, packet.duration_s)
+          : livePos,
       duration: packet.duration_s,
       paused,
       updatedAt: now,
@@ -762,11 +781,8 @@ class SyncEngine {
 
   private targetPosFor(packet: RoomStatePacket, now: number): number {
     const offsetSec = this.config.streamMode ? STREAM_MODE_OFFSET_S : 0;
-    return (
-      packet.pos +
-      (now + this.clockOffsetMs - packet.server_stamp) / 1_000 +
-      offsetSec
-    );
+    const driftSec = (now + this.clockOffsetMs - packet.server_stamp) / 1_000;
+    return packet.pos + driftSec + offsetSec;
   }
 
   private localPosNow(now: number): number | null {
@@ -774,7 +790,8 @@ class SyncEngine {
     if (!snap) return null;
     const elapsed = Math.max(0, (now - snap.at) / 1_000);
     const rate = snap.paused ? 0 : Math.max(0.01, snap.playbackRate);
-    return snap.currentTime + elapsed * rate;
+    const advanced = elapsed * rate;
+    return snap.currentTime + advanced;
   }
 
   private computeDriftActions(
@@ -801,7 +818,7 @@ class SyncEngine {
     if (this.nudgeStartedAt !== null && abs <= DRIFT_SYNCED_S) {
       this.rate = 1;
       this.nudgeStartedAt = null;
-      actions.push({ type: "rate", rate: 1 });
+      actions.push({ type: 'rate', rate: 1 });
       return actions;
     }
 
@@ -813,8 +830,8 @@ class SyncEngine {
       this.rate = 1;
       this.nudgeStartedAt = null;
       actions.push(
-        { type: "seek", seconds: Math.max(0, target) },
-        { type: "rate", rate: 1 },
+        { type: 'seek', seconds: Math.max(0, target) },
+        { type: 'rate', rate: 1 },
       );
       return actions;
     }
@@ -823,14 +840,14 @@ class SyncEngine {
     if (abs <= DRIFT_SYNCED_S || now - this.nudgeStartedAt > NUDGE_CAP_MS) {
       this.rate = 1;
       this.nudgeStartedAt = null;
-      actions.push({ type: "rate", rate: 1 });
+      actions.push({ type: 'rate', rate: 1 });
       return actions;
     }
 
     const wanted = drift > 0 ? 1.05 : 0.95;
     if (wanted !== this.rate) {
       this.rate = wanted;
-      actions.push({ type: "rate", rate: wanted });
+      actions.push({ type: 'rate', rate: wanted });
     }
     return actions;
   }
@@ -945,7 +962,7 @@ class SyncEngine {
           return;
         }
         if (res.status === 403) {
-          throw new Error("Room is already claimed by a different host key.");
+          throw new Error('Room is already claimed by a different host key.');
         }
         if (res.status !== 404) {
           throw new Error(
@@ -957,8 +974,8 @@ class SyncEngine {
       const res = await fetchWithTimeout(
         `${this.relayOrigin}/rooms/${this.room}/claim`,
         {
-          method: "POST",
-          headers: { "content-type": "application/json" },
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ host_key_sha256: hostKeyHash }),
         },
         10_000,
@@ -977,7 +994,7 @@ class SyncEngine {
             return;
           }
         }
-        throw new Error("Room is already claimed by a different host key.");
+        throw new Error('Room is already claimed by a different host key.');
       }
       if (!res.ok) {
         throw new Error(
@@ -990,7 +1007,7 @@ class SyncEngine {
       const latest = this.snapshot ?? (await this.requestSnapshot(1_200));
       if (epoch !== this.epoch) return;
       if (latest) {
-        this.enqueueHostPublish("track_change", latest);
+        this.enqueueHostPublish('track_change', latest);
       }
     } catch (err) {
       if (epoch !== this.epoch) return;
@@ -1003,7 +1020,7 @@ class SyncEngine {
     this.connected = true;
     this.error = null;
     this.hostKeepaliveTimer = setInterval(() => {
-      void this.hostKeepalive(epoch);
+      this.hostKeepalive(epoch).catch(() => {});
     }, HOST_KEEPALIVE_MS);
     this.connectHostWs(epoch);
     this.emitStatus(true);
@@ -1036,7 +1053,7 @@ class SyncEngine {
     if (epoch !== this.epoch || !this.running || !this.claimed) return;
     await this.requestSnapshot(800);
     if (epoch !== this.epoch || !this.claimed) return;
-    this.enqueueHostPublish("keepalive");
+    this.enqueueHostPublish('keepalive');
   }
 
   private cancelHostSeek(): void {
@@ -1053,7 +1070,7 @@ class SyncEngine {
     this.hostSeekTimer = setTimeout(() => {
       this.hostSeekTimer = null;
       if (epoch !== this.epoch || !this.running || !this.claimed) return;
-      this.enqueueHostPublish("seek");
+      this.enqueueHostPublish('seek');
     }, 250);
   }
 
@@ -1082,9 +1099,9 @@ class SyncEngine {
   }
 
   private roomStatusFor(snapshot: PlayerSnapshot): RoomStatus {
-    if (snapshot.isAd) return "ad_break";
-    if (snapshot.videoId || snapshot.title) return "live";
-    return "idle";
+    if (snapshot.isAd) return 'ad_break';
+    if (snapshot.videoId || snapshot.title) return 'live';
+    return 'idle';
   }
 
   private hostStateBody(snapshot: PlayerSnapshot): HostStatePublish {
@@ -1106,21 +1123,25 @@ class SyncEngine {
   private async postRoomState(
     body: HostStatePublish,
   ): Promise<{ res: Response; packet: RoomStatePacket | null }> {
-    if (!this.relayKey) throw new Error("Host relay key is not available.");
+    if (!this.relayKey) throw new Error('Host relay key is not available.');
     const res = await fetchWithTimeout(
       `${this.relayOrigin}/rooms/${this.room}/state`,
       {
-        method: "POST",
+        method: 'POST',
         headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${this.relayKey}`,
+          'content-type': 'application/json',
+          'authorization': `Bearer ${this.relayKey}`,
         },
         body: JSON.stringify(body),
       },
       10_000,
       this.controllers,
     );
-    const packet = res.ok ? parseRoomPacket(await res.json()) : null;
+    const rawBody: unknown = res.ok ? await res.json().catch(() => null) : null;
+    if (isRecord(rawBody) && isFiniteNumber(rawBody.listeners)) {
+      this.listeners = rawBody.listeners;
+    }
+    const packet = parseRoomPacket(rawBody);
     return { res, packet };
   }
 
@@ -1136,7 +1157,7 @@ class SyncEngine {
     );
     if (epoch !== this.epoch) return;
     if (res.status === 429) {
-      throw new Error("Relay rate-limited (429) — backing off.");
+      throw new Error('Relay rate-limited (429) — backing off.');
     }
     if (!res.ok) {
       throw new Error(
@@ -1172,7 +1193,7 @@ class SyncEngine {
     }
     const shouldList =
       this.config.listed &&
-      status !== "idle" &&
+      status !== 'idle' &&
       isValidDirectoryTag(this.config.tag);
     if (!shouldList && !this.directoryListed) return;
     if (epoch !== this.epoch) return;
@@ -1181,22 +1202,25 @@ class SyncEngine {
       const directoryKey = await this.directoryKeyPromise;
       if (epoch !== this.epoch) return;
       const nowPlaying = [snapshot.artist, snapshot.title]
-        .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
-        .join(" - ");
+        .filter(
+          (part): part is string =>
+            typeof part === 'string' && part.trim().length > 0,
+        )
+        .join(' - ');
       const res = await fetchWithTimeout(
         `${this.directoryOrigin}/directory/checkin`,
         {
-          method: "POST",
+          method: 'POST',
           headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${directoryKey}`,
+            'content-type': 'application/json',
+            'authorization': `Bearer ${directoryKey}`,
           },
           body: JSON.stringify({
             room: this.room,
             tag: this.config.tag,
             relay_url: this.relayOrigin,
             started_at: packet?.started_at ?? Date.now(),
-            status: shouldList ? status : "idle",
+            status: shouldList ? status : 'idle',
             now_playing: nowPlaying,
           }),
         },
@@ -1218,13 +1242,13 @@ class SyncEngine {
   ): Promise<void> {
     try {
       await fetch(`${this.relayOrigin}/rooms/${this.room}/state`, {
-        method: "POST",
+        method: 'POST',
         headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${relayKey}`,
+          'content-type': 'application/json',
+          'authorization': `Bearer ${relayKey}`,
         },
         body: JSON.stringify({
-          status: "idle",
+          status: 'idle',
           video_id: snapshot?.videoId ?? null,
           artist: snapshot?.artist ?? null,
           title: snapshot?.title ?? null,
@@ -1237,20 +1261,24 @@ class SyncEngine {
     } catch {
       // Best-effort graceful host shutdown.
     }
-    if (this.directoryOrigin && this.directoryOrigin !== this.relayOrigin && this.directoryKeyPromise) {
+    if (
+      this.directoryOrigin &&
+      this.directoryOrigin !== this.relayOrigin &&
+      this.directoryKeyPromise
+    ) {
       try {
         const directoryKey = await this.directoryKeyPromise;
         await fetch(`${this.directoryOrigin}/directory/checkin`, {
-          method: "POST",
+          method: 'POST',
           headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${directoryKey}`,
+            'content-type': 'application/json',
+            'authorization': `Bearer ${directoryKey}`,
           },
           body: JSON.stringify({
             room: this.room,
             tag: this.config.tag,
             relay_url: this.relayOrigin,
-            status: "idle",
+            status: 'idle',
           }),
         });
       } catch {
@@ -1298,7 +1326,7 @@ class SyncEngine {
     if (
       epoch !== this.epoch ||
       !this.running ||
-      this.mode !== "host" ||
+      this.mode !== 'host' ||
       !this.claimed ||
       !this.relayKey
     ) {
@@ -1313,7 +1341,7 @@ class SyncEngine {
     }
     this.hostWs = ws;
 
-    ws.addEventListener("open", () => {
+    ws.addEventListener('open', () => {
       if (epoch !== this.epoch || this.hostWs !== ws) {
         try {
           ws.close();
@@ -1325,16 +1353,16 @@ class SyncEngine {
       if (!this.relayKey) return;
       try {
         ws.send(
-          JSON.stringify({ type: "hello", role: "host", key: this.relayKey }),
+          JSON.stringify({ type: 'hello', role: 'host', key: this.relayKey }),
         );
       } catch {
         // Socket died mid-handshake; the close handler will retry.
       }
     });
 
-    ws.addEventListener("message", (event: MessageEvent) => {
+    ws.addEventListener('message', (event: MessageEvent) => {
       if (epoch !== this.epoch || this.hostWs !== ws) return;
-      const data = typeof event.data === "string" ? event.data : "";
+      const data = typeof event.data === 'string' ? event.data : '';
       if (!data) return;
       let parsed: unknown;
       try {
@@ -1342,21 +1370,29 @@ class SyncEngine {
       } catch {
         return;
       }
-      if (!isRecord(parsed) || parsed.type !== "suggestion") return; // ignore hello_ok etc.
+      if (!isRecord(parsed)) return;
+      if (parsed.type === 'hello_ok') {
+        if (isFiniteNumber(parsed.listeners)) {
+          this.listeners = parsed.listeners;
+          this.emitStatus();
+        }
+        return;
+      }
+      if (parsed.type !== 'suggestion') return;
       const id = parsed.id;
       const videoId = parsed.video_id;
-      if (typeof id !== "string" || !isValidVideoId(videoId)) return;
+      if (typeof id !== 'string' || !isValidVideoId(videoId)) return;
       const title =
-        typeof parsed.title === "string" && parsed.title.trim().length > 0
+        typeof parsed.title === 'string' && parsed.title.trim().length > 0
           ? parsed.title.trim()
           : null;
       const receivedAt = isFiniteNumber(parsed.received_at)
         ? parsed.received_at
         : Date.now();
       const sender =
-        typeof parsed.sender === "string" && parsed.sender.trim().length > 0
+        typeof parsed.sender === 'string' && parsed.sender.trim().length > 0
           ? parsed.sender.trim()
-          : "Listener";
+          : 'Listener';
       this.suggestions.push({ id, videoId, title, sender, receivedAt });
       while (this.suggestions.length > MAX_PENDING_SUGGESTIONS) {
         this.suggestions.shift();
@@ -1364,7 +1400,7 @@ class SyncEngine {
       this.emitStatus(true);
     });
 
-    ws.addEventListener("close", () => {
+    ws.addEventListener('close', () => {
       if (this.hostWs !== ws) return;
       this.hostWs = null;
       this.scheduleHostWsReconnect(epoch);
@@ -1375,7 +1411,7 @@ class SyncEngine {
     if (
       epoch !== this.epoch ||
       !this.running ||
-      this.mode !== "host" ||
+      this.mode !== 'host' ||
       !this.claimed
     ) {
       return;
@@ -1394,23 +1430,28 @@ class SyncEngine {
    * rate-limits and forwards to the host only.
    */
   async suggestTrack(raw: unknown): Promise<{ ok: boolean; error?: string }> {
-    if (!this.running || this.mode !== "listener") {
-      return { ok: false, error: "Suggestions are only available in Listener mode." };
+    if (!this.running || this.mode !== 'listener') {
+      return {
+        ok: false,
+        error: 'Suggestions are only available in Listener mode.',
+      };
     }
     const ws = this.ws;
     if (!ws || ws.readyState !== WS_OPEN) {
-      return { ok: false, error: "Not connected to the relay yet." };
+      return { ok: false, error: 'Not connected to the relay yet.' };
     }
     const payload = isRecord(raw) ? raw : { input: raw };
     const videoId = extractVideoId(payload.input ?? raw);
     if (!videoId) {
       return {
         ok: false,
-        error: "Enter a YouTube Music link or an 11-character video ID.",
+        error: 'Enter a YouTube Music link or an 11-character video ID.',
       };
     }
     const rawSender =
-      typeof payload.sender === "string" ? payload.sender.trim() : this.config.displayName.trim();
+      typeof payload.sender === 'string'
+        ? payload.sender.trim()
+        : this.config.displayName.trim();
     const displayName = rawSender.slice(0, 24);
     let title: string | undefined;
     try {
@@ -1419,14 +1460,19 @@ class SyncEngine {
         `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watchUrl)}`,
       );
       if (res.ok) {
-        const meta = (await res.json()) as { title?: unknown; author_name?: unknown };
-        if (typeof meta.title === "string" && meta.title.trim().length > 0) {
+        const meta = (await res.json()) as {
+          title?: unknown;
+          author_name?: unknown;
+        };
+        if (typeof meta.title === 'string' && meta.title.trim().length > 0) {
           const songTitle = meta.title.trim();
           const author =
-            typeof meta.author_name === "string"
-              ? meta.author_name.replace(/\s*-\s*Topic$/i, "").trim()
-              : "";
-          title = (author.length > 0 ? `${songTitle} — ${author}` : songTitle).slice(0, 120);
+            typeof meta.author_name === 'string'
+              ? meta.author_name.replace(/\s*-\s*Topic$/i, '').trim()
+              : '';
+          title = (
+            author.length > 0 ? `${songTitle} — ${author}` : songTitle
+          ).slice(0, 120);
         }
       }
       if (!title) {
@@ -1435,8 +1481,8 @@ class SyncEngine {
           const html = await pageRes.text();
           const m = /<title>([^<]+)<\/title>/i.exec(html);
           if (m?.[1]) {
-            const cleaned = m[1].replace(/\s*-\s*YouTube\s*$/i, "").trim();
-            if (cleaned.length > 0 && cleaned.toLowerCase() !== "youtube") {
+            const cleaned = m[1].replace(/\s*-\s*YouTube\s*$/i, '').trim();
+            if (cleaned.length > 0 && cleaned.toLowerCase() !== 'youtube') {
               title = cleaned.slice(0, 120);
             }
           }
@@ -1448,14 +1494,14 @@ class SyncEngine {
     try {
       ws.send(
         JSON.stringify({
-          type: "suggest",
+          type: 'suggest',
           video_id: videoId,
           ...(title ? { title } : {}),
           ...(displayName.length > 0 ? { sender: displayName } : {}),
         }),
       );
     } catch {
-      return { ok: false, error: "Could not send the suggestion." };
+      return { ok: false, error: 'Could not send the suggestion.' };
     }
     return { ok: true };
   }
@@ -1466,37 +1512,42 @@ class SyncEngine {
    * track and the host publishes the new state like any other change.
    */
   resolveSuggestion(raw: unknown): { ok: boolean; error?: string } {
-    if (!this.running || this.mode !== "host") {
-      return { ok: false, error: "Suggestions can only be resolved in Host mode." };
+    if (!this.running || this.mode !== 'host') {
+      return {
+        ok: false,
+        error: 'Suggestions can only be resolved in Host mode.',
+      };
     }
-    if (!isRecord(raw) || typeof raw.id !== "string") {
-      return { ok: false, error: "Invalid suggestion payload." };
+    if (!isRecord(raw) || typeof raw.id !== 'string') {
+      return { ok: false, error: 'Invalid suggestion payload.' };
     }
     const action = raw.action;
-    if (action !== "play" && action !== "dismiss") {
-      return { ok: false, error: "Invalid suggestion action." };
+    if (action !== 'play' && action !== 'dismiss') {
+      return { ok: false, error: 'Invalid suggestion action.' };
     }
     const index = this.suggestions.findIndex((s) => s.id === raw.id);
     if (index === -1) {
-      return { ok: false, error: "That suggestion is no longer pending." };
+      return { ok: false, error: 'That suggestion is no longer pending.' };
     }
     const [suggestion] = this.suggestions.splice(index, 1);
     this.emitStatus(true);
-    if (action === "play" && suggestion) {
+    if (action === 'play' && suggestion) {
       const ep = this.epoch;
-      void this.dispatchRemote(
+      this.dispatchRemote(
         [
-          { type: "load", videoId: suggestion.videoId, startSeconds: 0 },
-          { type: "rate", rate: 1 },
-          { type: "play" },
+          { type: 'load', videoId: suggestion.videoId, startSeconds: 0 },
+          { type: 'rate', rate: 1 },
+          { type: 'play' },
         ],
         ep,
-      ).then(async () => {
-        await new Promise((r) => setTimeout(r, 700));
-        if (ep !== this.epoch || !this.running) return;
-        await this.requestSnapshot(500);
-        this.emitStatus(true);
-      });
+      )
+        .then(async () => {
+          await new Promise((r) => setTimeout(r, 700));
+          if (ep !== this.epoch || !this.running) return;
+          await this.requestSnapshot(500);
+          this.emitStatus(true);
+        })
+        .catch(() => {});
     }
     return { ok: true };
   }
@@ -1508,23 +1559,23 @@ class SyncEngine {
   private runListener(epoch: number): void {
     this.connectRelayWs(epoch);
     this.tickTimer = setInterval(() => {
-      void this.listenerTick(epoch);
+      this.listenerTick(epoch).catch(() => {});
     }, 1_000);
     // Pull the current state immediately; the relay does not replay the last
     // packet on WebSocket connect.
-    void this.pollOnce(epoch);
+    this.pollOnce(epoch).catch(() => {});
     this.emitStatus(true);
   }
 
   private scheduleWsReconnect(epoch: number, delayMs = WS_RETRY_MS): void {
-    if (epoch !== this.epoch || !this.running || this.mode !== "listener") {
+    if (epoch !== this.epoch || !this.running || this.mode !== 'listener') {
       return;
     }
     if (this.relayWantsPoll) return;
     if (this.wsRetryTimer) clearTimeout(this.wsRetryTimer);
     this.wsRetryTimer = setTimeout(() => {
       this.wsRetryTimer = null;
-      if (epoch !== this.epoch || !this.running || this.mode !== "listener") {
+      if (epoch !== this.epoch || !this.running || this.mode !== 'listener') {
         return;
       }
       if (this.relayWantsPoll || this.ws) return;
@@ -1533,7 +1584,7 @@ class SyncEngine {
   }
 
   private connectRelayWs(epoch: number): void {
-    if (epoch !== this.epoch || !this.running || this.mode !== "listener") {
+    if (epoch !== this.epoch || !this.running || this.mode !== 'listener') {
       return;
     }
     let ws: WebSocket;
@@ -1541,7 +1592,7 @@ class SyncEngine {
       ws = new WebSocket(roomWsUrl(this.relayOrigin, this.room));
     } catch (err) {
       this.error = `WebSocket unavailable (${errorMessage(err)}); polling every 3s.`;
-      this.transport = "poll";
+      this.transport = 'poll';
       this.startPolling(epoch);
       this.scheduleWsReconnect(epoch);
       this.emitStatus(true);
@@ -1549,7 +1600,7 @@ class SyncEngine {
     }
     this.ws = ws;
 
-    ws.addEventListener("open", () => {
+    ws.addEventListener('open', () => {
       if (epoch !== this.epoch || this.ws !== ws) {
         try {
           ws.close();
@@ -1559,7 +1610,7 @@ class SyncEngine {
         return;
       }
       this.connected = true;
-      this.transport = "ws";
+      this.transport = 'ws';
       this.error = null;
       this.stopPolling();
       if (this.wsRetryTimer) {
@@ -1575,9 +1626,9 @@ class SyncEngine {
       this.emitStatus(true);
     });
 
-    ws.addEventListener("message", (event: MessageEvent) => {
+    ws.addEventListener('message', (event: MessageEvent) => {
       if (epoch !== this.epoch || this.ws !== ws) return;
-      const data = typeof event.data === "string" ? event.data : "";
+      const data = typeof event.data === 'string' ? event.data : '';
       if (!data) return;
       let parsed: unknown;
       try {
@@ -1587,50 +1638,52 @@ class SyncEngine {
       }
       if (!isRecord(parsed)) return;
       if (
-        parsed.type === "pong" &&
-        typeof parsed.t0 === "number" &&
-        typeof parsed.server_stamp === "number"
+        parsed.type === 'pong' &&
+        typeof parsed.t0 === 'number' &&
+        typeof parsed.server_stamp === 'number'
       ) {
         const now = Date.now();
         const rtt = Math.max(0, now - parsed.t0);
         this.rttMs = rtt;
-        this.clockOffsetMs = parsed.server_stamp - (parsed.t0 + rtt / 2);
+        const halfRtt = rtt / 2;
+        this.clockOffsetMs = parsed.server_stamp - (parsed.t0 + halfRtt);
         this.clockSynced = true;
         this.emitStatus();
         if (
           this.lastPacket &&
-          this.lastPacket.status === "live" &&
+          this.lastPacket.status === 'live' &&
           !this.manualPause
         ) {
           const actions = this.computeDriftActions(this.lastPacket, now);
-          if (actions.length > 0) void this.dispatchRemote(actions, epoch);
+          if (actions.length > 0)
+            this.dispatchRemote(actions, epoch).catch(() => {});
         }
         return;
       }
       const packet = parseRoomPacket(parsed);
       if (!packet || packet.room !== this.room) return;
-      void this.applyPacket(packet, epoch);
+      this.applyPacket(packet, epoch).catch(() => {});
     });
 
-    ws.addEventListener("error", () => {
+    ws.addEventListener('error', () => {
       if (epoch !== this.epoch || this.ws !== ws) return;
-      this.error = "Relay WebSocket error — using 3s polling fallback.";
+      this.error = 'Relay WebSocket error — using 3s polling fallback.';
       this.emitStatus();
       if (ws.readyState !== 2 && ws.readyState !== 3) {
         this.startPolling(epoch);
       }
     });
 
-    ws.addEventListener("close", () => {
+    ws.addEventListener('close', () => {
       if (this.ws !== ws) return;
       this.ws = null;
       this.clearWsPing();
       this.connected = false;
-      if (epoch !== this.epoch || !this.running || this.mode !== "listener") {
+      if (epoch !== this.epoch || !this.running || this.mode !== 'listener') {
         return;
       }
-      this.transport = "poll";
-      this.error = this.error ?? "Relay WebSocket closed — polling every 3s.";
+      this.transport = 'poll';
+      this.error = this.error ?? 'Relay WebSocket closed — polling every 3s.';
       this.startPolling(epoch);
       if (!this.relayWantsPoll) this.scheduleWsReconnect(epoch);
       this.emitStatus(true);
@@ -1640,7 +1693,7 @@ class SyncEngine {
   private sendWsPing(ws: WebSocket): void {
     if (ws.readyState !== WS_OPEN) return;
     try {
-      ws.send(JSON.stringify({ type: "ping", t0: Date.now() }));
+      ws.send(JSON.stringify({ type: 'ping', t0: Date.now() }));
     } catch {
       // Socket is closing; close handler will fall back to polling.
     }
@@ -1654,15 +1707,15 @@ class SyncEngine {
   }
 
   private startPolling(epoch: number): void {
-    if (epoch !== this.epoch || !this.running || this.mode !== "listener") {
+    if (epoch !== this.epoch || !this.running || this.mode !== 'listener') {
       return;
     }
     if (this.pollTimer) return;
-    this.transport = "poll";
+    this.transport = 'poll';
     this.pollTimer = setInterval(() => {
-      void this.pollOnce(epoch);
+      this.pollOnce(epoch).catch(() => {});
     }, POLL_INTERVAL_MS);
-    void this.pollOnce(epoch);
+    this.pollOnce(epoch).catch(() => {});
   }
 
   private stopPolling(): void {
@@ -1673,7 +1726,7 @@ class SyncEngine {
   }
 
   private async pollOnce(epoch: number): Promise<void> {
-    if (epoch !== this.epoch || !this.running || this.mode !== "listener") {
+    if (epoch !== this.epoch || !this.running || this.mode !== 'listener') {
       return;
     }
     if (this.pollInFlight) return;
@@ -1696,8 +1749,8 @@ class SyncEngine {
           const pingRes = await fetchWithTimeout(
             `${this.relayOrigin}/rooms/${this.room}/ping`,
             {
-              method: "POST",
-              headers: { "content-type": "application/json" },
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ listener_id: this.listenerId }),
             },
             5_000,
@@ -1721,14 +1774,14 @@ class SyncEngine {
       try {
         res = await fetchWithTimeout(
           stateJsonUrl(this.relayOrigin, this.room),
-          { headers: { accept: "application/json" } },
+          { headers: { accept: 'application/json' } },
           5_000,
           this.controllers,
         );
       } catch (err) {
         if (epoch !== this.epoch) return;
         this.connected = false;
-        if (this.transport === "poll") {
+        if (this.transport === 'poll') {
           this.error = `Poll failed: ${errorMessage(err)}`;
           this.emitStatus();
         }
@@ -1743,18 +1796,21 @@ class SyncEngine {
         return;
       }
       this.connected = true;
-      if (!(this.ws && this.ws.readyState === WS_OPEN && !this.relayWantsPoll)) {
-        this.transport = "poll";
+      if (
+        !(this.ws && this.ws.readyState === WS_OPEN && !this.relayWantsPoll)
+      ) {
+        this.transport = 'poll';
       }
 
       if (!this.clockSynced) {
-        const dateHeader = res.headers.get("date");
+        const dateHeader = res.headers.get('date');
         if (dateHeader) {
           const serverMs = Date.parse(dateHeader);
           if (Number.isFinite(serverMs)) {
             // HTTP-date has one-second resolution; +500ms minimizes the worst
             // case until a WebSocket pong supplies an exact RTT offset.
-            this.clockOffsetMs = serverMs + 500 - (t0 + t1) / 2;
+            const halfRtt = (t0 + t1) / 2;
+            this.clockOffsetMs = serverMs + 500 - halfRtt;
             this.rttMs = Math.max(0, t1 - t0);
             this.clockSynced = true;
           }
@@ -1765,13 +1821,13 @@ class SyncEngine {
       try {
         body = await res.json();
       } catch {
-        this.error = "State response was not valid JSON.";
+        this.error = 'State response was not valid JSON.';
         this.emitStatus();
         return;
       }
       const packet = parseRoomPacket(body);
       if (!packet || packet.room !== this.room) {
-        this.error = "State response was not a valid v1 room packet.";
+        this.error = 'State response was not a valid v1 room packet.';
         this.emitStatus();
         return;
       }
@@ -1787,7 +1843,7 @@ class SyncEngine {
     packet: RoomStatePacket,
     epoch: number,
   ): Promise<void> {
-    if (epoch !== this.epoch || !this.running || this.mode !== "listener") {
+    if (epoch !== this.epoch || !this.running || this.mode !== 'listener') {
       return;
     }
     if (packet.seq <= this.lastSeq) return;
@@ -1797,7 +1853,7 @@ class SyncEngine {
     this.relayVersion = packet.relay_version ?? null;
     this.minPluginVersion = packet.min_plugin_version ?? null;
 
-    if (packet.mode === "poll") {
+    if (packet.mode === 'poll') {
       const wasPoll = this.relayWantsPoll;
       this.relayWantsPoll = true;
       if (!wasPoll) {
@@ -1813,7 +1869,7 @@ class SyncEngine {
         }
         this.startPolling(epoch);
       }
-    } else if (packet.mode === "ws" && this.relayWantsPoll) {
+    } else if (packet.mode === 'ws' && this.relayWantsPoll) {
       this.relayWantsPoll = false;
       this.scheduleWsReconnect(epoch, 0);
     }
@@ -1822,10 +1878,10 @@ class SyncEngine {
     if (epoch !== this.epoch) return;
     const snap = this.snapshot;
 
-    if (packet.status === "ad_break" || packet.status === "idle") {
+    if (packet.status === 'ad_break' || packet.status === 'idle') {
       this.driftS = null;
       if (!this.manualPause && snap?.paused !== true) {
-        await this.dispatchRemote([{ type: "pause" }], epoch);
+        await this.dispatchRemote([{ type: 'pause' }], epoch);
       }
       this.emitStatus();
       return;
@@ -1847,17 +1903,17 @@ class SyncEngine {
         await this.dispatchRemote(
           [
             {
-              type: "load",
+              type: 'load',
               videoId: packet.video_id,
               startSeconds: Math.max(0, packet.pos),
             },
-            { type: "rate", rate: 1 },
-            { type: "pause" },
+            { type: 'rate', rate: 1 },
+            { type: 'pause' },
           ],
           epoch,
         );
       } else if (!this.manualPause && snap?.paused !== true) {
-        await this.dispatchRemote([{ type: "pause" }], epoch);
+        await this.dispatchRemote([{ type: 'pause' }], epoch);
       }
       this.emitStatus();
       return;
@@ -1873,12 +1929,12 @@ class SyncEngine {
         await this.dispatchRemote(
           [
             {
-              type: "load",
+              type: 'load',
               videoId: packet.video_id,
               startSeconds: Math.max(0, packet.pos),
             },
-            { type: "rate", rate: 1 },
-            { type: "pause" },
+            { type: 'rate', rate: 1 },
+            { type: 'pause' },
           ],
           epoch,
         );
@@ -1894,23 +1950,23 @@ class SyncEngine {
         return;
       }
       actions.push({
-        type: "load",
+        type: 'load',
         videoId: packet.video_id,
         startSeconds: Math.max(0, target),
       });
       this.resetNudge();
-      actions.push({ type: "rate", rate: 1 }, { type: "play" });
+      actions.push({ type: 'rate', rate: 1 }, { type: 'play' });
     } else {
       if (snap === null || snap.paused !== false) {
-        actions.push({ type: "play" });
+        actions.push({ type: 'play' });
       }
       if (this.forceSnapOnce) {
         this.forceSnapOnce = false;
         this.driftS = 0;
         actions.push(
-          { type: "rate", rate: 1 },
-          { type: "play" },
-          { type: "seek", seconds: Math.max(0, target) },
+          { type: 'rate', rate: 1 },
+          { type: 'play' },
+          { type: 'seek', seconds: Math.max(0, target) },
         );
       } else {
         actions.push(...this.computeDriftActions(packet, Date.now()));
@@ -1919,7 +1975,7 @@ class SyncEngine {
 
     if (actions.length > 0) await this.dispatchRemote(actions, epoch);
     if (epoch !== this.epoch) return;
-    void this.requestSnapshot(400);
+    this.requestSnapshot(400).catch(() => {});
     this.emitStatus();
   }
 
@@ -1927,7 +1983,7 @@ class SyncEngine {
     if (
       epoch !== this.epoch ||
       !this.running ||
-      this.mode !== "listener" ||
+      this.mode !== 'listener' ||
       this.tickInFlight
     ) {
       return;
@@ -1941,7 +1997,7 @@ class SyncEngine {
         this.emitStatus();
         return;
       }
-      if (packet.status !== "live" || this.manualPause) {
+      if (packet.status !== 'live' || this.manualPause) {
         this.emitStatus();
         return;
       }
@@ -1956,12 +2012,12 @@ class SyncEngine {
         this.resetNudge();
         const actions: RemoteAction[] = [
           {
-            type: "load",
+            type: 'load',
             videoId: packet.video_id,
             startSeconds: Math.max(0, packet.is_playing ? target : packet.pos),
           },
-          { type: "rate", rate: 1 },
-          packet.is_playing === false ? { type: "pause" } : { type: "play" },
+          { type: 'rate', rate: 1 },
+          packet.is_playing === false ? { type: 'pause' } : { type: 'play' },
         ];
         await this.dispatchRemote(actions, epoch);
         this.emitStatus();
@@ -1970,7 +2026,7 @@ class SyncEngine {
       if (packet.is_playing === false) {
         this.driftS = null;
         if (this.snapshot?.paused !== true) {
-          await this.dispatchRemote([{ type: "pause" }], epoch);
+          await this.dispatchRemote([{ type: 'pause' }], epoch);
         }
         this.emitStatus();
         return;
@@ -2032,10 +2088,10 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     streamMode: config.streamMode,
     listed: config.listed,
     tag: config.tag,
-    allowSuggestions: config.mode === "host" ? config.allowSuggestions : false,
+    allowSuggestions: config.mode === 'host' ? config.allowSuggestions : false,
     suggestions: [],
     connected: false,
-    transport: "none",
+    transport: 'none',
     clockSynced: false,
     clockOffsetMs: 0,
     rttMs: null,
@@ -2060,13 +2116,13 @@ function getCurrentStatus(): EngineStatus {
 
 function formatDebugInfo(status: EngineStatus): string {
   return [
-    "StreamSync Debug Info",
+    'StreamSync Debug Info',
     `plugin_version: ${status.pluginVersion}`,
     `running: ${status.running}`,
     `mode: ${status.mode}`,
-    `room: ${status.room || "(unset)"}`,
-    `relay: ${status.relay || "(unset)"}`,
-    `directory_relay: ${status.directoryRelay || "(unset)"}`,
+    `room: ${status.room || '(unset)'}`,
+    `relay: ${status.relay || '(unset)'}`,
+    `directory_relay: ${status.directoryRelay || '(unset)'}`,
     `stream_mode: ${status.streamMode}`,
     `listed: ${status.listed}`,
     `tag: ${status.tag}`,
@@ -2076,24 +2132,24 @@ function formatDebugInfo(status: EngineStatus): string {
     `transport: ${status.transport}`,
     `clock_synced: ${status.clockSynced}`,
     `clock_offset_ms: ${status.clockOffsetMs.toFixed(1)}`,
-    `rtt_ms: ${status.rttMs === null ? "null" : status.rttMs.toFixed(1)}`,
-    `drift_s: ${status.driftS === null ? "null" : status.driftS.toFixed(3)}`,
-    `playback_rate: ${status.playbackRate === null ? "null" : status.playbackRate.toFixed(3)}`,
+    `rtt_ms: ${status.rttMs === null ? 'null' : status.rttMs.toFixed(1)}`,
+    `drift_s: ${status.driftS === null ? 'null' : status.driftS.toFixed(3)}`,
+    `playback_rate: ${status.playbackRate === null ? 'null' : status.playbackRate.toFixed(3)}`,
     `manual_pause: ${status.manualPause}`,
     `applying_remote: ${status.applyingRemote}`,
     `last_seq: ${status.lastSeq}`,
-    `last_packet_at: ${status.lastPacketAt === null ? "null" : new Date(status.lastPacketAt).toISOString()}`,
-    `listeners: ${status.listeners === null ? "null" : status.listeners}`,
+    `last_packet_at: ${status.lastPacketAt === null ? 'null' : new Date(status.lastPacketAt).toISOString()}`,
+    `listeners: ${status.listeners === null ? 'null' : status.listeners}`,
     `now_playing: ${
       status.nowPlaying
-        ? `${status.nowPlaying.artist ?? "?"} - ${status.nowPlaying.title ?? status.nowPlaying.videoId ?? "?"} @ ${status.nowPlaying.pos.toFixed(1)}s${status.nowPlaying.paused ? " (paused)" : ""}`
-        : "null"
+        ? `${status.nowPlaying.artist ?? '?'} - ${status.nowPlaying.title ?? status.nowPlaying.videoId ?? '?'} @ ${status.nowPlaying.pos.toFixed(1)}s${status.nowPlaying.paused ? ' (paused)' : ''}`
+        : 'null'
     }`,
-    `relay_version: ${status.relayVersion ?? "null"}`,
-    `min_plugin_version: ${status.minPluginVersion ?? "null"}`,
-    `error: ${status.error ?? "null"}`,
-    `invite_link: ${status.inviteLink || "(unset)"}`,
-  ].join("\n");
+    `relay_version: ${status.relayVersion ?? 'null'}`,
+    `min_plugin_version: ${status.minPluginVersion ?? 'null'}`,
+    `error: ${status.error ?? 'null'}`,
+    `invite_link: ${status.inviteLink || '(unset)'}`,
+  ].join('\n');
 }
 
 export function getDebugInfo(): string {
@@ -2132,10 +2188,10 @@ function installEventListeners(): void {
   });
 }
 
-async function startEngineFor(
+function startEngineFor(
   ctx: BackendContext<StreamSyncConfig>,
   config: StreamSyncConfig,
-): Promise<void> {
+): void {
   engine?.stop(false);
   engine = null;
   activeConfig = config;
@@ -2144,16 +2200,19 @@ async function startEngineFor(
   next.start();
 }
 
-export const backend = createBackend<{}, StreamSyncConfig>({
+export const backend = createBackend<object, StreamSyncConfig>({
   async start(ctx) {
     backendContext = ctx;
     activeConfig = normalizeConfig(await ctx.getConfig());
 
     // Host mode persists a generated master secret so derived keys stay stable
     // across room restarts.
-    if (activeConfig.mode === "host" && activeConfig.masterSecret.length === 0) {
+    if (
+      activeConfig.mode === 'host' &&
+      activeConfig.masterSecret.length === 0
+    ) {
       activeConfig = { ...activeConfig, masterSecret: randomHex(24) };
-      void Promise.resolve(
+      Promise.resolve(
         ctx.setConfig({ masterSecret: activeConfig.masterSecret }),
       ).catch(() => undefined);
     }
@@ -2168,17 +2227,30 @@ export const backend = createBackend<{}, StreamSyncConfig>({
     ctx.ipc.handle(IPC.fetchDirectory, (origin: unknown) =>
       fetchDirectoryFromOrigin(origin),
     );
-    ctx.ipc.handle(IPC.suggestTrack, (raw: unknown) =>
-      engine?.suggestTrack(raw) ?? { ok: false, error: "Engine is not running." },
+    ctx.ipc.handle(
+      IPC.suggestTrack,
+      (raw: unknown) =>
+        engine?.suggestTrack(raw) ?? {
+          ok: false,
+          error: 'Engine is not running.',
+        },
     );
-    ctx.ipc.handle(IPC.resolveSuggestion, (raw: unknown) =>
-      engine?.resolveSuggestion(raw) ?? { ok: false, error: "Engine is not running." },
+    ctx.ipc.handle(
+      IPC.resolveSuggestion,
+      (raw: unknown) =>
+        engine?.resolveSuggestion(raw) ?? {
+          ok: false,
+          error: 'Engine is not running.',
+        },
     );
 
     const handleInviteUri = (rawUrl: string): boolean => {
       if (!backendContext) return false;
       const lower = rawUrl.toLowerCase();
-      if (!lower.startsWith("pear://") && !lower.startsWith("youtubemusic://")) {
+      if (
+        !lower.startsWith('pear://') &&
+        !lower.startsWith('youtubemusic://')
+      ) {
         return false;
       }
       let parsed: URL;
@@ -2187,13 +2259,15 @@ export const backend = createBackend<{}, StreamSyncConfig>({
       } catch {
         return false;
       }
-      const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
-      if (action !== "join") return false;
-      const room = (parsed.searchParams.get("room") ?? "").trim().toLowerCase();
+      const action = (
+        parsed.hostname || parsed.pathname.replace(/^\/+/, '')
+      ).toLowerCase();
+      if (action !== 'join') return false;
+      const room = (parsed.searchParams.get('room') ?? '').trim().toLowerCase();
       if (!validRoomId(room)) return false;
-      const relayParam = (parsed.searchParams.get("relay") ?? "").trim();
+      const relayParam = (parsed.searchParams.get('relay') ?? '').trim();
       const nextPatch: Partial<StreamSyncConfig> = {
-        mode: "listener",
+        mode: 'listener',
         room,
       };
       const validRelay = validateRelayOrigin(relayParam);
@@ -2202,10 +2276,13 @@ export const backend = createBackend<{}, StreamSyncConfig>({
       }
       const updated = normalizeConfig({ ...activeConfig, ...nextPatch });
       activeConfig = updated;
-      void Promise.resolve(backendContext.setConfig(nextPatch)).catch(() => undefined);
-      void startEngineFor(backendContext, activeConfig);
+      Promise.resolve(backendContext.setConfig(nextPatch)).catch(
+        () => undefined,
+      );
+      startEngineFor(backendContext, activeConfig);
       if (backendContext.window && !backendContext.window.isDestroyed()) {
-        if (backendContext.window.isMinimized()) backendContext.window.restore();
+        if (backendContext.window.isMinimized())
+          backendContext.window.restore();
         backendContext.window.show();
         backendContext.window.focus();
       }
@@ -2222,16 +2299,16 @@ export const backend = createBackend<{}, StreamSyncConfig>({
         event.preventDefault?.();
       }
     };
-    app.on("second-instance", onSecondInstance);
-    app.on("open-url", onOpenUrl);
+    app.on('second-instance', onSecondInstance);
+    app.on('open-url', onOpenUrl);
 
-    await startEngineFor(ctx, activeConfig);
+    startEngineFor(ctx, activeConfig);
     for (const arg of process.argv) {
       if (handleInviteUri(arg)) break;
     }
   },
 
-  async stop(ctx) {
+  stop(ctx) {
     engine?.stop(true);
     engine = null;
     backendContext = null;
@@ -2243,20 +2320,17 @@ export const backend = createBackend<{}, StreamSyncConfig>({
     ctx.ipc.removeHandler(IPC.resolveSuggestion);
   },
 
-  async onConfigChange(newConfig) {
+  onConfigChange(newConfig) {
     if (!backendContext) return;
     let normalized = normalizeConfig(newConfig);
-    if (
-      normalized.mode === "host" &&
-      normalized.masterSecret.length === 0
-    ) {
+    if (normalized.mode === 'host' && normalized.masterSecret.length === 0) {
       normalized = { ...normalized, masterSecret: randomHex(24) };
-      void Promise.resolve(
+      Promise.resolve(
         backendContext.setConfig({ masterSecret: normalized.masterSecret }),
       ).catch(() => undefined);
     }
     if (configsEqual(activeConfig, normalized)) return;
     activeConfig = normalized;
-    await startEngineFor(backendContext, activeConfig);
+    startEngineFor(backendContext, activeConfig);
   },
 });

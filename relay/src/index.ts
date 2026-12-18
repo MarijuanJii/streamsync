@@ -297,7 +297,11 @@ export class RoomDurableObject {
 
   /** Connected WebSockets + active 90s polling-listener buckets. */
   private totalListeners(now = Date.now()): number {
-    return this.ctx.getWebSockets().length + this.activePollListeners(now);
+    const listenerWs = this.ctx.getWebSockets().filter((ws) => {
+      const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+      return att?.role !== "host";
+    }).length;
+    return listenerWs + this.activePollListeners(now);
   }
 
   private buildPacket(
@@ -507,7 +511,7 @@ export class RoomDurableObject {
         relay_url: origin,
       });
     }
-    return jsonResponse(packet);
+    return jsonResponse({ ...packet, listeners: this.totalListeners(now) });
   }
 
   private async syncDirectory(
@@ -675,7 +679,7 @@ export class RoomDurableObject {
     att.role = "host";
     ws.serializeAttachment(att);
     try {
-      ws.send(JSON.stringify({ type: "hello_ok" }));
+      ws.send(JSON.stringify({ type: "hello_ok", listeners: this.totalListeners(Date.now()) }));
     } catch {
       // Socket died mid-handshake.
     }

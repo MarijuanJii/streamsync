@@ -8,15 +8,14 @@
 
 export const SELECTORS = {
   /** YouTube Music's main playback element. */
-  video: "video.html5-main-video, ytmusic-player video, video",
-  player: "ytmusic-player",
-  playerBar: "ytmusic-player-bar",
+  video: 'video.html5-main-video, ytmusic-player video, video',
+  player: 'ytmusic-player',
+  playerBar: 'ytmusic-player-bar',
   title:
-    "ytmusic-player-bar .title, ytmusic-player-bar yt-formatted-string.title, ytmusic-player-bar #song-title",
+    'ytmusic-player-bar .title, ytmusic-player-bar yt-formatted-string.title, ytmusic-player-bar #song-title',
   artist:
-    "ytmusic-player-bar .byline, ytmusic-player-bar .subtitle, ytmusic-player-bar yt-formatted-string.byline",
-  ad:
-    "ytmusic-player .ad-showing, ytmusic-player .ytp-ad-player-overlay, .ytp-ad-player-overlay, .ytp-ad-module",
+    'ytmusic-player-bar .byline, ytmusic-player-bar .subtitle, ytmusic-player-bar yt-formatted-string.byline',
+  ad: 'ytmusic-player .ad-showing, ytmusic-player .ytp-ad-player-overlay, .ytp-ad-player-overlay, .ytp-ad-module',
 } as const;
 
 const MIN_PLAYBACK_RATE = 0.25;
@@ -27,12 +26,12 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 export function getVideoElement(): HTMLVideoElement | null {
-  if (typeof document === "undefined") return null;
+  if (typeof document === 'undefined') return null;
   return document.querySelector<HTMLVideoElement>(SELECTORS.video);
 }
 
 export function getPlayerElement(): HTMLElement | null {
-  if (typeof document === "undefined") return null;
+  if (typeof document === 'undefined') return null;
   return document.querySelector<HTMLElement>(SELECTORS.player);
 }
 
@@ -40,7 +39,9 @@ export function getPlayerElement(): HTMLElement | null {
 export function getPlaybackRate(): number {
   const video = getVideoElement();
   const rate = video?.playbackRate;
-  return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : 1;
+  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0
+    ? rate
+    : 1;
 }
 
 /** Set `video.playbackRate`; returns false when the video is unavailable. */
@@ -56,7 +57,7 @@ export function setPlaybackRate(rate: number): boolean {
 export function getCurrentTime(): number {
   const video = getVideoElement();
   const time = video?.currentTime;
-  return typeof time === "number" && Number.isFinite(time) ? time : 0;
+  return typeof time === 'number' && Number.isFinite(time) ? time : 0;
 }
 
 /** Set `video.currentTime`; returns false when the video is unavailable. */
@@ -65,7 +66,9 @@ export function setCurrentTime(seconds: number): boolean {
   const video = getVideoElement();
   if (!video) return false;
   const duration =
-    typeof video.duration === "number" && Number.isFinite(video.duration) && video.duration > 0
+    typeof video.duration === 'number' &&
+    Number.isFinite(video.duration) &&
+    video.duration > 0
       ? video.duration
       : null;
   const target = Math.max(0, seconds);
@@ -113,7 +116,9 @@ export function isPaused(): boolean {
 export function getDuration(): number {
   const video = getVideoElement();
   const duration = video?.duration;
-  return typeof duration === "number" && Number.isFinite(duration) && duration > 0
+  return typeof duration === 'number' &&
+    Number.isFinite(duration) &&
+    duration > 0
     ? duration
     : 0;
 }
@@ -123,19 +128,19 @@ export function isSeeking(): boolean {
 }
 
 export function getVideoId(): string | null {
-  if (typeof document !== "undefined") {
-    for (const q of ["#movie_player", "ytmusic-player"]) {
-      const el = document.querySelector(q) as
-        | { getVideoData?: () => { video_id?: string } }
-        | null;
+  if (typeof document !== 'undefined') {
+    for (const q of ['#movie_player', 'ytmusic-player']) {
+      const el = document.querySelector(q) as {
+        getVideoData?: () => { video_id?: string };
+      } | null;
       const id = el?.getVideoData?.()?.video_id;
-      if (typeof id === "string" && id.length > 0) return id;
+      if (typeof id === 'string' && id.length > 0) return id;
     }
   }
-  if (typeof location !== "undefined") {
+  if (typeof location !== 'undefined') {
     try {
       const url = new URL(location.href);
-      const fromQuery = url.searchParams.get("v");
+      const fromQuery = url.searchParams.get('v');
       if (fromQuery && fromQuery.length > 0) return fromQuery;
       const fromPath = /\/watch\/([A-Za-z0-9_-]{6,})/.exec(url.pathname);
       if (fromPath?.[1]) return fromPath[1];
@@ -143,32 +148,33 @@ export function getVideoId(): string | null {
       // Fall through to DOM link inspection.
     }
   }
-  if (typeof document === "undefined") return null;
+  if (typeof document === 'undefined') return null;
   const link = document.querySelector<HTMLAnchorElement>(
     'ytmusic-player-bar a[href*="watch?v="]',
   );
-  const href = link?.getAttribute("href");
+  const href = link?.getAttribute('href');
   if (!href) return null;
   try {
-    const parsed = new URL(href, "https://music.youtube.com");
-    return parsed.searchParams.get("v");
+    const parsed = new URL(href, 'https://music.youtube.com');
+    return parsed.searchParams.get('v');
   } catch {
     return null;
   }
 }
 
 function cleanText(value: string | null | undefined): string | null {
-  const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  const text =
+    typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
   return text.length > 0 ? text : null;
 }
 
 export function getTitle(): string | null {
-  if (typeof document === "undefined") return null;
+  if (typeof document === 'undefined') return null;
   return cleanText(document.querySelector(SELECTORS.title)?.textContent);
 }
 
 export function getArtist(): string | null {
-  if (typeof document === "undefined") return null;
+  if (typeof document === 'undefined') return null;
   const raw = cleanText(document.querySelector(SELECTORS.artist)?.textContent);
   if (!raw) return null;
   // YouTube Music renders "Artist • Album • Year" in the byline.
@@ -177,7 +183,7 @@ export function getArtist(): string | null {
 }
 
 export function isAdPlaying(): boolean {
-  if (typeof document === "undefined") return false;
+  if (typeof document === 'undefined') return false;
   if (document.querySelector(SELECTORS.ad)) return true;
-  return document.body?.classList.contains("ad-showing") === true;
+  return document.body?.classList.contains('ad-showing') === true;
 }
