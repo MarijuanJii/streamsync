@@ -604,17 +604,22 @@ class SyncEngine {
     }
     const packet = this.lastPacket;
     if (!packet) return null;
+    const now = Date.now();
+    const paused =
+      packet.is_playing === false ||
+      packet.status === "idle" ||
+      packet.status === "ad_break";
+    const livePos = paused
+      ? packet.pos
+      : Math.max(0, this.targetPosFor(packet, now));
     return {
       videoId: packet.video_id,
       title: packet.title,
       artist: packet.artist,
-      pos: packet.pos,
+      pos: packet.duration_s > 0 ? Math.min(livePos, packet.duration_s) : livePos,
       duration: packet.duration_s,
-      paused:
-        packet.is_playing === false ||
-        packet.status === "idle" ||
-        packet.status === "ad_break",
-      updatedAt: this.lastPacketAt ?? Date.now(),
+      paused,
+      updatedAt: now,
     };
   }
 
@@ -1613,7 +1618,11 @@ class SyncEngine {
       if (this.forceSnapOnce) {
         this.forceSnapOnce = false;
         this.driftS = 0;
-        actions.push({ type: "rate", rate: 1 }, { type: "seek", seconds: Math.max(0, target) });
+        actions.push(
+          { type: "rate", rate: 1 },
+          { type: "play" },
+          { type: "seek", seconds: Math.max(0, target) },
+        );
       } else {
         actions.push(...this.computeDriftActions(packet, Date.now()));
       }

@@ -111,6 +111,15 @@ export function isSeeking(): boolean {
 }
 
 export function getVideoId(): string | null {
+  if (typeof document !== "undefined") {
+    for (const q of ["#movie_player", "ytmusic-player"]) {
+      const el = document.querySelector(q) as
+        | { getVideoData?: () => { video_id?: string } }
+        | null;
+      const id = el?.getVideoData?.()?.video_id;
+      if (typeof id === "string" && id.length > 0) return id;
+    }
+  }
   if (typeof location !== "undefined") {
     try {
       const url = new URL(location.href);
