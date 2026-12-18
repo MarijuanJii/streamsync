@@ -607,7 +607,7 @@ function renderSuggestions(s: EngineStatus | null): void {
           item.sender && item.sender.length > 0 && item.sender !== "Listener"
             ? `<span class="ss-suggestion-sender" title="Suggested by ${escapeHtml(item.sender)}">from ${escapeHtml(item.sender)}</span>`
             : "";
-        const thumbUrl = "https://ytimg.com" + "vi/" + encodeURIComponent(item.videoId) + "/default.jpg";
+        const thumbUrl = "https://ytimg.com" + encodeURIComponent(item.videoId) + "/default.jpg";
         return (
           `<div class="ss-suggestion-row">` +
           `<img class="ss-suggestion-thumb" src="${thumbUrl}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
