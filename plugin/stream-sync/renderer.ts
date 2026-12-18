@@ -107,6 +107,7 @@ interface PanelUI {
   directoryInput: HTMLInputElement;
   roomInput: HTMLInputElement;
   generateRoom: HTMLButtonElement;
+  secretField: HTMLElement;
   secretInput: HTMLInputElement;
   generateSecret: HTMLButtonElement;
   copyInvite: HTMLButtonElement;
@@ -480,6 +481,7 @@ function syncConfigUI(): void {
     ui.displayNameInput.value = config.displayName;
   }
   ui.hostOptions.style.display = config.mode === "host" ? "" : "none";
+  ui.secretField.style.display = config.mode === "host" ? "" : "none";
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
@@ -1056,7 +1058,7 @@ function createPanel(): void {
           <button type="button" class="ss-button ss-small" data-el="copyInvite">Copy Invite Link</button>
           <code class="ss-invite-text" data-el="inviteText"></code>
         </div>
-        <label class="ss-field"><span>Master secret <em>(host only, never sent)</em></span>
+        <label class="ss-field" data-el="secretField"><span>Master secret <em>(host only, never sent)</em></span>
           <div class="ss-row">
             <input type="password" data-el="secretInput" placeholder="local host secret" spellcheck="false" autocomplete="off" />
             <button type="button" class="ss-button ss-small" data-el="generateSecret">Generate</button>
@@ -1151,6 +1153,7 @@ function createPanel(): void {
     directoryInput: requireEl<HTMLInputElement>(root, '[data-el="directoryInput"]'),
     roomInput: requireEl<HTMLInputElement>(root, '[data-el="roomInput"]'),
     generateRoom: requireEl<HTMLButtonElement>(root, '[data-el="generateRoom"]'),
+    secretField: requireEl<HTMLElement>(root, '[data-el="secretField"]'),
     secretInput: requireEl<HTMLInputElement>(root, '[data-el="secretInput"]'),
     generateSecret: requireEl<HTMLButtonElement>(root, '[data-el="generateSecret"]'),
     copyInvite: requireEl<HTMLButtonElement>(root, '[data-el="copyInvite"]'),
