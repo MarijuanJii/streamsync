@@ -644,3 +644,15 @@
   flex-shrink: 0;
   background: rgba(255, 255, 255, 0.06);
 }
+
+.stream-sync-panel .ss-hint {
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: rgba(242, 242, 245, 0.55);
+}
+
+.stream-sync-panel .ss-hint a {
+  color: #93c5fd;
+  text-decoration: underline;
+}

@@ -1112,6 +1112,7 @@ function createPanel(): void {
       <div class="ss-section">
         <label class="ss-field"><span>Relay origin</span>
           <input type="url" data-el="relayInput" placeholder="https://relay.example.com" spellcheck="false" autocomplete="off" />
+          <span class="ss-hint">Shared free relay by default · <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-free-or-paid" target="_blank" rel="noopener noreferrer">Self-host your own free/paid relay</a> for large streams</span>
         </label>
         <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
           <input type="url" data-el="directoryInput" placeholder="https://directory.example.com" spellcheck="false" autocomplete="off" />
