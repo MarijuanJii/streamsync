@@ -94,6 +94,7 @@ interface PanelUI {
   npBadge: HTMLElement;
   npProgressFill: HTMLElement;
   npTime: HTMLElement;
+  npPlayPause: HTMLButtonElement;
   npSnap: HTMLButtonElement;
   statusSummary: HTMLElement;
   statusDetails: HTMLElement;
@@ -311,6 +312,20 @@ function sanitizeRemoteActions(raw: unknown): RemoteAction[] {
 
 async function executeRemoteAction(action: RemoteAction): Promise<void> {
   if (action.type === "load") {
+    const ytApp = document.querySelector("ytmusic-app");
+    if (ytApp) {
+      ytApp.dispatchEvent(
+        new CustomEvent("yt-navigate", {
+          bubbles: true,
+          composed: true,
+          detail: {
+            command: {
+              watchEndpoint: { videoId: action.videoId },
+            },
+          },
+        }),
+      );
+    }
     if (playerApi && typeof playerApi.loadVideoById === "function") {
       playerApi.loadVideoById(action.videoId, action.startSeconds, "default");
       pendingLoad = null;
@@ -516,6 +531,7 @@ function updateNowProgress(): void {
   ui.npTime.textContent = duration
     ? `${formatClock(pos)} / ${formatClock(duration)}`
     : formatClock(pos);
+  ui.npPlayPause.textContent = isPaused() ? "▶ Play" : "⏸ Pause";
 }
 
 function renderNowPlaying(s: EngineStatus | null): void {
@@ -878,6 +894,7 @@ function createPanel(): void {
         </div>
         <div class="ss-now-actions">
           <span class="ss-now-badge" data-el="npBadge"></span>
+          <button type="button" class="ss-button ss-small" data-el="npPlayPause" title="Play or pause local playback">⏸ Pause</button>
           <button type="button" class="ss-button ss-small ss-snap" data-el="npSnap" title="Clear manual pause and re-sync to the host immediately">⏪ Snap back to Host</button>
         </div>
       </div>
@@ -988,6 +1005,7 @@ function createPanel(): void {
     npBadge: requireEl<HTMLElement>(root, '[data-el="npBadge"]'),
     npProgressFill: requireEl<HTMLElement>(root, '[data-el="npProgressFill"]'),
     npTime: requireEl<HTMLElement>(root, '[data-el="npTime"]'),
+    npPlayPause: requireEl<HTMLButtonElement>(root, '[data-el="npPlayPause"]'),
     npSnap: requireEl<HTMLButtonElement>(root, '[data-el="npSnap"]'),
     statusSummary: requireEl<HTMLElement>(root, '[data-el="statusSummary"]'),
     statusDetails: requireEl<HTMLElement>(root, '[data-el="statusDetails"]'),
@@ -1023,6 +1041,16 @@ function createPanel(): void {
   }
   ui.npThumb.addEventListener("error", () => {
     if (ui) ui.npThumb.style.visibility = "hidden";
+  });
+  ui.npPlayPause.addEventListener("click", () => {
+    if (isPaused()) {
+      void playVideo().then(() => {
+        if (ui) ui.npPlayPause.textContent = "⏸ Pause";
+      });
+    } else {
+      pauseVideo();
+      if (ui) ui.npPlayPause.textContent = "▶ Play";
+    }
   });
   ui.npSnap.addEventListener("click", () => {
     if (!ctx) return;
