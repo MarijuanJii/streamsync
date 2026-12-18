@@ -150,7 +150,21 @@ export const IPC = {
   applyRemote: "stream-sync:apply-remote",
   remoteApplied: "stream-sync:remote-applied",
   openPanel: "stream-sync:open-panel",
+  snapToHost: "stream-sync:snap-to-host",
 } as const;
+
+/** Structured summary of the latest room state, for the panel's Now Playing card. */
+export interface NowPlayingInfo {
+  videoId: string | null;
+  title: string | null;
+  artist: string | null;
+  /** Host playback position in seconds, captured at `updatedAt`. */
+  pos: number;
+  duration: number | null;
+  paused: boolean;
+  /** Wall-clock ms (Date.now()) when this summary was captured. */
+  updatedAt: number;
+}
 
 export interface EngineStatus {
   pluginVersion: string;
@@ -175,6 +189,8 @@ export interface EngineStatus {
   lastSeq: number;
   lastPacketAt: number | null;
   listeners: number | null;
+  /** Latest remote room state (or local mirror while hosting); null when unknown. */
+  nowPlaying: NowPlayingInfo | null;
   relayVersion: string | null;
   minPluginVersion: string | null;
   error: string | null;

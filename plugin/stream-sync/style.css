@@ -385,6 +385,117 @@
   border: 1px solid rgba(251, 191, 36, 0.3);
 }
 
+/* ---------------------------------------------------------------------------
+   Now Playing card
+   --------------------------------------------------------------------------- */
+
+.stream-sync-panel .ss-now-card {
+  background: rgba(99, 102, 241, 0.07);
+  border-radius: 0 0 10px 10px;
+}
+
+.stream-sync-panel .ss-now-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.stream-sync-panel .ss-now-thumb {
+  width: 56px;
+  height: 42px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.stream-sync-panel .ss-now-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.stream-sync-panel .ss-now-title {
+  color: #f2f2f5;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stream-sync-panel .ss-now-artist {
+  margin-top: 1px;
+  color: rgba(242, 242, 245, 0.6);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stream-sync-panel .ss-now-progress {
+  margin-top: 5px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.stream-sync-panel .ss-now-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1, #818cf8);
+  transition: width 0.5s linear;
+}
+
+.stream-sync-panel .ss-now-time {
+  margin-top: 3px;
+  color: rgba(242, 242, 245, 0.55);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stream-sync-panel .ss-now-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.stream-sync-panel .ss-now-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stream-sync-panel .ss-snap {
+  margin-left: auto;
+}
+
+.stream-sync-panel .ss-snap-highlight {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+  animation: ss-snap-pulse 1.6s ease-in-out infinite;
+}
+
+.stream-sync-panel .ss-snap-highlight:hover {
+  background: rgba(251, 191, 36, 0.32);
+}
+
+@keyframes ss-snap-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.35); }
+  50% { box-shadow: 0 0 0 4px rgba(251, 191, 36, 0); }
+}
+
 .stream-sync-panel .ss-details {
   display: flex;
   flex-direction: column;

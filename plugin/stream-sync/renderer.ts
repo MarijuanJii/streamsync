@@ -32,6 +32,7 @@ import {
   type DirectoryFetchResult,
   type DirectorySort,
   type EngineStatus,
+  type NowPlayingInfo,
   type PlayerEvent,
   type PlayerEventType,
   type PlayerSnapshot,
@@ -78,6 +79,7 @@ let directoryError: string | null = null;
 let directorySort: DirectorySort = "popular";
 let directoryTag: DirectoryTag | "all" = "all";
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+let nowPlayingTimer: ReturnType<typeof setInterval> | null = null;
 
 interface PanelUI {
   root: HTMLElement;
@@ -85,6 +87,14 @@ interface PanelUI {
   collapse: HTMLButtonElement;
   dot: HTMLElement;
   modeButtons: HTMLButtonElement[];
+  nowCard: HTMLElement;
+  npThumb: HTMLImageElement;
+  npTitle: HTMLElement;
+  npArtist: HTMLElement;
+  npBadge: HTMLElement;
+  npProgressFill: HTMLElement;
+  npTime: HTMLElement;
+  npSnap: HTMLButtonElement;
   statusSummary: HTMLElement;
   statusDetails: HTMLElement;
   errorLine: HTMLElement;
@@ -463,6 +473,102 @@ function formatPlaybackRate(rate: number): string {
   return label;
 }
 
+function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+/** Interpolates the host position forward while playback is not paused. */
+function nowPlayingPos(np: NowPlayingInfo): number {
+  if (np.paused) return np.pos;
+  const elapsed = Math.max(0, (Date.now() - np.updatedAt) / 1_000);
+  let pos = np.pos + elapsed;
+  if (np.duration !== null && np.duration > 0) {
+    pos = Math.min(pos, np.duration);
+  }
+  return pos;
+}
+
+function ensureNowPlayingTimer(): void {
+  if (nowPlayingTimer) return;
+  nowPlayingTimer = window.setInterval(() => {
+    if (ui && status?.nowPlaying) updateNowProgress();
+  }, 500);
+}
+
+/** Refreshes only the ticking progress bar + time label. */
+function updateNowProgress(): void {
+  if (!ui) return;
+  const np = status?.nowPlaying ?? null;
+  if (!np) return;
+  const pos = nowPlayingPos(np);
+  const duration = np.duration !== null && np.duration > 0 ? np.duration : null;
+  ui.npProgressFill.style.width = duration
+    ? `${Math.min(100, Math.max(0, (pos / duration) * 100)).toFixed(2)}%`
+    : "0%";
+  ui.npTime.textContent = duration
+    ? `${formatClock(pos)} / ${formatClock(duration)}`
+    : formatClock(pos);
+}
+
+function renderNowPlaying(s: EngineStatus | null): void {
+  if (!ui) return;
+  const live = s !== null && s.running && s.mode !== "off";
+  ui.nowCard.style.display = live ? "" : "none";
+  if (!live) return;
+  ensureNowPlayingTimer();
+
+  const np = s?.nowPlaying ?? null;
+  const listeners = s?.listeners ?? null;
+
+  // Active listener badge.
+  if (listeners !== null && listeners > 0) {
+    ui.npBadge.textContent = `🎧 ${listeners} listening`;
+    ui.npBadge.style.display = "";
+  } else {
+    ui.npBadge.style.display = "none";
+  }
+
+  // Thumbnail + track identity.
+  if (np && np.videoId) {
+    const thumbSrc = `https://i.ytimg.com/vi/${encodeURIComponent(np.videoId)}/mqdefault.jpg`;
+    if (ui.npThumb.getAttribute("src") !== thumbSrc) {
+      ui.npThumb.style.visibility = "";
+      ui.npThumb.setAttribute("src", thumbSrc);
+    }
+    ui.npThumb.style.display = "";
+    ui.npTitle.textContent = np.title ?? "Unknown title";
+    ui.npArtist.textContent = np.artist ?? "";
+  } else {
+    ui.npThumb.style.display = "none";
+    ui.npTitle.textContent = np?.title ?? "Waiting for host…";
+    ui.npArtist.textContent = np?.artist ?? "";
+  }
+
+  // Snap-back button: listener mode only; highlighted when out of sync.
+  const drifted =
+    np !== null &&
+    np.videoId !== null &&
+    lastVideoId !== null &&
+    lastVideoId !== np.videoId;
+  const highlight = (s?.manualPause ?? false) || drifted;
+  if (config.mode === "listener") {
+    ui.npSnap.style.display = "";
+    ui.npSnap.classList.toggle("ss-snap-highlight", highlight);
+  } else {
+    ui.npSnap.style.display = "none";
+  }
+
+  updateNowProgress();
+}
+
 function renderStatus(): void {
   if (!ui) return;
   const s = status;
@@ -473,6 +579,7 @@ function renderStatus(): void {
     ui.dot.className = "ss-dot ss-dot-idle";
     ui.statusDetails.innerHTML = "";
     ui.errorLine.textContent = "";
+    renderNowPlaying(null);
     return;
   }
   const stateLabel = s.running ? "running" : "stopped";
@@ -512,6 +619,7 @@ function renderStatus(): void {
     .join("");
   ui.errorLine.textContent = s.error ?? "";
   ui.errorLine.style.display = s.error ? "block" : "none";
+  renderNowPlaying(s);
 }
 
 function renderDirectory(): void {
@@ -757,6 +865,23 @@ function createPanel(): void {
       <button type="button" class="ss-icon-button" data-el="collapse" aria-label="Collapse StreamSync panel" title="Collapse panel">−</button>
     </div>
     <div class="ss-body" data-el="body">
+      <div class="ss-section ss-now-card" data-el="nowCard" style="display:none">
+        <div class="ss-label">Now Playing</div>
+        <div class="ss-now-row">
+          <img class="ss-now-thumb" data-el="npThumb" alt="" referrerpolicy="no-referrer" />
+          <div class="ss-now-meta">
+            <div class="ss-now-title" data-el="npTitle"></div>
+            <div class="ss-now-artist" data-el="npArtist"></div>
+            <div class="ss-now-progress"><div class="ss-now-progress-fill" data-el="npProgressFill"></div></div>
+            <div class="ss-now-time" data-el="npTime">0:00</div>
+          </div>
+        </div>
+        <div class="ss-now-actions">
+          <span class="ss-now-badge" data-el="npBadge"></span>
+          <button type="button" class="ss-button ss-small ss-snap" data-el="npSnap" title="Clear manual pause and re-sync to the host immediately">⏪ Snap back to Host</button>
+        </div>
+      </div>
+
       <div class="ss-section">
         <div class="ss-label">Mode</div>
         <div class="ss-segmented" role="group" aria-label="StreamSync mode">
@@ -856,6 +981,14 @@ function createPanel(): void {
     collapse: requireEl<HTMLButtonElement>(root, '[data-el="collapse"]'),
     dot: requireEl<HTMLElement>(root, '[data-el="dot"]'),
     modeButtons,
+    nowCard: requireEl<HTMLElement>(root, '[data-el="nowCard"]'),
+    npThumb: requireEl<HTMLImageElement>(root, '[data-el="npThumb"]'),
+    npTitle: requireEl<HTMLElement>(root, '[data-el="npTitle"]'),
+    npArtist: requireEl<HTMLElement>(root, '[data-el="npArtist"]'),
+    npBadge: requireEl<HTMLElement>(root, '[data-el="npBadge"]'),
+    npProgressFill: requireEl<HTMLElement>(root, '[data-el="npProgressFill"]'),
+    npTime: requireEl<HTMLElement>(root, '[data-el="npTime"]'),
+    npSnap: requireEl<HTMLButtonElement>(root, '[data-el="npSnap"]'),
     statusSummary: requireEl<HTMLElement>(root, '[data-el="statusSummary"]'),
     statusDetails: requireEl<HTMLElement>(root, '[data-el="statusDetails"]'),
     errorLine: requireEl<HTMLElement>(root, '[data-el="errorLine"]'),
@@ -888,6 +1021,16 @@ function createPanel(): void {
       }
     });
   }
+  ui.npThumb.addEventListener("error", () => {
+    if (ui) ui.npThumb.style.visibility = "hidden";
+  });
+  ui.npSnap.addEventListener("click", () => {
+    if (!ctx) return;
+    showFeedback("Snapping back to host…");
+    void Promise.resolve(ctx.ipc.invoke(IPC.snapToHost)).catch((err: unknown) => {
+      showFeedback(`Snap failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  });
   ui.relayInput.addEventListener("change", () => {
     updateConfig({ relay: ui?.relayInput.value.trim() ?? "" });
   });
@@ -1049,6 +1192,10 @@ function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
   if (feedbackTimer) {
     clearTimeout(feedbackTimer);
     feedbackTimer = null;
+  }
+  if (nowPlayingTimer) {
+    clearInterval(nowPlayingTimer);
+    nowPlayingTimer = null;
   }
   detachDomListeners();
   for (const channel of [

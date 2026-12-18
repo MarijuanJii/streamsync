@@ -35,6 +35,7 @@ import {
   type ApplyRemotePayload,
   type DirectoryFetchResult,
   type EngineStatus,
+  type NowPlayingInfo,
   type PlayerEvent,
   type PlayerEventType,
   type PlayerSnapshot,
@@ -552,10 +553,61 @@ class SyncEngine {
       lastSeq: this.lastSeq,
       lastPacketAt: this.lastPacketAt,
       listeners: this.listeners,
+      nowPlaying: this.nowPlayingInfo(),
       relayVersion: this.relayVersion,
       minPluginVersion: this.minPluginVersion,
       error: this.error,
       inviteLink: buildInviteLink(this.room || this.config.room, this.relayOrigin || this.config.relay),
+    };
+  }
+
+  /**
+   * Listener-only "Snap back to Host": clears a manual pause and immediately
+   * re-applies the latest host packet (bypassing the seq guard so an
+   * unchanged packet still forces a load/seek/play correction).
+   */
+  snapToHost(): void {
+    if (!this.running || this.mode !== "listener") return;
+    this.manualPause = false;
+    const packet = this.lastPacket;
+    if (!packet) {
+      this.emitStatus();
+      return;
+    }
+    // Step the seq guard back so applyPacket re-processes this exact packet.
+    this.lastSeq = Math.min(this.lastSeq, packet.seq - 1);
+    void this.applyPacket(packet, this.epoch).finally(() => this.emitStatus());
+  }
+
+  /** Structured Now Playing summary for the panel card. */
+  private nowPlayingInfo(): NowPlayingInfo | null {
+    if (this.mode === "host") {
+      // Hosts do not receive room packets; mirror the local player instead.
+      const snap = this.snapshot;
+      if (!snap) return null;
+      return {
+        videoId: snap.videoId,
+        title: snap.title,
+        artist: snap.artist,
+        pos: this.localPosNow(Date.now()) ?? snap.currentTime,
+        duration: snap.duration,
+        paused: snap.paused,
+        updatedAt: Date.now(),
+      };
+    }
+    const packet = this.lastPacket;
+    if (!packet) return null;
+    return {
+      videoId: packet.video_id,
+      title: packet.title,
+      artist: packet.artist,
+      pos: packet.pos,
+      duration: packet.duration_s,
+      paused:
+        packet.is_playing === false ||
+        packet.status === "idle" ||
+        packet.status === "ad_break",
+      updatedAt: this.lastPacketAt ?? Date.now(),
     };
   }
 
@@ -1685,6 +1737,7 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     lastSeq: -1,
     lastPacketAt: null,
     listeners: null,
+    nowPlaying: null,
     relayVersion: null,
     minPluginVersion: null,
     error: null,
@@ -1720,6 +1773,11 @@ function formatDebugInfo(status: EngineStatus): string {
     `last_seq: ${status.lastSeq}`,
     `last_packet_at: ${status.lastPacketAt === null ? "null" : new Date(status.lastPacketAt).toISOString()}`,
     `listeners: ${status.listeners === null ? "null" : status.listeners}`,
+    `now_playing: ${
+      status.nowPlaying
+        ? `${status.nowPlaying.artist ?? "?"} - ${status.nowPlaying.title ?? status.nowPlaying.videoId ?? "?"} @ ${status.nowPlaying.pos.toFixed(1)}s${status.nowPlaying.paused ? " (paused)" : ""}`
+        : "null"
+    }`,
     `relay_version: ${status.relayVersion ?? "null"}`,
     `min_plugin_version: ${status.minPluginVersion ?? "null"}`,
     `error: ${status.error ?? "null"}`,
@@ -1792,6 +1850,9 @@ export const backend = createBackend<{}, StreamSyncConfig>({
 
     ctx.ipc.handle(IPC.getStatus, () => getCurrentStatus());
     ctx.ipc.handle(IPC.getDebugInfo, () => getDebugInfo());
+    ctx.ipc.handle(IPC.snapToHost, () => {
+      engine?.snapToHost();
+    });
     ctx.ipc.handle(IPC.fetchDirectory, (origin: unknown) =>
       fetchDirectoryFromOrigin(origin),
     );
@@ -1805,6 +1866,7 @@ export const backend = createBackend<{}, StreamSyncConfig>({
     backendContext = null;
     ctx.ipc.removeHandler(IPC.getStatus);
     ctx.ipc.removeHandler(IPC.getDebugInfo);
+    ctx.ipc.removeHandler(IPC.snapToHost);
     ctx.ipc.removeHandler(IPC.fetchDirectory);
   },
 
