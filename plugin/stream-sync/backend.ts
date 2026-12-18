@@ -27,6 +27,7 @@ import {
   type DirectoryPayload,
   type HostStatePublish,
   type PublishReason,
+  type QueueItem,
   type RoomStatePacket,
   type RoomStatus,
 } from './protocol';
@@ -474,6 +475,10 @@ class SyncEngine {
   private hostWsRetryTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending listener suggestions (host mode only, oldest first). */
   private suggestions: TrackSuggestion[] = [];
+  /** Latest room packet seen in host mode (queue visibility + auto-play). */
+  private hostPacket: RoomStatePacket | null = null;
+  /** Guards against re-triggering auto-play while a queued track is loading. */
+  private autoPlayBusy = false;
 
   // Listener state
   private ws: WebSocket | null = null;
@@ -516,6 +521,8 @@ class SyncEngine {
     this.rttMs = null;
     this.listeners = null;
     this.suggestions = [];
+    this.hostPacket = null;
+    this.autoPlayBusy = false;
 
     if (this.mode === 'off') {
       this.running = false;
@@ -636,6 +643,7 @@ class SyncEngine {
       this.emitStatus();
       return;
     }
+    this.maybeAutoPlayQueue(event.snapshot);
     if (event.type === 'track_change') {
       this.cancelHostSeek();
       this.enqueueHostPublish('track_change', event.snapshot);
@@ -693,6 +701,14 @@ class SyncEngine {
         this.mode === 'host'
           ? this.config.allowSuggestions
           : this.lastPacket?.allow_suggestions === true,
+      allowQueue:
+        this.mode === 'host'
+          ? this.config.allowQueue
+          : this.lastPacket?.allow_queue === true,
+      queue:
+        this.mode === 'host'
+          ? (this.hostPacket?.queue ?? [])
+          : (this.lastPacket?.queue ?? []),
       suggestions: this.mode === 'host' ? [...this.suggestions] : [],
       connected: this.connected,
       transport: this.transport,
@@ -1163,9 +1179,71 @@ class SyncEngine {
 
   private async hostKeepalive(epoch: number): Promise<void> {
     if (epoch !== this.epoch || !this.running || !this.claimed) return;
-    await this.requestSnapshot(800);
+    const snapshot = await this.requestSnapshot(800);
     if (epoch !== this.epoch || !this.claimed) return;
+    this.maybeAutoPlayQueue(snapshot);
     this.enqueueHostPublish('keepalive');
+  }
+
+  /**
+   * Auto-play the top of the Up-Next Queue when the host's current track ends
+   * (v1.4). There is no explicit ENDED event, so the end is inferred from the
+   * snapshot: paused at (or within ~1.5s of) the end of a loaded track. The
+   * played item is then removed from the relay queue over the host socket.
+   */
+  private maybeAutoPlayQueue(snapshot: PlayerSnapshot | null): void {
+    if (!this.running || this.mode !== 'host' || !this.claimed) return;
+    if (!this.config.autoPlayQueue || this.autoPlayBusy) return;
+    if (!snapshot || !snapshot.videoId || snapshot.isAd) return;
+    const duration = snapshot.duration;
+    if (duration === null || !Number.isFinite(duration) || duration <= 0) return;
+    if (!snapshot.paused || snapshot.currentTime < duration - 1.5) return;
+    const top: QueueItem | undefined = (this.hostPacket?.queue ?? [])[0];
+    if (!top || !isValidVideoId(top.video_id)) return;
+    if (top.video_id === snapshot.videoId) {
+      // The finished track is still queued on top: drop it and let the next
+      // event/keepalive pick the following item.
+      this.sendQueueRemove(top.id);
+      return;
+    }
+    this.autoPlayBusy = true;
+    const ep = this.epoch;
+    const videoId = top.video_id;
+    this.dispatchRemote(
+      [
+        { type: 'load', videoId, startSeconds: 0 },
+        { type: 'rate', rate: 1 },
+        { type: 'play' },
+      ],
+      ep,
+    )
+      .then(async () => {
+        await new Promise((r) => setTimeout(r, 700));
+        if (ep !== this.epoch || !this.running) return;
+        const fresh = await this.requestSnapshot(500);
+        this.emitStatus(true);
+        // Only publish once the snapshot confirms the queued track is loaded
+        // and playing (same pattern as resolveSuggestion).
+        if (fresh && fresh.videoId === videoId && !fresh.paused) {
+          this.enqueueHostPublish('track_change', fresh);
+        }
+        this.sendQueueRemove(top.id);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (ep === this.epoch) this.autoPlayBusy = false;
+      });
+  }
+
+  /** Removes a queue item over the host socket (relay requires host auth). */
+  private sendQueueRemove(id: string): void {
+    const ws = this.hostWs;
+    if (!ws || ws.readyState !== WS_OPEN) return;
+    try {
+      ws.send(JSON.stringify({ type: 'queue_remove', id }));
+    } catch {
+      // Socket died mid-send; the item stays queued until the next attempt.
+    }
   }
 
   private cancelHostSeek(): void {
@@ -1235,6 +1313,7 @@ class SyncEngine {
       listed: this.config.listed,
       tag: this.config.tag,
       allow_suggestions: this.config.allowSuggestions,
+      allow_queue: this.config.allowQueue,
     };
   }
 
@@ -1296,6 +1375,8 @@ class SyncEngine {
     if (packet) {
       this.relayVersion = packet.relay_version ?? null;
       this.minPluginVersion = packet.min_plugin_version ?? null;
+      // The response packet carries the relay-owned Up-Next Queue (v1.4).
+      this.hostPacket = packet;
     }
     this.hasPublished = true;
     this.connected = true;
@@ -1554,6 +1635,14 @@ class SyncEngine {
       }
       if (parsed.type === 'reaction') {
         this.forwardReaction(parsed);
+        return;
+      }
+      // The relay broadcasts full room packets to every socket in the room,
+      // including this host socket — keep a copy for queue visibility and
+      // auto-play (v1.4). Packets carry `v: 1` and a numeric `seq`.
+      if (parsed.v === 1 && typeof parsed.seq === 'number') {
+        this.hostPacket = parsed as unknown as RoomStatePacket;
+        this.emitStatus();
         return;
       }
       if (parsed.type !== 'suggestion') return;
@@ -1824,6 +1913,94 @@ class SyncEngine {
     } catch {
       // Renderer may be gone during shutdown.
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Collaborative Up-Next Queue (v1.4): vote/remove/play IPC entry points.
+  // The relay owns the queue — these only forward messages over the room
+  // socket; the broadcast packet refreshes every panel via emitStatus().
+  // -------------------------------------------------------------------------
+
+  /** Toggles this socket's vote on a queue item (relay enforces allow_queue). */
+  queueVote(raw: unknown): { ok: boolean; error?: string } {
+    if (!this.running) {
+      return { ok: false, error: 'Engine is not running.' };
+    }
+    const id = isRecord(raw) && typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (!id) return { ok: false, error: 'Missing queue item id.' };
+    const ws = this.mode === 'host' ? this.hostWs : this.ws;
+    if (!ws || ws.readyState !== WS_OPEN) {
+      return { ok: false, error: 'Not connected to the relay yet.' };
+    }
+    try {
+      ws.send(JSON.stringify({ type: 'queue_vote', id }));
+    } catch {
+      return { ok: false, error: 'Could not send the vote.' };
+    }
+    return { ok: true };
+  }
+
+  /** Host removes a queue item over the host socket (relay requires host auth). */
+  queueRemove(raw: unknown): { ok: boolean; error?: string } {
+    if (!this.running || this.mode !== 'host') {
+      return { ok: false, error: 'Only the host can remove queue items.' };
+    }
+    const id = isRecord(raw) && typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (!id) return { ok: false, error: 'Missing queue item id.' };
+    const ws = this.hostWs;
+    if (!ws || ws.readyState !== WS_OPEN) {
+      return { ok: false, error: 'Not connected to the relay yet.' };
+    }
+    try {
+      ws.send(JSON.stringify({ type: 'queue_remove', id }));
+    } catch {
+      return { ok: false, error: 'Could not remove the queue item.' };
+    }
+    return { ok: true };
+  }
+
+  /** Host plays a queue item now and drops it from the queue. */
+  queuePlay(raw: unknown): { ok: boolean; error?: string } {
+    if (!this.running || this.mode !== 'host') {
+      return { ok: false, error: 'Queue playback is host-only.' };
+    }
+    const id = isRecord(raw) && typeof raw.id === 'string' ? raw.id.trim() : '';
+    const item = (this.hostPacket?.queue ?? []).find((q) => q.id === id);
+    if (!item || !isValidVideoId(item.video_id)) {
+      return { ok: false, error: 'That queue item is no longer available.' };
+    }
+    // The host's intent is explicit: drop it from the queue immediately and
+    // let the broadcast packet refresh both panels.
+    this.sendQueueRemove(id);
+    const ep = this.epoch;
+    const videoId = item.video_id;
+    this.dispatchRemote(
+      [
+        { type: 'load', videoId, startSeconds: 0 },
+        { type: 'rate', rate: 1 },
+        { type: 'play' },
+      ],
+      ep,
+    )
+      .then(async () => {
+        await new Promise((r) => setTimeout(r, 700));
+        if (ep !== this.epoch || !this.running) return;
+        const snapshot = await this.requestSnapshot(500);
+        this.emitStatus(true);
+        // Publish only once the snapshot confirms the queued track is loaded
+        // and playing (same pattern as resolveSuggestion).
+        if (
+          !snapshot ||
+          ep !== this.epoch ||
+          snapshot.videoId !== videoId ||
+          snapshot.paused
+        ) {
+          return;
+        }
+        this.enqueueHostPublish('track_change', snapshot);
+      })
+      .catch(() => {});
+    return { ok: true };
   }
 
   // -------------------------------------------------------------------------
@@ -2405,6 +2582,8 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     listed: config.listed,
     tag: config.tag,
     allowSuggestions: config.mode === 'host' ? config.allowSuggestions : false,
+    allowQueue: config.mode === 'host' ? config.allowQueue : false,
+    queue: [] as QueueItem[],
     suggestions: [],
     connected: false,
     transport: 'none',
@@ -2622,6 +2801,30 @@ export const backend = createBackend<object, StreamSyncConfig>({
           error: 'Engine is not running.',
         },
     );
+    ctx.ipc.handle(
+      IPC.queueVote,
+      (raw: unknown) =>
+        engine?.queueVote(raw) ?? {
+          ok: false,
+          error: 'Engine is not running.',
+        },
+    );
+    ctx.ipc.handle(
+      IPC.queueRemove,
+      (raw: unknown) =>
+        engine?.queueRemove(raw) ?? {
+          ok: false,
+          error: 'Engine is not running.',
+        },
+    );
+    ctx.ipc.handle(
+      IPC.queuePlay,
+      (raw: unknown) =>
+        engine?.queuePlay(raw) ?? {
+          ok: false,
+          error: 'Engine is not running.',
+        },
+    );
 
     app.on('second-instance', onSecondInstance);
     app.on('open-url', onOpenUrl);
@@ -2650,6 +2853,9 @@ export const backend = createBackend<object, StreamSyncConfig>({
     ctx.ipc.removeHandler(IPC.suggestTrack);
     ctx.ipc.removeHandler(IPC.resolveSuggestion);
     ctx.ipc.removeHandler(IPC.sendReaction);
+    ctx.ipc.removeHandler(IPC.queueVote);
+    ctx.ipc.removeHandler(IPC.queueRemove);
+    ctx.ipc.removeHandler(IPC.queuePlay);
   },
 
   onConfigChange(newConfig) {

@@ -164,6 +164,8 @@ interface PanelUI {
   streamMode: HTMLInputElement;
   listed: HTMLInputElement;
   allowSuggestions: HTMLInputElement;
+  allowQueue: HTMLInputElement;
+  autoPlayQueue: HTMLInputElement;
   tagSelect: HTMLSelectElement;
   directoryOriginText: HTMLElement;
   refreshDirectory: HTMLButtonElement;
@@ -177,6 +179,8 @@ interface PanelUI {
   suggestInput: HTMLInputElement;
   displayNameInput: HTMLInputElement;
   suggestSend: HTMLButtonElement;
+  queueCard: HTMLElement;
+  queueList: HTMLElement;
   copyDebug: HTMLButtonElement;
   vodSection: HTMLElement;
   vodToggle: HTMLButtonElement;
@@ -801,6 +805,8 @@ function syncConfigUI(): void {
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
+  ui.allowQueue.checked = config.allowQueue;
+  ui.autoPlayQueue.checked = config.autoPlayQueue;
   ui.tagSelect.value = config.tag;
   const invite = buildInviteLink(config.room, config.relay);
   ui.inviteText.textContent =
@@ -920,6 +926,67 @@ function resolveSuggestionRemote(id: string, action: 'play' | 'dismiss'): void {
     });
 }
 
+/** Listener or host: toggle this socket's vote on a queue item (v1.4). */
+function queueVoteRemote(id: string): void {
+  if (!ctx) return;
+  Promise.resolve(ctx.ipc.invoke(IPC.queueVote, { id }))
+    .then((raw: unknown) => {
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) return;
+      showFeedback(
+        typeof result?.error === 'string'
+          ? result.error
+          : 'Could not send the vote.',
+      );
+    })
+    .catch((err: unknown) => {
+      showFeedback(
+        `Vote failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+}
+
+/** Host: remove a queue item via the backend (v1.4). */
+function queueRemoveRemote(id: string): void {
+  if (!ctx) return;
+  Promise.resolve(ctx.ipc.invoke(IPC.queueRemove, { id }))
+    .then((raw: unknown) => {
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) return;
+      showFeedback(
+        typeof result?.error === 'string'
+          ? result.error
+          : 'Could not remove that queue item.',
+      );
+    })
+    .catch((err: unknown) => {
+      showFeedback(
+        `Queue remove failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+}
+
+/** Host: play a queue item now via the backend (v1.4). */
+function queuePlayRemote(id: string): void {
+  if (!ctx) return;
+  showFeedback('Loading queued track…');
+  Promise.resolve(ctx.ipc.invoke(IPC.queuePlay, { id }))
+    .then((raw: unknown) => {
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) return;
+      showFeedback(
+        typeof result?.error === 'string'
+          ? result.error
+          : 'Could not play that queue item.',
+      );
+    })
+    .catch((err: unknown) => {
+      showFeedback(
+        `Queue play failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+}
+
 /** Send a reaction to the room via the backend (host or listener mode). */
 function sendReaction(emoji: string): void {
   if (!ctx) return;
@@ -1019,6 +1086,82 @@ function renderSuggestions(s: EngineStatus | null): void {
   ui.suggestCard.style.display = showSuggestInput ? '' : 'none';
 }
 
+/**
+ * Up-Next Queue card (v1.4), rendered in BOTH host and listener panels.
+ * Shown when the queue is enabled (host toggle / relay allow_queue) or when
+ * it already holds tracks. Hosts get Play Now + remove; listeners get a ▲
+ * vote button whenever the host allows voting.
+ */
+function renderQueue(s: EngineStatus | null): void {
+  if (!ui) return;
+  const queue = s?.queue ?? [];
+  const allowVote = s !== null && s.allowQueue === true;
+  const show = allowVote || queue.length > 0;
+  ui.queueCard.style.display = show ? '' : 'none';
+  if (!show) {
+    ui.queueList.innerHTML = '';
+    return;
+  }
+  if (queue.length === 0) {
+    ui.queueList.innerHTML =
+      '<div class="ss-queue-empty">No tracks queued yet — the top voted track plays next.</div>';
+    return;
+  }
+  const isHost = s !== null && s.mode === 'host';
+  ui.queueList.innerHTML = queue
+    .map((item) => {
+      const label =
+        item.title && item.title.length > 0 ? item.title : item.video_id;
+      const artistLabel =
+        item.artist && item.artist.length > 0
+          ? ` · ${escapeHtml(item.artist)}`
+          : '';
+      const byLabel =
+        item.added_by && item.added_by.length > 0 && item.added_by !== 'Listener'
+          ? `<span class="ss-queue-by" title="Added by ${escapeHtml(item.added_by)}">by ${escapeHtml(item.added_by)}</span>`
+          : '';
+      const thumbUrl = `https://i.ytimg.com/vi/${encodeURIComponent(item.video_id)}/default.jpg`;
+      const votesLabel = `▲ ${item.votes}`;
+      let btns: string;
+      if (isHost) {
+        btns =
+          `<button type="button" class="ss-button ss-small ss-queue-play" data-id="${escapeHtml(item.id)}" title="Load and play this track now">▶ Play Now</button>` +
+          `<button type="button" class="ss-button ss-small ss-queue-remove" data-id="${escapeHtml(item.id)}" title="Remove from queue" aria-label="Remove from queue">✕</button>`;
+      } else if (allowVote) {
+        btns = `<button type="button" class="ss-button ss-small ss-queue-vote" data-id="${escapeHtml(item.id)}" title="Upvote this track (tap again to undo)" aria-label="Upvote">${votesLabel}</button>`;
+      } else {
+        btns = `<span class="ss-queue-votes" title="Voting is turned off by the host">${votesLabel}</span>`;
+      }
+      return (
+        '<div class="ss-queue-row">' +
+        `<img class="ss-queue-thumb" src="${thumbUrl}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
+        '<div class="ss-queue-body">' +
+        `<div class="ss-queue-title" title="${escapeHtml(label)}">${escapeHtml(label)}${artistLabel}</div>` +
+        '<div class="ss-queue-foot">' +
+        byLabel +
+        `<div class="ss-queue-btns">${btns}</div>` +
+        '</div>' +
+        '</div>' +
+        '</div>'
+      );
+    })
+    .join('');
+  for (const button of Array.from(
+    ui.queueList.querySelectorAll<HTMLButtonElement>('button[data-id]'),
+  )) {
+    button.addEventListener('click', () => {
+      const id = button.dataset.id;
+      if (!id) return;
+      if (button.classList.contains('ss-queue-play')) queuePlayRemote(id);
+      else if (button.classList.contains('ss-queue-remove')) {
+        queueRemoveRemote(id);
+      } else if (button.classList.contains('ss-queue-vote')) {
+        queueVoteRemote(id);
+      }
+    });
+  }
+}
+
 function renderNowPlaying(s: EngineStatus | null): void {
   if (!ui) return;
   const live = s !== null && s.running && s.mode !== 'off';
@@ -1112,6 +1255,7 @@ function renderStatus(): void {
     ui.errorLine.textContent = '';
     renderNowPlaying(null);
     renderSuggestions(null);
+    renderQueue(null);
     return;
   }
   const stateLabel = s.running ? 'running' : 'stopped';
@@ -1178,6 +1322,7 @@ function renderStatus(): void {
   ui.errorLine.style.display = s.error ? 'block' : 'none';
   renderNowPlaying(s);
   renderSuggestions(s);
+  renderQueue(s);
 }
 
 function renderDirectory(): void {
@@ -1487,6 +1632,11 @@ function createPanel(): void {
         </div>
       </div>
 
+      <div class="ss-section ss-queue-card" data-el="queueCard" style="display:none">
+        <div class="ss-label">Up-Next Queue</div>
+        <div class="ss-queue-list" data-el="queueList"></div>
+      </div>
+
       <div class="ss-section">
         <div class="ss-label">Mode</div>
         <div class="ss-segmented" role="group" aria-label="StreamSync mode">
@@ -1535,6 +1685,14 @@ function createPanel(): void {
           <label class="ss-check">
             <input type="checkbox" data-el="allowSuggestions" />
             <span>Allow Listener Suggestions</span>
+          </label>
+          <label class="ss-check">
+            <input type="checkbox" data-el="allowQueue" />
+            <span>Allow Up-Next Queue (Listener Voting)</span>
+          </label>
+          <label class="ss-check">
+            <input type="checkbox" data-el="autoPlayQueue" />
+            <span>Auto-play Top Queued Track</span>
           </label>
           <label class="ss-field ss-inline-field"><span>Genre tag</span>
             <select data-el="tagSelect">${tagOptions}</select>
@@ -1640,6 +1798,11 @@ function createPanel(): void {
       root,
       '[data-el="allowSuggestions"]',
     ),
+    allowQueue: requireEl<HTMLInputElement>(root, '[data-el="allowQueue"]'),
+    autoPlayQueue: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="autoPlayQueue"]',
+    ),
     tagSelect: requireEl<HTMLSelectElement>(root, '[data-el="tagSelect"]'),
     directoryOriginText: requireEl<HTMLElement>(
       root,
@@ -1673,6 +1836,8 @@ function createPanel(): void {
       '[data-el="displayNameInput"]',
     ),
     suggestSend: requireEl<HTMLButtonElement>(root, '[data-el="suggestSend"]'),
+    queueCard: requireEl<HTMLElement>(root, '[data-el="queueCard"]'),
+    queueList: requireEl<HTMLElement>(root, '[data-el="queueList"]'),
     copyDebug: requireEl<HTMLButtonElement>(root, '[data-el="copyDebug"]'),
     vodSection: requireEl<HTMLElement>(root, '[data-el="vodSection"]'),
     vodToggle: requireEl<HTMLButtonElement>(root, '[data-el="vodToggle"]'),
@@ -1769,6 +1934,12 @@ function createPanel(): void {
   });
   ui.allowSuggestions.addEventListener('change', () => {
     updateConfig({ allowSuggestions: ui?.allowSuggestions.checked ?? false });
+  });
+  ui.allowQueue.addEventListener('change', () => {
+    updateConfig({ allowQueue: ui?.allowQueue.checked ?? false });
+  });
+  ui.autoPlayQueue.addEventListener('change', () => {
+    updateConfig({ autoPlayQueue: ui?.autoPlayQueue.checked ?? false });
   });
   ui.suggestSend.addEventListener('click', () => {
     sendTrackSuggestion();

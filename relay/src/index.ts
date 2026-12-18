@@ -4,7 +4,7 @@
  *   POST /rooms/:room/claim       — claim a room with a host-key hash
  *   POST /rooms/:room/state       — host publish (Bearer <relay_key>)
  *   GET  /rooms/:room/state.json  — polling / fallback reads
- *   GET  /rooms/:room/ws          — WebSocket Hibernation + RTT ping/pong + suggestions + reactions
+ *   GET  /rooms/:room/ws          — WebSocket Hibernation + RTT ping/pong + suggestions + reactions + Up-Next Queue
  *   POST /rooms/:room/ping        — polling-listener presence bucket
  *   POST /directory/checkin       — Community Relay directory heartbeat
  *   GET  /directory.json          — public directory payload (cached 15s)
@@ -13,6 +13,7 @@
 import {
   MIN_PLUGIN_VERSION,
   PROTOCOL_VERSION,
+  QUEUE_MAX_ITEMS,
   RELAY_VERSION,
   deriveRelayKey,
   isValidDirectoryTag,
@@ -26,6 +27,7 @@ import {
   type DirectoryPayload,
   type DirectoryTag,
   type HostStatePublish,
+  type QueueItem,
   type ReactionBroadcast,
   type RoomMode,
   type RoomStatePacket,
@@ -46,6 +48,8 @@ const DIRECTORY_TTL_MS = 90_000; // directory entries refreshed on heartbeat/pub
 const DIRECTORY_DO_NAME = "directory";
 const SUGGEST_MIN_INTERVAL_MS = 15_000; // max one listener suggestion per socket per 15s
 const REACTION_MIN_INTERVAL_MS = 1_500; // max one live emoji reaction per socket per 1.5s
+const QUEUE_ADD_MIN_INTERVAL_MS = 5_000; // max one Up-Next Queue add per socket per 5s
+const QUEUE_VOTE_MIN_INTERVAL_MS = 500; // max one Up-Next Queue vote per socket per 500ms
 
 // Minimal structural types for the DO APIs we use (avoids a hard dependency
 // on @cloudflare/workers-types for `tsc --noEmit` in a bare checkout).
@@ -167,6 +171,12 @@ interface RoomSocketAttachment {
   last_suggest_at?: number;
   /** Timestamp of this socket's last accepted reaction (rate limiting). */
   last_react_at?: number;
+  /** Timestamp of this socket's last accepted queue add (rate limiting). */
+  last_queue_add_at?: number;
+  /** Timestamp of this socket's last accepted queue vote (rate limiting). */
+  last_queue_vote_at?: number;
+  /** Queue item ids this socket has upvoted (toggles +1/−1 per id). */
+  voted?: string[];
 }
 
 function randomSuggestionId(): string {
@@ -244,6 +254,18 @@ export class RoomDurableObject {
            expires_at INTEGER NOT NULL
          )`,
       );
+      // Collaborative Up-Next Queue (v1.4): relay-owned, capped at QUEUE_MAX_ITEMS.
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS room_queue (
+           id TEXT PRIMARY KEY,
+           video_id TEXT,
+           title TEXT,
+           artist TEXT,
+           added_by TEXT,
+           votes INTEGER,
+           added_at INTEGER
+         )`,
+      );
     });
   }
 
@@ -263,6 +285,11 @@ export class RoomDurableObject {
     const now = Date.now();
     const sql = this.ctx.storage.sql;
     sql.exec("DELETE FROM rooms WHERE live_expires_at <= ?1", now);
+    // An expired room also clears its Up-Next Queue (v1.4).
+    const stillLive = sql
+      .exec("SELECT room FROM rooms WHERE live_expires_at > ?1 LIMIT 1", now)
+      .toArray().length > 0;
+    if (!stillLive) sql.exec("DELETE FROM room_queue");
     sql.exec("DELETE FROM claims WHERE claim_expires_at <= ?1", now);
     sql.exec("DELETE FROM poll_listeners WHERE expires_at <= ?1", now);
     const nextRoom = sql.exec<{ ts: number }>("SELECT MIN(live_expires_at) AS ts FROM rooms").toArray()[0];
@@ -359,7 +386,74 @@ export class RoomDurableObject {
       started_at: startedAt,
       server_stamp: now,
       allow_suggestions: host.allow_suggestions ?? prev?.allow_suggestions ?? false,
+      allow_queue: host.allow_queue ?? prev?.allow_queue ?? false,
+      queue: this.readQueue(),
     };
+  }
+
+  /** Current Up-Next Queue rows, sorted by votes desc then added_at asc (v1.4). */
+  private readQueue(): QueueItem[] {
+    const rows = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        video_id: string | null;
+        title: string | null;
+        artist: string | null;
+        added_by: string | null;
+        votes: number | null;
+        added_at: number | null;
+      }>(
+        "SELECT id, video_id, title, artist, added_by, votes, added_at FROM room_queue ORDER BY votes DESC, added_at ASC LIMIT ?1",
+        QUEUE_MAX_ITEMS,
+      )
+      .toArray();
+    return rows.map((row) => {
+      const item: QueueItem = {
+        id: row.id,
+        video_id: row.video_id ?? "",
+        votes: row.votes ?? 0,
+        added_at: row.added_at ?? 0,
+      };
+      if (row.title) item.title = row.title;
+      if (row.artist) item.artist = row.artist;
+      if (row.added_by) item.added_by = row.added_by;
+      return item;
+    });
+  }
+
+  /**
+   * Rebuild, persist and broadcast the room packet after a queue mutation
+   * (v1.4). No-op when the room row is missing or expired — queued items
+   * simply surface on the next host publish.
+   */
+  private publishQueueUpdate(room: string): void {
+    const row = this.getRoomRow(room);
+    if (!row || row.live_expires_at <= Date.now()) return;
+    let prev: RoomStatePacket | null = null;
+    try {
+      prev = JSON.parse(row.state_json) as RoomStatePacket;
+    } catch {
+      prev = null;
+    }
+    // Derive the poll origin from the stored packet so this stays correct
+    // across hibernation wakeups (instance fields do not survive).
+    let origin = "";
+    if (prev && typeof prev.poll_url === "string") {
+      try {
+        origin = new URL(prev.poll_url).origin;
+      } catch {
+        origin = "";
+      }
+    }
+    const seq = row.seq + 1;
+    const packet = this.buildPacket(room, seq, {}, prev, origin);
+    this.ctx.storage.sql.exec(
+      "UPDATE rooms SET seq = ?2, state_json = ?3 WHERE room = ?1",
+      room,
+      seq,
+      JSON.stringify(packet),
+    );
+    this.broadcast(packet);
   }
 
   private idlePacket(room: string, origin: string, seq = 0): RoomStatePacket {
@@ -386,6 +480,8 @@ export class RoomDurableObject {
       started_at: now,
       server_stamp: now,
       allow_suggestions: false,
+      allow_queue: false,
+      queue: [],
     };
   }
 
@@ -478,6 +574,14 @@ export class RoomDurableObject {
     }
     if (body.allow_suggestions !== undefined && typeof body.allow_suggestions !== "boolean") {
       return jsonResponse({ error: "invalid_allow_suggestions" }, 400);
+    }
+    if (body.allow_queue !== undefined && typeof body.allow_queue !== "boolean") {
+      return jsonResponse({ error: "invalid_allow_queue" }, 400);
+    }
+
+    // An idle publish clears the collaborative Up-Next Queue (v1.4).
+    if (body.status === "idle") {
+      this.ctx.storage.sql.exec("DELETE FROM room_queue");
     }
 
     const row = this.getRoomRow(room);
@@ -638,6 +742,9 @@ export class RoomDurableObject {
       role: "listener",
       last_suggest_at: 0,
       last_react_at: 0,
+      last_queue_add_at: 0,
+      last_queue_vote_at: 0,
+      voted: [],
     };
     server.serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: pair[0] } as unknown as ResponseInit);
@@ -657,8 +764,10 @@ export class RoomDurableObject {
       key?: unknown;
       video_id?: unknown;
       title?: unknown;
+      artist?: unknown;
       sender?: unknown;
       emoji?: unknown;
+      id?: unknown;
     };
     try {
       parsed = JSON.parse(text) as typeof parsed;
@@ -684,6 +793,12 @@ export class RoomDurableObject {
       this.handleSuggest(ws, parsed.video_id, parsed.title, parsed.sender);
     } else if (parsed.type === "react") {
       this.handleReact(ws, parsed.emoji, parsed.sender);
+    } else if (parsed.type === "queue_add") {
+      this.handleQueueAdd(ws, parsed.video_id, parsed.title, parsed.artist, parsed.sender);
+    } else if (parsed.type === "queue_vote") {
+      this.handleQueueVote(ws, parsed.id);
+    } else if (parsed.type === "queue_remove") {
+      this.handleQueueRemove(ws, parsed.id);
     }
   }
 
@@ -786,6 +901,117 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
         // Socket died mid-broadcast; the remaining sockets still get it.
       }
     }
+  }
+
+  /**
+   * Listener queue add (v1.4): validate the video id, rate-limit (1 per 5s
+   * per socket), require a live room with `allow_queue` — or an authenticated
+   * host socket — cap the queue at QUEUE_MAX_ITEMS, persist, then broadcast
+   * the updated packet to every socket in the room.
+   */
+  private handleQueueAdd(ws: WebSocketLike, videoId: unknown, title: unknown, artist: unknown, sender: unknown): void {
+    if (!isValidVideoId(videoId)) return;
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (!att) return;
+
+    const now = Date.now();
+    if (now - (att.last_queue_add_at ?? 0) < QUEUE_ADD_MIN_INTERVAL_MS) return; // rate limited
+    att.last_queue_add_at = now;
+    ws.serializeAttachment(att);
+
+    const isHost = att.role === "host";
+    if (!isHost) {
+      const row = this.getRoomRow(att.room);
+      if (!row || row.live_expires_at <= now) return; // host is not live
+      let packet: RoomStatePacket | null = null;
+      try {
+        packet = JSON.parse(row.state_json) as RoomStatePacket;
+      } catch {
+        packet = null;
+      }
+      if (packet?.allow_queue !== true) return; // host has not opted in
+    }
+
+    const count = this.ctx.storage.sql
+      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM room_queue")
+      .toArray()[0];
+    if ((count?.count ?? 0) >= QUEUE_MAX_ITEMS) return; // queue is full
+
+    const id = randomSuggestionId();
+    this.ctx.storage.sql.exec(
+      "INSERT INTO room_queue (id, video_id, title, artist, added_by, votes, added_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
+      id,
+      videoId,
+      typeof title === "string" && title.trim().length > 0 ? title.trim().slice(0, 200) : null,
+      typeof artist === "string" && artist.trim().length > 0 ? artist.trim().slice(0, 200) : null,
+      sanitizeSender(sender),
+      now,
+    );
+    this.publishQueueUpdate(att.room);
+  }
+
+  /**
+   * Listener queue vote (v1.4): toggle this socket's upvote on an item
+   * (+1 then −1, once each per socket). Rate-limited to 1 per 500ms; requires
+   * a live room with `allow_queue`. Voted ids live in the socket attachment,
+   * so votes reset when a listener reconnects.
+   */
+  private handleQueueVote(ws: WebSocketLike, id: unknown): void {
+    if (typeof id !== "string" || id.length === 0 || id.length > 64) return;
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (!att) return;
+
+    const now = Date.now();
+    if (now - (att.last_queue_vote_at ?? 0) < QUEUE_VOTE_MIN_INTERVAL_MS) return; // rate limited
+    att.last_queue_vote_at = now;
+    ws.serializeAttachment(att);
+
+    const row = this.getRoomRow(att.room);
+    if (!row || row.live_expires_at <= now) return; // host is not live
+    let packet: RoomStatePacket | null = null;
+    try {
+      packet = JSON.parse(row.state_json) as RoomStatePacket;
+    } catch {
+      packet = null;
+    }
+    if (packet?.allow_queue !== true) return; // host has not opted in
+
+    const item = this.ctx.storage.sql
+      .exec<{ id: string; votes: number | null }>("SELECT id, votes FROM room_queue WHERE id = ?1", id)
+      .toArray()[0];
+    if (!item) return; // stale vote for a removed item
+
+    const voted = new Set(Array.isArray(att.voted) ? att.voted : []);
+    let delta: number;
+    if (voted.has(id)) {
+      voted.delete(id);
+      delta = -1;
+    } else {
+      voted.add(id);
+      delta = 1;
+    }
+    // Keep the attachment serializable and bounded.
+    att.voted = Array.from(voted).slice(-500);
+    ws.serializeAttachment(att);
+
+    this.ctx.storage.sql.exec(
+      "UPDATE room_queue SET votes = ?2 WHERE id = ?1",
+      id,
+      Math.max(0, (item.votes ?? 0) + delta),
+    );
+    this.publishQueueUpdate(att.room);
+  }
+
+  /**
+   * Host queue remove (v1.4): only an authenticated host socket may remove a
+   * queue item; the updated packet is broadcast to every socket in the room.
+   */
+  private handleQueueRemove(ws: WebSocketLike, id: unknown): void {
+    if (typeof id !== "string" || id.length === 0 || id.length > 64) return;
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (!att || att.role !== "host") return; // host auth required
+    this.ctx.storage.sql.exec("DELETE FROM room_queue WHERE id = ?1", id);
+    this.publishQueueUpdate(att.room);
   }
 
   webSocketClose(_ws: WebSocketLike): void {

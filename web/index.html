@@ -101,6 +101,21 @@
         <p id="suggest-msg" class="hint" role="status"></p>
       </form>
     </div>
+
+    <div id="queue-card" class="card queue-card" hidden>
+      <h3>Up-Next Queue</h3>
+      <ul id="queue-list" class="queue-list" aria-live="polite"></ul>
+      <p id="queue-empty" class="hint" hidden>Queue is empty — add a track below.</p>
+      <form id="queue-form" hidden>
+        <label for="queue-nick">Nickname (optional)</label>
+        <input id="queue-nick" type="text" maxlength="40" autocomplete="off" placeholder="who's asking?">
+        <label for="queue-url">YouTube / YT Music URL or 11-char video ID</label>
+        <input id="queue-url" type="text" inputmode="url" autocomplete="off" required
+               placeholder="https://music.youtube.com/watch?v=...">
+        <button class="btn btn-primary" type="submit">Add to queue</button>
+        <p id="queue-msg" class="hint" role="status"></p>
+      </form>
+    </div>
   </section>
 
   <!-- =============================================================== lobby -->

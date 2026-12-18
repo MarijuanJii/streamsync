@@ -48,6 +48,10 @@ export interface StreamSyncConfig extends PluginConfig {
   tag: DirectoryTag;
   /** Host opt-in: let listeners suggest tracks for this room. */
   allowSuggestions: boolean;
+  /** Host opt-in: enable the collaborative Up-Next Queue with listener voting. */
+  allowQueue: boolean;
+  /** Host opt-in: auto-play the top queued track when the current one ends. */
+  autoPlayQueue: boolean;
   /** Optional listener display name sent with track suggestions (max 24 chars). */
   displayName: string;
 }
@@ -63,6 +67,8 @@ export const defaultConfig: StreamSyncConfig = {
   listed: false,
   tag: 'variety',
   allowSuggestions: false,
+  allowQueue: false,
+  autoPlayQueue: false,
   displayName: '',
 };
 
@@ -97,6 +103,8 @@ export function normalizeConfig(
     listed: raw.listed === true,
     tag,
     allowSuggestions: raw.allowSuggestions === true,
+    allowQueue: raw.allowQueue === true,
+    autoPlayQueue: raw.autoPlayQueue === true,
     displayName:
       typeof raw.displayName === 'string'
         ? raw.displayName.trim().slice(0, 24)
@@ -169,6 +177,9 @@ export const IPC = {
   resolveSuggestion: 'stream-sync:resolve-suggestion',
   sendReaction: 'stream-sync:send-reaction',
   reaction: 'stream-sync:reaction',
+  queueVote: 'stream-sync:queue-vote',
+  queueRemove: 'stream-sync:queue-remove',
+  queuePlay: 'stream-sync:queue-play',
 } as const;
 
 /** A listener's track suggestion, held transiently for host review. */
@@ -207,6 +218,10 @@ export interface EngineStatus {
   tag: DirectoryTag;
   /** Host: whether suggestions are enabled. Listener: whether the host allows them. */
   allowSuggestions: boolean;
+  /** Host: whether the Up-Next Queue is enabled. Listener: whether the host allows it. */
+  allowQueue: boolean;
+  /** Live Up-Next Queue from the room state (both modes; newest packet wins). */
+  queue: import('./protocol').QueueItem[];
   /** Pending listener suggestions (host mode only, newest last, capped at 10). */
   suggestions: TrackSuggestion[];
   connected: boolean;

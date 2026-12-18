@@ -153,6 +153,13 @@ const el = {
   suggestNick: $("suggest-nick"),
   suggestUrl: $("suggest-url"),
   suggestMsg: $("suggest-msg"),
+  queueCard: $("queue-card"),
+  queueList: $("queue-list"),
+  queueEmpty: $("queue-empty"),
+  queueForm: $("queue-form"),
+  queueNick: $("queue-nick"),
+  queueUrl: $("queue-url"),
+  queueMsg: $("queue-msg"),
   joinForm: $("join-form"),
   roomInput: $("room-input"),
   relayInput: $("relay-input"),
@@ -405,6 +412,9 @@ function applyStatePacket(p) {
   // Suggestion box visibility (relay default: allow_suggestions=false).
   el.suggestCard.hidden = !(p.allow_suggestions === true);
 
+  // Up-Next Queue card (v1.4): visible when the host enabled it or items exist.
+  renderQueue(p);
+
   // Player sync.
   if (p.video_id && p.video_id !== app.currentVideoId) {
     onTrackChange(p);
@@ -413,6 +423,53 @@ function applyStatePacket(p) {
   }
 
   updateMediaSession(p, title, artist);
+}
+
+/** Render the collaborative Up-Next Queue card (v1.4). */
+function renderQueue(p) {
+  const allow = p.allow_queue === true;
+  const items = Array.isArray(p.queue) ? p.queue : [];
+  el.queueCard.hidden = !(allow || items.length > 0);
+  el.queueForm.hidden = !allow;
+  el.queueEmpty.hidden = items.length > 0;
+  el.queueList.textContent = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.className = "queue-item";
+
+    const meta = document.createElement("div");
+    meta.className = "queue-meta";
+    const titleEl = document.createElement("span");
+    titleEl.className = "queue-title";
+    titleEl.textContent = item.title || item.video_id;
+    meta.appendChild(titleEl);
+    const subParts = [];
+    if (item.artist) subParts.push(item.artist);
+    if (item.added_by) subParts.push("added by " + item.added_by);
+    if (subParts.length > 0) {
+      const subEl = document.createElement("span");
+      subEl.className = "queue-sub";
+      subEl.textContent = subParts.join(" · ");
+      meta.appendChild(subEl);
+    }
+
+    const voteBtn = document.createElement("button");
+    voteBtn.type = "button";
+    voteBtn.className = "queue-vote";
+    voteBtn.textContent = "▲ " + (item.votes || 0);
+    voteBtn.disabled = !allow;
+    voteBtn.title = allow ? "Upvote this track" : "Voting is off";
+    if (allow) {
+      voteBtn.addEventListener("click", () => {
+        if (!app.ws || app.ws.readyState !== WebSocket.OPEN) return;
+        app.ws.send(JSON.stringify({ type: "queue_vote", id: item.id }));
+      });
+    }
+
+    li.appendChild(meta);
+    li.appendChild(voteBtn);
+    el.queueList.appendChild(li);
+  }
 }
 
 app.currentVideoId = null;
@@ -704,6 +761,30 @@ el.suggestForm.addEventListener("submit", async (e) => {
   }
 });
 
+el.queueForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = el.queueMsg;
+  msg.className = "hint";
+  const videoId = extractVideoId(el.queueUrl.value);
+  if (!videoId) {
+    msg.classList.add("err");
+    msg.textContent = "Enter a YouTube/YT Music URL or an 11-character video ID.";
+    return;
+  }
+  try {
+    if (!app.ws || app.ws.readyState !== WebSocket.OPEN) {
+      throw new Error("Not connected — try again in a moment.");
+    }
+    app.ws.send(JSON.stringify({ type: "queue_add", video_id: videoId, sender: el.queueNick.value.trim() || undefined }));
+    msg.classList.add("ok");
+    msg.textContent = "Added to the queue!";
+    el.queueUrl.value = "";
+  } catch (err) {
+    msg.classList.add("err");
+    msg.textContent = err.message || "Failed to add to queue.";
+  }
+});
+
 /* ------------------------------------------------------------- directory */
 
 async function loadDirectory() {
@@ -849,6 +930,12 @@ function enterRoom(room, relayOrigin) {
   el.driftStatus.textContent = "";
   el.trackTitle.textContent = "Connecting…";
   el.trackArtist.textContent = "";
+  el.queueCard.hidden = true;
+  el.queueList.textContent = "";
+  el.queueEmpty.hidden = true;
+  el.queueForm.hidden = true;
+  el.queueMsg.className = "hint";
+  el.queueMsg.textContent = "";
 
   const url = new URL(location.href);
   url.searchParams.set("room", room);
