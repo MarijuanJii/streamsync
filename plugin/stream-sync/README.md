@@ -31,16 +31,16 @@ cd relay
 #### 4. Log In and Deploy
 First, log in to Cloudflare (opens your browser—click **Allow**):
 ```bash
-npx wrangler login
+npx -y wrangler login
 ```
 Then deploy with **one command** matching your Cloudflare plan:
 - **Free plan ($0/mo):**
   ```bash
-  npx wrangler deploy
+  npx -y wrangler deploy
   ```
 - **Paid plan ($5/mo):**
   ```bash
-  npx wrangler deploy --var RELAY_TIER:paid
+  npx -y wrangler deploy --var RELAY_TIER:paid
   ```
 
 Wrangler automatically provisions the SQLite Durable Objects (`RoomDurableObject` and `DirectoryDurableObject`) and prints your personal URL (e.g., `https://streamsync-relay.<your-name>.workers.dev`).
