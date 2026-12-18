@@ -14,6 +14,7 @@ import {
   deriveDirectoryKey,
   deriveRelayKey,
   isValidDirectoryTag,
+  isValidVideoId,
   roomWsUrl,
   sha256OfKey,
   stateJsonUrl,
@@ -44,6 +45,7 @@ import {
   type RemoteAction,
   type StreamSyncConfig,
   type StreamSyncMode,
+  type TrackSuggestion,
 } from "./types";
 
 import type { BackendContext } from "@/types/contexts";
@@ -65,6 +67,8 @@ const REMOTE_GUARD_MS = 300;
 const REMOTE_ACK_TIMEOUT_MS = 1_500;
 const SNAPSHOT_TIMEOUT_MS = 700;
 const WS_OPEN = 1;
+/** Host keeps at most this many pending listener suggestions (oldest dropped). */
+const MAX_PENDING_SUGGESTIONS = 10;
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -88,6 +92,42 @@ function isLocalDevOrigin(raw: string): boolean {
 
 function normalizeOrigin(raw: string): string | null {
   return validateRelayOrigin(raw, isLocalDevOrigin(raw));
+}
+
+/**
+ * Extracts an 11-char YouTube video id from raw listener input: a bare id,
+ * a music.youtube.com / youtube.com watch URL, or a youtu.be short link.
+ */
+function extractVideoId(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  if (!text) return null;
+  if (isValidVideoId(text)) return text;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "youtu.be") {
+    const id = (url.pathname.slice(1).split("/")[0] ?? "").trim();
+    return isValidVideoId(id) ? id : null;
+  }
+  if (host === "music.youtube.com" || host === "youtube.com" || host === "m.youtube.com") {
+    const v = (url.searchParams.get("v") ?? "").trim();
+    if (isValidVideoId(v)) return v;
+    const parts = url.pathname.split("/").filter(Boolean);
+    const kind = parts[0] ?? "";
+    const candidate = (parts[1] ?? "").trim();
+    if (
+      (kind === "shorts" || kind === "embed" || kind === "live") &&
+      isValidVideoId(candidate)
+    ) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 async function readResponseError(res: Response): Promise<string> {
@@ -334,6 +374,11 @@ class SyncEngine {
   private hostPublishChain: Promise<void> = Promise.resolve();
   private hostKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private hostSeekTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Host's own room socket: receives listener track suggestions. */
+  private hostWs: WebSocket | null = null;
+  private hostWsRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Pending listener suggestions (host mode only, oldest first). */
+  private suggestions: TrackSuggestion[] = [];
 
   // Listener state
   private ws: WebSocket | null = null;
@@ -372,6 +417,7 @@ class SyncEngine {
     this.clockOffsetMs = 0;
     this.rttMs = null;
     this.listeners = null;
+    this.suggestions = [];
 
     if (this.mode === "off") {
       this.running = false;
@@ -543,6 +589,11 @@ class SyncEngine {
       streamMode: this.config.streamMode,
       listed: this.config.listed,
       tag: this.config.tag,
+      allowSuggestions:
+        this.mode === "host"
+          ? this.config.allowSuggestions
+          : this.lastPacket?.allow_suggestions === true,
+      suggestions: this.mode === "host" ? [...this.suggestions] : [],
       connected: this.connected,
       transport: this.transport,
       clockSynced: this.clockSynced,
@@ -954,6 +1005,7 @@ class SyncEngine {
     this.hostKeepaliveTimer = setInterval(() => {
       void this.hostKeepalive(epoch);
     }, HOST_KEEPALIVE_MS);
+    this.connectHostWs(epoch);
     this.emitStatus(true);
   }
 
@@ -1046,6 +1098,7 @@ class SyncEngine {
       is_playing: !snapshot.paused,
       listed: this.config.listed,
       tag: this.config.tag,
+      allow_suggestions: this.config.allowSuggestions,
     };
   }
 
@@ -1212,6 +1265,193 @@ class SyncEngine {
       this.hostKeepaliveTimer = null;
     }
     this.cancelHostSeek();
+    this.closeHostWs();
+  }
+
+  private closeHostWs(): void {
+    if (this.hostWsRetryTimer) {
+      clearTimeout(this.hostWsRetryTimer);
+      this.hostWsRetryTimer = null;
+    }
+    if (this.hostWs) {
+      const ws = this.hostWs;
+      this.hostWs = null;
+      try {
+        ws.close();
+      } catch {
+        // Ignore close failures.
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Host mode: suggestion socket (listener -> host track suggestions)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Opens the host's own room WebSocket so the relay can forward listener
+   * track suggestions directly to this engine. The socket authenticates with
+   * a hello carrying the relay key; state publishing stays on HTTP POST, so
+   * this socket is purely best-effort and reconnects on close while live.
+   */
+  private connectHostWs(epoch: number): void {
+    if (
+      epoch !== this.epoch ||
+      !this.running ||
+      this.mode !== "host" ||
+      !this.claimed ||
+      !this.relayKey
+    ) {
+      return;
+    }
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(roomWsUrl(this.relayOrigin, this.room));
+    } catch {
+      this.scheduleHostWsReconnect(epoch);
+      return;
+    }
+    this.hostWs = ws;
+
+    ws.addEventListener("open", () => {
+      if (epoch !== this.epoch || this.hostWs !== ws) {
+        try {
+          ws.close();
+        } catch {
+          // Ignore.
+        }
+        return;
+      }
+      if (!this.relayKey) return;
+      try {
+        ws.send(
+          JSON.stringify({ type: "hello", role: "host", key: this.relayKey }),
+        );
+      } catch {
+        // Socket died mid-handshake; the close handler will retry.
+      }
+    });
+
+    ws.addEventListener("message", (event: MessageEvent) => {
+      if (epoch !== this.epoch || this.hostWs !== ws) return;
+      const data = typeof event.data === "string" ? event.data : "";
+      if (!data) return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data);
+      } catch {
+        return;
+      }
+      if (!isRecord(parsed) || parsed.type !== "suggestion") return; // ignore hello_ok etc.
+      const id = parsed.id;
+      const videoId = parsed.video_id;
+      if (typeof id !== "string" || !isValidVideoId(videoId)) return;
+      const title =
+        typeof parsed.title === "string" && parsed.title.trim().length > 0
+          ? parsed.title.trim()
+          : null;
+      const receivedAt = isFiniteNumber(parsed.received_at)
+        ? parsed.received_at
+        : Date.now();
+      const sender =
+        typeof parsed.sender === "string" && parsed.sender.trim().length > 0
+          ? parsed.sender.trim()
+          : "Listener";
+      this.suggestions.push({ id, videoId, title, sender, receivedAt });
+      while (this.suggestions.length > MAX_PENDING_SUGGESTIONS) {
+        this.suggestions.shift();
+      }
+      this.emitStatus(true);
+    });
+
+    ws.addEventListener("close", () => {
+      if (this.hostWs !== ws) return;
+      this.hostWs = null;
+      this.scheduleHostWsReconnect(epoch);
+    });
+  }
+
+  private scheduleHostWsReconnect(epoch: number, delayMs = WS_RETRY_MS): void {
+    if (
+      epoch !== this.epoch ||
+      !this.running ||
+      this.mode !== "host" ||
+      !this.claimed
+    ) {
+      return;
+    }
+    if (this.hostWsRetryTimer) clearTimeout(this.hostWsRetryTimer);
+    this.hostWsRetryTimer = setTimeout(() => {
+      this.hostWsRetryTimer = null;
+      if (this.hostWs) return;
+      this.connectHostWs(epoch);
+    }, delayMs);
+  }
+
+  /**
+   * Listener "Suggest a Track": accepts a YouTube Music URL or bare 11-char
+   * video id and sends it over the room socket. The relay validates,
+   * rate-limits and forwards to the host only.
+   */
+  suggestTrack(raw: unknown): { ok: boolean; error?: string } {
+    if (!this.running || this.mode !== "listener") {
+      return { ok: false, error: "Suggestions are only available in Listener mode." };
+    }
+    const ws = this.ws;
+    if (!ws || ws.readyState !== WS_OPEN) {
+      return { ok: false, error: "Not connected to the relay yet." };
+    }
+    const videoId = extractVideoId(raw);
+    if (!videoId) {
+      return {
+        ok: false,
+        error: "Enter a YouTube Music link or an 11-character video ID.",
+      };
+    }
+    try {
+      const displayName = this.config.displayName.trim();
+      ws.send(
+        JSON.stringify({
+          type: "suggest",
+          video_id: videoId,
+          ...(displayName.length > 0 ? { sender: displayName } : {}),
+        }),
+      );
+    } catch {
+      return { ok: false, error: "Could not send the suggestion." };
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Host resolves a pending suggestion: dismiss it, or load and play it now.
+   * Playing reuses the normal remote-action path so the renderer loads the
+   * track and the host publishes the new state like any other change.
+   */
+  resolveSuggestion(raw: unknown): { ok: boolean; error?: string } {
+    if (!this.running || this.mode !== "host") {
+      return { ok: false, error: "Suggestions can only be resolved in Host mode." };
+    }
+    if (!isRecord(raw) || typeof raw.id !== "string") {
+      return { ok: false, error: "Invalid suggestion payload." };
+    }
+    const action = raw.action;
+    if (action !== "play" && action !== "dismiss") {
+      return { ok: false, error: "Invalid suggestion action." };
+    }
+    const index = this.suggestions.findIndex((s) => s.id === raw.id);
+    if (index === -1) {
+      return { ok: false, error: "That suggestion is no longer pending." };
+    }
+    const [suggestion] = this.suggestions.splice(index, 1);
+    this.emitStatus(true);
+    if (action === "play" && suggestion) {
+      void this.dispatchRemote(
+        [{ type: "load", videoId: suggestion.videoId, startSeconds: 0 }],
+        this.epoch,
+      );
+    }
+    return { ok: true };
   }
 
   // -------------------------------------------------------------------------
@@ -1745,6 +1985,8 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     streamMode: config.streamMode,
     listed: config.listed,
     tag: config.tag,
+    allowSuggestions: config.mode === "host" ? config.allowSuggestions : false,
+    suggestions: [],
     connected: false,
     transport: "none",
     clockSynced: false,
@@ -1781,6 +2023,8 @@ function formatDebugInfo(status: EngineStatus): string {
     `stream_mode: ${status.streamMode}`,
     `listed: ${status.listed}`,
     `tag: ${status.tag}`,
+    `allow_suggestions: ${status.allowSuggestions}`,
+    `suggestions_pending: ${status.suggestions.length}`,
     `connected: ${status.connected}`,
     `transport: ${status.transport}`,
     `clock_synced: ${status.clockSynced}`,
@@ -1819,7 +2063,8 @@ function configsEqual(a: StreamSyncConfig, b: StreamSyncConfig): boolean {
     a.masterSecret === b.masterSecret &&
     a.streamMode === b.streamMode &&
     a.listed === b.listed &&
-    a.tag === b.tag
+    a.tag === b.tag &&
+    a.allowSuggestions === b.allowSuggestions
   );
 }
 
@@ -1875,6 +2120,12 @@ export const backend = createBackend<{}, StreamSyncConfig>({
     });
     ctx.ipc.handle(IPC.fetchDirectory, (origin: unknown) =>
       fetchDirectoryFromOrigin(origin),
+    );
+    ctx.ipc.handle(IPC.suggestTrack, (raw: unknown) =>
+      engine?.suggestTrack(raw) ?? { ok: false, error: "Engine is not running." },
+    );
+    ctx.ipc.handle(IPC.resolveSuggestion, (raw: unknown) =>
+      engine?.resolveSuggestion(raw) ?? { ok: false, error: "Engine is not running." },
     );
 
     const handleInviteUri = (rawUrl: string): boolean => {
@@ -1941,6 +2192,8 @@ export const backend = createBackend<{}, StreamSyncConfig>({
     ctx.ipc.removeHandler(IPC.getDebugInfo);
     ctx.ipc.removeHandler(IPC.snapToHost);
     ctx.ipc.removeHandler(IPC.fetchDirectory);
+    ctx.ipc.removeHandler(IPC.suggestTrack);
+    ctx.ipc.removeHandler(IPC.resolveSuggestion);
   },
 
   async onConfigChange(newConfig) {

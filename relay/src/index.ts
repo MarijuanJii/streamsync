@@ -4,7 +4,7 @@
  *   POST /rooms/:room/claim       — claim a room with a host-key hash
  *   POST /rooms/:room/state       — host publish (Bearer <relay_key>)
  *   GET  /rooms/:room/state.json  — polling / fallback reads
- *   GET  /rooms/:room/ws          — WebSocket Hibernation + RTT ping/pong
+ *   GET  /rooms/:room/ws          — WebSocket Hibernation + RTT ping/pong + suggestions
  *   POST /rooms/:room/ping        — polling-listener presence bucket
  *   POST /directory/checkin       — Community Relay directory heartbeat
  *   GET  /directory.json          — public directory payload (cached 15s)
@@ -16,6 +16,7 @@ import {
   RELAY_VERSION,
   deriveRelayKey,
   isValidDirectoryTag,
+  isValidVideoId,
   sha256OfKey,
   validDirectoryTag,
   validRoomId,
@@ -28,6 +29,7 @@ import {
   type RoomStatePacket,
   type RelayTier,
   type RoomStatus,
+  type SuggestionForward,
 } from "../../shared/protocol";
 
 const LIVE_TTL_MS = 60_000; // wipe live state 60s after last heartbeat
@@ -40,6 +42,7 @@ const POLL_LISTENER_TTL_MS = 90_000; // active polling listeners expire after 90
 const POLL_BUCKET_MS = 90_000; // write at most once per listener per 90s bucket
 const DIRECTORY_TTL_MS = 90_000; // directory entries refreshed on heartbeat/publish
 const DIRECTORY_DO_NAME = "directory";
+const SUGGEST_MIN_INTERVAL_MS = 15_000; // max one listener suggestion per socket per 15s
 
 // Minimal structural types for the DO APIs we use (avoids a hard dependency
 // on @cloudflare/workers-types for `tsc --noEmit` in a bare checkout).
@@ -149,6 +152,37 @@ interface RoomRow {
   state_json: string;
   started_at: number;
   live_expires_at: number;
+}
+
+/** Per-socket attachment for /rooms/:room/ws (survives hibernation wakeups). */
+interface RoomSocketAttachment {
+  room: string;
+  connected_at: number;
+  /** "host" only after an authenticated hello; everyone else is a listener. */
+  role?: "host" | "listener";
+  /** Timestamp of this socket's last accepted suggestion (rate limiting). */
+  last_suggest_at?: number;
+}
+
+function randomSuggestionId(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Sanitize a listener-supplied display name for the host: strip control
+ * and format characters, collapse whitespace, cap at 24 chars. Falls back
+ * to "Listener" when missing or empty after sanitizing.
+ */
+function sanitizeSender(sender: unknown): string {
+  if (typeof sender !== "string") return "Listener";
+  const cleaned = sender
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 24);
+  return cleaned.length > 0 ? cleaned : "Listener";
 }
 
 export class RoomDurableObject {
@@ -300,6 +334,7 @@ export class RoomDurableObject {
       is_playing: host.is_playing !== undefined ? host.is_playing : (prev?.is_playing ?? false),
       started_at: startedAt,
       server_stamp: now,
+      allow_suggestions: host.allow_suggestions ?? prev?.allow_suggestions ?? false,
     };
   }
 
@@ -326,6 +361,7 @@ export class RoomDurableObject {
       is_playing: false,
       started_at: now,
       server_stamp: now,
+      allow_suggestions: false,
     };
   }
 
@@ -415,6 +451,9 @@ export class RoomDurableObject {
     }
     if (body.tag !== undefined && !isValidDirectoryTag(body.tag)) {
       return jsonResponse({ error: "invalid_tag" }, 400);
+    }
+    if (body.allow_suggestions !== undefined && typeof body.allow_suggestions !== "boolean") {
+      return jsonResponse({ error: "invalid_allow_suggestions" }, 400);
     }
 
     const row = this.getRoomRow(room);
@@ -569,30 +608,125 @@ export class RoomDurableObject {
     const server = pair[1] as unknown as WebSocketLike;
     // WebSocket Hibernation API: the DO may sleep while sockets stay open.
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ room, connected_at: Date.now() });
+    const attachment: RoomSocketAttachment = {
+      room,
+      connected_at: Date.now(),
+      role: "listener",
+      last_suggest_at: 0,
+    };
+    server.serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: pair[0] } as unknown as ResponseInit);
   }
 
   /** Lightweight RTT clock-sync ping/pong over the room socket (JSON, also "ping" text). */
-  webSocketMessage(ws: WebSocketLike, message: string | ArrayBuffer): void {
+  async webSocketMessage(ws: WebSocketLike, message: string | ArrayBuffer): Promise<void> {
     const text = typeof message === "string" ? message : new TextDecoder().decode(message);
     if (text === "ping") {
       ws.send(JSON.stringify({ type: "pong", t0: null, server_stamp: Date.now() }));
       return;
     }
+    let parsed: {
+      type?: unknown;
+      t0?: unknown;
+      role?: unknown;
+      key?: unknown;
+      video_id?: unknown;
+      title?: unknown;
+      sender?: unknown;
+    };
     try {
-      const parsed = JSON.parse(text) as { type?: unknown; t0?: unknown };
-      if (parsed.type === "ping") {
-        ws.send(
-          JSON.stringify({
-            type: "pong",
-            t0: typeof parsed.t0 === "number" ? parsed.t0 : null,
-            server_stamp: Date.now(),
-          }),
-        );
-      }
+      parsed = JSON.parse(text) as typeof parsed;
     } catch {
       // Ignore non-JSON frames.
+      return;
+    }
+    if (parsed.type === "ping") {
+      ws.send(
+        JSON.stringify({
+          type: "pong",
+          t0: typeof parsed.t0 === "number" ? parsed.t0 : null,
+          server_stamp: Date.now(),
+        }),
+      );
+      return;
+    }
+    if (parsed.type === "hello" && parsed.role === "host") {
+      await this.handleHostHello(ws, parsed.key);
+      return;
+    }
+    if (parsed.type === "suggest") {
+      this.handleSuggest(ws, parsed.video_id, parsed.title, parsed.sender);
+    }
+  }
+
+  /**
+   * Host handshake: a socket claiming role "host" must present the room's
+   * relay key (same Bearer credential as POST /state). On success the socket
+   * attachment is upgraded to role "host" and it becomes the suggestion sink.
+   */
+  private async handleHostHello(ws: WebSocketLike, key: unknown): Promise<void> {
+    if (typeof key !== "string" || key.length === 0) return; // ignore unauthenticated hellos
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (!att) return;
+    const claim = this.getClaim(att.room);
+    if (!claim || claim.claim_expires_at <= Date.now()) return;
+    const keyHash = await sha256OfKey(key);
+    if (keyHash !== claim.host_key_sha256) return; // impostor: stay a listener, no reply
+    att.role = "host";
+    ws.serializeAttachment(att);
+    try {
+      ws.send(JSON.stringify({ type: "hello_ok" }));
+    } catch {
+      // Socket died mid-handshake.
+    }
+  }
+
+/**
+ * Listener suggestion: validate the video id, rate-limit (1 per 15s per
+ * socket), require a live room with `allow_suggestions` and an authenticated
+ * host socket, then forward directly to that host socket only — never
+ * broadcast, never persisted.
+ */
+private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sender: unknown): void {
+    if (!isValidVideoId(videoId)) return;
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (!att) return;
+
+    const now = Date.now();
+    if (now - (att.last_suggest_at ?? 0) < SUGGEST_MIN_INTERVAL_MS) return; // rate limited
+    att.last_suggest_at = now;
+    ws.serializeAttachment(att);
+
+    const row = this.getRoomRow(att.room);
+    if (!row || row.live_expires_at <= now) return; // host is not live
+    let packet: RoomStatePacket | null = null;
+    try {
+      packet = JSON.parse(row.state_json) as RoomStatePacket;
+    } catch {
+      packet = null;
+    }
+    if (packet?.allow_suggestions !== true) return; // host has not opted in
+
+    const hostSocket = this.ctx.getWebSockets().find((candidate) => {
+      const candidateAtt = candidate.deserializeAttachment() as RoomSocketAttachment | null;
+      return candidateAtt?.role === "host";
+    });
+    if (!hostSocket) return; // no authenticated host socket connected
+
+    const forward: SuggestionForward = {
+      type: "suggestion",
+      id: randomSuggestionId(),
+      video_id: videoId,
+      sender: sanitizeSender(sender),
+      received_at: now,
+    };
+    if (typeof title === "string" && title.trim().length > 0) {
+      forward.title = title.trim().slice(0, 200);
+    }
+    try {
+      hostSocket.send(JSON.stringify(forward));
+    } catch {
+      // Host socket died between lookup and send; suggestion is dropped.
     }
   }
 

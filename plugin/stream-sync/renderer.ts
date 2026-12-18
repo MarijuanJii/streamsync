@@ -113,6 +113,7 @@ interface PanelUI {
   inviteText: HTMLElement;
   streamMode: HTMLInputElement;
   listed: HTMLInputElement;
+  allowSuggestions: HTMLInputElement;
   tagSelect: HTMLSelectElement;
   directoryOriginText: HTMLElement;
   refreshDirectory: HTMLButtonElement;
@@ -120,6 +121,12 @@ interface PanelUI {
   sortButtons: HTMLButtonElement[];
   tagPills: HTMLButtonElement[];
   directoryList: HTMLElement;
+  suggestionsCard: HTMLElement;
+  suggestionsList: HTMLElement;
+  suggestCard: HTMLElement;
+  suggestInput: HTMLInputElement;
+  displayNameInput: HTMLInputElement;
+  suggestSend: HTMLButtonElement;
   copyDebug: HTMLButtonElement;
   feedback: HTMLElement;
 }
@@ -472,8 +479,12 @@ function syncConfigUI(): void {
   if (document.activeElement !== ui.directoryInput) ui.directoryInput.value = config.directoryRelay;
   if (document.activeElement !== ui.roomInput) ui.roomInput.value = config.room;
   if (document.activeElement !== ui.secretInput) ui.secretInput.value = config.masterSecret;
+  if (document.activeElement !== ui.displayNameInput) {
+    ui.displayNameInput.value = config.displayName;
+  }
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
+  ui.allowSuggestions.checked = config.allowSuggestions;
   ui.tagSelect.value = config.tag;
   const invite = buildInviteLink(config.room, config.relay);
   ui.inviteText.textContent = invite || "Set a valid room and relay to create an invite link.";
@@ -537,6 +548,88 @@ function updateNowProgress(): void {
     : formatClock(pos);
   ui.npPlayPause.textContent = isPaused() ? "▶ Play" : "⏸ Pause";
   ui.npMute.textContent = isMuted() ? "🔇 Unmute" : "🔊 Mute";
+}
+
+/** Listener: send the typed track (URL or video id) to the host via the backend. */
+function sendTrackSuggestion(): void {
+  if (!ctx || !ui) return;
+  const value = ui.suggestInput.value.trim();
+  if (!value) return;
+  void Promise.resolve(ctx.ipc.invoke(IPC.suggestTrack, value))
+    .then((raw: unknown) => {
+      if (!ui) return;
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) {
+        ui.suggestInput.value = "";
+        showFeedback("Suggestion sent to the host.");
+      } else {
+        showFeedback(String(result?.error ?? "Could not send the suggestion."));
+      }
+    })
+    .catch((err: unknown) => {
+      showFeedback(`Suggest failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+}
+
+/** Host: play or dismiss a pending listener suggestion. */
+function resolveSuggestionRemote(id: string, action: "play" | "dismiss"): void {
+  if (!ctx) return;
+  if (action === "play") showFeedback("Loading suggested track…");
+  void Promise.resolve(ctx.ipc.invoke(IPC.resolveSuggestion, { id, action }))
+    .then((raw: unknown) => {
+      const result = isRecord(raw) ? raw : null;
+      if (!result || result.ok !== true) {
+        showFeedback(String(result?.error ?? "Could not resolve that suggestion."));
+      }
+    })
+    .catch((err: unknown) => {
+      showFeedback(`Suggestion failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+}
+
+/** Host suggestions card + listener suggest input; both driven purely by status. */
+function renderSuggestions(s: EngineStatus | null): void {
+  if (!ui) return;
+
+  const suggestions = s !== null && s.mode === "host" ? s.suggestions : [];
+  ui.suggestionsCard.style.display = suggestions.length > 0 ? "" : "none";
+  if (suggestions.length === 0) {
+    ui.suggestionsList.innerHTML = "";
+  } else {
+    ui.suggestionsList.innerHTML = suggestions
+      .map((item) => {
+        const label = item.title && item.title.length > 0 ? item.title : item.videoId;
+        const senderLabel =
+          item.sender && item.sender.length > 0 && item.sender !== "Listener"
+            ? `<span class="ss-suggestion-sender" title="Suggested by ${escapeHtml(item.sender)}">from ${escapeHtml(item.sender)}</span>`
+            : "";
+        return (
+          `<div class="ss-suggestion-row">` +
+          `<span class="ss-suggestion-title" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` +
+          senderLabel +
+          `<button type="button" class="ss-button ss-small ss-suggestion-play" data-id="${escapeHtml(item.id)}" title="Load and play this track now">▶ Play Now</button>` +
+          `<button type="button" class="ss-button ss-small ss-suggestion-dismiss" data-id="${escapeHtml(item.id)}" title="Dismiss this suggestion" aria-label="Dismiss suggestion">✕</button>` +
+          `</div>`
+        );
+      })
+      .join("");
+    for (const button of Array.from(
+      ui.suggestionsList.querySelectorAll<HTMLButtonElement>("button[data-id]"),
+    )) {
+      button.addEventListener("click", () => {
+        const id = button.dataset.id;
+        if (!id) return;
+        resolveSuggestionRemote(
+          id,
+          button.classList.contains("ss-suggestion-play") ? "play" : "dismiss",
+        );
+      });
+    }
+  }
+
+  const showSuggestInput =
+    s !== null && s.mode === "listener" && s.allowSuggestions === true;
+  ui.suggestCard.style.display = showSuggestInput ? "" : "none";
 }
 
 function renderNowPlaying(s: EngineStatus | null): void {
@@ -604,6 +697,7 @@ function renderStatus(): void {
     ui.statusDetails.innerHTML = "";
     ui.errorLine.textContent = "";
     renderNowPlaying(null);
+    renderSuggestions(null);
     return;
   }
   const stateLabel = s.running ? "running" : "stopped";
@@ -644,6 +738,7 @@ function renderStatus(): void {
   ui.errorLine.textContent = s.error ?? "";
   ui.errorLine.style.display = s.error ? "block" : "none";
   renderNowPlaying(s);
+  renderSuggestions(s);
 }
 
 function renderDirectory(): void {
@@ -909,6 +1004,22 @@ function createPanel(): void {
         </div>
       </div>
 
+      <div class="ss-section ss-suggestions-card" data-el="suggestionsCard" style="display:none">
+        <div class="ss-label">Listener Suggestions</div>
+        <div class="ss-suggestions-list" data-el="suggestionsList"></div>
+      </div>
+
+      <div class="ss-section ss-suggest-card" data-el="suggestCard" style="display:none">
+        <div class="ss-label">Suggest a Track</div>
+        <div class="ss-row">
+          <input type="text" data-el="suggestInput" placeholder="YouTube Music link or video ID" spellcheck="false" autocomplete="off" maxlength="300" />
+          <button type="button" class="ss-button ss-small" data-el="suggestSend" title="Send this track to the host as a suggestion">Suggest</button>
+        </div>
+        <div class="ss-row ss-suggest-name-row">
+          <input type="text" data-el="displayNameInput" placeholder="Your name (optional)" spellcheck="false" autocomplete="off" maxlength="24" title="Shown to the host next to your suggestion; leave blank to appear as Listener." />
+        </div>
+      </div>
+
       <div class="ss-section">
         <div class="ss-label">Mode</div>
         <div class="ss-segmented" role="group" aria-label="StreamSync mode">
@@ -952,6 +1063,10 @@ function createPanel(): void {
           <label class="ss-check">
             <input type="checkbox" data-el="listed" />
             <span>List in Public Directory</span>
+          </label>
+          <label class="ss-check">
+            <input type="checkbox" data-el="allowSuggestions" />
+            <span>Allow Listener Suggestions</span>
           </label>
           <label class="ss-field ss-inline-field"><span>Genre tag</span>
             <select data-el="tagSelect">${tagOptions}</select>
@@ -1032,6 +1147,7 @@ function createPanel(): void {
     inviteText: requireEl<HTMLElement>(root, '[data-el="inviteText"]'),
     streamMode: requireEl<HTMLInputElement>(root, '[data-el="streamMode"]'),
     listed: requireEl<HTMLInputElement>(root, '[data-el="listed"]'),
+    allowSuggestions: requireEl<HTMLInputElement>(root, '[data-el="allowSuggestions"]'),
     tagSelect: requireEl<HTMLSelectElement>(root, '[data-el="tagSelect"]'),
     directoryOriginText: requireEl<HTMLElement>(root, '[data-el="directoryOriginText"]'),
     refreshDirectory: requireEl<HTMLButtonElement>(root, '[data-el="refreshDirectory"]'),
@@ -1039,6 +1155,12 @@ function createPanel(): void {
     sortButtons,
     tagPills,
     directoryList: requireEl<HTMLElement>(root, '[data-el="directoryList"]'),
+    suggestionsCard: requireEl<HTMLElement>(root, '[data-el="suggestionsCard"]'),
+    suggestionsList: requireEl<HTMLElement>(root, '[data-el="suggestionsList"]'),
+    suggestCard: requireEl<HTMLElement>(root, '[data-el="suggestCard"]'),
+    suggestInput: requireEl<HTMLInputElement>(root, '[data-el="suggestInput"]'),
+    displayNameInput: requireEl<HTMLInputElement>(root, '[data-el="displayNameInput"]'),
+    suggestSend: requireEl<HTMLButtonElement>(root, '[data-el="suggestSend"]'),
     copyDebug: requireEl<HTMLButtonElement>(root, '[data-el="copyDebug"]'),
     feedback: requireEl<HTMLElement>(root, '[data-el="feedback"]'),
   };
@@ -1109,6 +1231,21 @@ function createPanel(): void {
   });
   ui.listed.addEventListener("change", () => {
     updateConfig({ listed: ui?.listed.checked ?? false });
+  });
+  ui.allowSuggestions.addEventListener("change", () => {
+    updateConfig({ allowSuggestions: ui?.allowSuggestions.checked ?? false });
+  });
+  ui.suggestSend.addEventListener("click", () => {
+    sendTrackSuggestion();
+  });
+  ui.displayNameInput.addEventListener("change", () => {
+    updateConfig({ displayName: ui?.displayNameInput.value.trim() ?? "" });
+  });
+  ui.suggestInput.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      sendTrackSuggestion();
+    }
   });
   ui.tagSelect.addEventListener("change", () => {
     const value = ui?.tagSelect.value ?? "";

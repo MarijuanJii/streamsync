@@ -44,6 +44,10 @@ export interface StreamSyncConfig extends PluginConfig {
   /** Publish as a public/verified room on the configured relay. */
   listed: boolean;
   tag: DirectoryTag;
+  /** Host opt-in: let listeners suggest tracks for this room. */
+  allowSuggestions: boolean;
+  /** Optional listener display name sent with track suggestions (max 24 chars). */
+  displayName: string;
 }
 
 export const defaultConfig: StreamSyncConfig = {
@@ -56,6 +60,8 @@ export const defaultConfig: StreamSyncConfig = {
   streamMode: false,
   listed: false,
   tag: "variety",
+  allowSuggestions: false,
+  displayName: "",
 };
 
 export function normalizeConfig(
@@ -87,6 +93,9 @@ export function normalizeConfig(
     streamMode: raw.streamMode === true,
     listed: raw.listed === true,
     tag,
+    allowSuggestions: raw.allowSuggestions === true,
+    displayName:
+      typeof raw.displayName === "string" ? raw.displayName.trim().slice(0, 24) : "",
   };
 }
 
@@ -151,7 +160,20 @@ export const IPC = {
   remoteApplied: "stream-sync:remote-applied",
   openPanel: "stream-sync:open-panel",
   snapToHost: "stream-sync:snap-to-host",
+  suggestTrack: "stream-sync:suggest-track",
+  resolveSuggestion: "stream-sync:resolve-suggestion",
 } as const;
+
+/** A listener's track suggestion, held transiently for host review. */
+export interface TrackSuggestion {
+  id: string;
+  videoId: string;
+  title: string | null;
+  /** Listener display name relayed by the sender (relay falls back to "Listener"). */
+  sender: string;
+  /** Wall-clock ms (Date.now()) when the relay forwarded it. */
+  receivedAt: number;
+}
 
 /** Structured summary of the latest room state, for the panel's Now Playing card. */
 export interface NowPlayingInfo {
@@ -176,6 +198,10 @@ export interface EngineStatus {
   streamMode: boolean;
   listed: boolean;
   tag: DirectoryTag;
+  /** Host: whether suggestions are enabled. Listener: whether the host allows them. */
+  allowSuggestions: boolean;
+  /** Pending listener suggestions (host mode only, newest last, capped at 10). */
+  suggestions: TrackSuggestion[];
   connected: boolean;
   transport: "none" | "ws" | "poll";
   clockSynced: boolean;

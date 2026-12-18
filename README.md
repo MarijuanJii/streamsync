@@ -36,6 +36,9 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
    with copy-to-clipboard fallbacks for manual setup.
 5. **Join Random Room** (panel button or menu action) picks a random live room from
    the public directory, respecting the active genre filter, and joins it as a listener.
+6. **Live Now Playing & Controls** — shows the active track cover, progress bar, listener count badge (`🎧 N listening`), **Play/Pause**, **Mute**, **Invite**, and an auto-hiding **Snap back to Host** recovery button whenever paused or out of sync.
+7. **Listener Track Suggestions** — hosts can toggle **Allow Listener Suggestions** so connected listeners can suggest YouTube Music tracks (with an optional nickname) for 1-click **Play Now** or dismissal.
+8. **1-Click Deep Links** — opening a `pear://join?...` or `youtubemusic://join?...` URI launches Pear Desktop directly into Listener mode on that room.
 
 ## Community relay deploy
 
