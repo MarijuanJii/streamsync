@@ -616,7 +616,7 @@ class SyncEngine {
       videoId: packet.video_id,
       title: packet.title,
       artist: packet.artist,
-      pos: packet.duration_s > 0 ? Math.min(livePos, packet.duration_s) : livePos,
+      pos: packet.duration_s !== null && packet.duration_s > 0 ? Math.min(livePos, packet.duration_s) : livePos,
       duration: packet.duration_s,
       paused,
       updatedAt: now,
