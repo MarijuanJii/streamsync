@@ -624,6 +624,19 @@
   overflow-wrap: anywhere;
 }
 
+.stream-sync-panel .ss-quota-link {
+  display: inline-block;
+  margin-top: 5px;
+  color: #fca5a5;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.stream-sync-panel .ss-quota-link:hover {
+  color: #fecaca;
+}
+
 .stream-sync-panel .ss-footer {
   display: flex;
   align-items: center;

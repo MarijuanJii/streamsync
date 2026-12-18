@@ -17,6 +17,24 @@ const ROOM_ID_RE = /^[a-z0-9_-]{3,32}$/;
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const DIRECTORY_TAGS = ["chill", "synthwave", "hip-hop", "metal", "indie", "electronic", "study", "variety"];
 
+// Mirrors isPlatformDailyLimit429 in shared/protocol.ts: true when a 429 is
+// the hosting platform's daily limit (Cloudflare Workers Free quota, error
+// 1015) rather than our relay's own rate limiting. The relay always answers
+// its own 429s with JSON carrying an `error` key; platform limits return
+// HTML/plain text without that field.
+const RELAY_RATE_LIMIT_ERRORS = ["claim_rate_limited", "rate_limited", "checkin_rate_limited"];
+
+function isPlatformDailyLimit429(status, bodyText) {
+  if (status !== 429) return false;
+  try {
+    const parsed = JSON.parse(bodyText);
+    if (parsed && typeof parsed === "object" && typeof parsed.error === "string") {
+      return !RELAY_RATE_LIMIT_ERRORS.includes(parsed.error);
+    }
+  } catch { /* Not JSON — a platform HTML/plain-text limit page. */ }
+  return true;
+}
+
 const POLL_INTERVAL_MS = 3000;          // relay-side POLL_INTERVAL_MS
 const PING_INTERVAL_MS = 20000;         // RTT clock-sync cadence
 const WS_RECONNECT_MIN_MS = 1000;
@@ -141,6 +159,8 @@ const el = {
   sortNew: $("sort-new"),
   roomList: $("room-list"),
   directoryMsg: $("directory-msg"),
+  quotaWarning: $("quota-warning"),
+  quotaDismiss: $("quota-dismiss"),
   btnShare: $("btn-share"),
   btnLeave: $("btn-leave"),
 };
@@ -164,7 +184,27 @@ const app = {
   directoryRooms: [],
   activeTag: null,
   sortBy: "popular",
+  quotaDismissed: false,   // user hid the daily-limit banner; don't reshow it
 };
+
+/* --------------------------------------------------------- quota banner */
+
+// Shown when a request to the default community relay comes back with a
+// platform daily-limit 429 (Cloudflare Workers Free quota). Hidden again on
+// any successful relay request or when switching to a custom relay origin.
+function showQuotaWarning() {
+  if (app.quotaDismissed || app.relayOrigin !== DEFAULT_RELAY_ORIGIN) return;
+  el.quotaWarning.hidden = false;
+}
+
+function hideQuotaWarning() {
+  el.quotaWarning.hidden = true;
+}
+
+el.quotaDismiss.addEventListener("click", () => {
+  app.quotaDismissed = true;
+  hideQuotaWarning();
+});
 
 /* ------------------------------------------------------- connection dot */
 
@@ -280,7 +320,13 @@ function scheduleReconnect() {
 async function fetchStateJson() {
   const url = stateJsonUrl(app.relayOrigin, app.room) + "?t=" + Date.now(); // bust max-age=2 cache
   const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) throw new Error("state.json HTTP " + res.status);
+  if (!res.ok) {
+    const bodyText = await res.text().catch(() => "");
+    if (app.relayOrigin === DEFAULT_RELAY_ORIGIN && isPlatformDailyLimit429(res.status, bodyText)) {
+      showQuotaWarning();
+    }
+    throw new Error("state.json HTTP " + res.status);
+  }
   return res.json();
 }
 
@@ -288,6 +334,7 @@ async function pollOnce() {
   try {
     const packet = await fetchStateJson();
     applyStatePacket(packet);
+    hideQuotaWarning(); // relay answered again — the daily limit is not blocking us
     setConn(app.wsConnected ? "live" : "poll", app.wsConnected ? "Live · WebSocket" : "Polling");
     // Keep listener count fresh via the ping endpoint (returns { ok, listeners }).
     try {
@@ -299,6 +346,9 @@ async function pollOnce() {
       if (res.ok) {
         const j = await res.json();
         if (j && typeof j.listeners === "number") updateListenerBadge(j.listeners);
+      } else if (app.relayOrigin === DEFAULT_RELAY_ORIGIN) {
+        const bodyText = await res.text().catch(() => "");
+        if (isPlatformDailyLimit429(res.status, bodyText)) showQuotaWarning();
       }
     } catch { /* non-fatal */ }
   } catch (err) {
@@ -603,7 +653,13 @@ async function loadDirectory() {
   el.directoryMsg.textContent = "Loading…";
   try {
     const res = await fetch(app.relayOrigin + "/directory.json?t=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
+    if (!res.ok) {
+      const bodyText = await res.text().catch(() => "");
+      if (app.relayOrigin === DEFAULT_RELAY_ORIGIN && isPlatformDailyLimit429(res.status, bodyText)) {
+        showQuotaWarning();
+      }
+      throw new Error("HTTP " + res.status);
+    }
     const data = await res.json();
     app.directoryRooms = Array.isArray(data.rooms) ? data.rooms : [];
     el.directoryMsg.textContent = "";
@@ -723,6 +779,7 @@ function enterRoom(room, relayOrigin) {
   showJoinError(null);
   app.room = room;
   app.relayOrigin = origin;
+  if (origin !== DEFAULT_RELAY_ORIGIN) hideQuotaWarning(); // custom relay: quota warning no longer applies
   app.currentVideoId = null;
   app.lastPacket = null;
   app.clockOffsetMs = 0;

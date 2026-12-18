@@ -14,6 +14,7 @@ import { takePendingInviteUrls } from './invite-buffer';
 import {
   deriveDirectoryKey,
   deriveRelayKey,
+  isPlatformDailyLimit429,
   isValidDirectoryTag,
   isValidVideoId,
   roomWsUrl,
@@ -29,6 +30,7 @@ import {
   type RoomStatus,
 } from './protocol';
 import {
+  DEFAULT_RELAY_ORIGIN,
   IPC,
   PLUGIN_VERSION,
   STREAM_MODE_OFFSET_S,
@@ -139,22 +141,31 @@ function extractVideoId(raw: unknown): string | null {
 
 async function readResponseError(res: Response): Promise<string> {
   try {
-    const text = await res.text();
-    if (!text) return '';
-    try {
-      const parsed: unknown = JSON.parse(text);
-      if (isRecord(parsed) && typeof parsed.error === 'string') {
-        return ` (${parsed.error})`;
-      }
-    } catch {
-      // Not JSON; include a short text snippet.
-    }
-    const trimmed = text.trim();
-    return trimmed.length > 0 ? ` (${trimmed.slice(0, 120)})` : '';
+    return formatResponseError(await res.text());
   } catch {
     return '';
   }
 }
+
+/** Formats an already-read error body into a short ` (detail)` suffix. */
+function formatResponseError(text: string): string {
+  if (!text) return '';
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (isRecord(parsed) && typeof parsed.error === 'string') {
+      return ` (${parsed.error})`;
+    }
+  } catch {
+    // Not JSON; include a short text snippet.
+  }
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? ` (${trimmed.slice(0, 120)})` : '';
+}
+
+/** Shown when the default community relay's Cloudflare Free quota is spent. */
+const QUOTA_ERROR =
+  'Community relay hit its daily free limit (resets 00:00 UTC). ' +
+  'Switch Relay origin in Settings or deploy your own free relay (see Setup Guide).';
 
 async function fetchWithTimeout(
   url: string,
@@ -362,10 +373,14 @@ async function fetchDirectoryFromOrigin(
       controllers,
     );
     if (!res.ok) {
+      const bodyText = await res.text().catch(() => '');
+      if (origin === DEFAULT_RELAY_ORIGIN && isPlatformDailyLimit429(res.status, bodyText)) {
+        return { ok: false, origin, error: QUOTA_ERROR };
+      }
       return {
         ok: false,
         origin,
-        error: `Directory request failed: HTTP ${res.status}${await readResponseError(res)}`,
+        error: `Directory request failed: HTTP ${res.status}${formatResponseError(bodyText)}`,
       };
     }
     const payload = parseDirectoryPayload(await res.json());
@@ -771,6 +786,11 @@ class SyncEngine {
     this.emitStatus(true);
   }
 
+  /** True when the engine talks to the default community relay. */
+  private isDefaultRelay(): boolean {
+    return this.relayOrigin === DEFAULT_RELAY_ORIGIN;
+  }
+
   private isApplyingRemote(): boolean {
     return (
       this.applyingRemote ||
@@ -1034,8 +1054,12 @@ class SyncEngine {
           throw new Error('Room is already claimed by a different host key.');
         }
         if (res.status !== 404) {
+          const bodyText = await res.text().catch(() => '');
+          if (this.isDefaultRelay() && isPlatformDailyLimit429(res.status, bodyText)) {
+            throw new Error(QUOTA_ERROR);
+          }
           throw new Error(
-            `Room state publish failed: HTTP ${res.status}${await readResponseError(res)}`,
+            `Room state publish failed: HTTP ${res.status}${formatResponseError(bodyText)}`,
           );
         }
       }
@@ -1066,8 +1090,12 @@ class SyncEngine {
         throw new Error('Room is already claimed by a different host key.');
       }
       if (!res.ok) {
+        const bodyText = await res.text().catch(() => '');
+        if (this.isDefaultRelay() && isPlatformDailyLimit429(res.status, bodyText)) {
+          throw new Error(QUOTA_ERROR);
+        }
         throw new Error(
-          `Room claim failed: HTTP ${res.status}${await readResponseError(res)}`,
+          `Room claim failed: HTTP ${res.status}${formatResponseError(bodyText)}`,
         );
       }
       // Drain the unread body so fetchWithTimeout releases its controller
@@ -1087,7 +1115,9 @@ class SyncEngine {
       }
     } catch (err) {
       if (epoch !== this.epoch) return;
-      this.fail(`Host relay error: ${errorMessage(err)}`);
+      const message = errorMessage(err);
+      // Keep the quota guidance unprefixed so the UI can render it as-is.
+      this.fail(message === QUOTA_ERROR ? message : `Host relay error: ${message}`);
     }
   }
 
@@ -1240,6 +1270,13 @@ class SyncEngine {
     );
     if (epoch !== this.epoch) return;
     if (res.status === 429) {
+      const bodyText = await res.text().catch(() => '');
+      if (this.isDefaultRelay() && isPlatformDailyLimit429(res.status, bodyText)) {
+        // Platform daily limit — backing off won't help until 00:00 UTC.
+        this.error = QUOTA_ERROR;
+        this.emitStatus(true);
+        return;
+      }
       this.error = 'Relay rate-limited (429) — backing off.';
       this.startHostPublishCooldown(res, epoch);
       this.emitStatus(true);
@@ -1333,12 +1370,19 @@ class SyncEngine {
         10_000,
         this.controllers,
       );
-      // Drain the unread body so fetchWithTimeout releases its controller
-      // instead of retaining it until engine stop.
-      await res.text().catch(() => undefined);
+      // Read the body once: it doubles as the platform-quota check and is
+      // drained so fetchWithTimeout releases its controller instead of
+      // retaining it until engine stop.
+      const bodyText = await res.text().catch(() => '');
       if (epoch !== this.epoch) return;
       if (res.ok) {
         this.directoryListed = shouldList;
+      } else if (
+        this.directoryOrigin === DEFAULT_RELAY_ORIGIN &&
+        isPlatformDailyLimit429(res.status, bodyText)
+      ) {
+        this.error = QUOTA_ERROR;
+        this.emitStatus();
       }
     } catch {
       // External directory check-in is best-effort.
@@ -1919,6 +1963,12 @@ class SyncEngine {
               this.listeners = body.listeners;
               this.emitStatus();
             }
+          } else if (this.isDefaultRelay() && pingRes.status === 429) {
+            const bodyText = await pingRes.text().catch(() => '');
+            if (isPlatformDailyLimit429(pingRes.status, bodyText)) {
+              this.error = QUOTA_ERROR;
+              this.emitStatus();
+            }
           }
         } catch {
           // Presence beacon is best-effort.
@@ -1947,8 +1997,13 @@ class SyncEngine {
       const t1 = Date.now();
       if (epoch !== this.epoch) return;
       if (!res.ok) {
+        const bodyText = await res.text().catch(() => '');
         this.connected = false;
-        this.error = `State fetch failed: HTTP ${res.status}${await readResponseError(res)}`;
+        if (this.isDefaultRelay() && isPlatformDailyLimit429(res.status, bodyText)) {
+          this.error = QUOTA_ERROR;
+        } else {
+          this.error = `State fetch failed: HTTP ${res.status}${formatResponseError(bodyText)}`;
+        }
         this.emitStatus();
         return;
       }

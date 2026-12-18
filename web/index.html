@@ -22,6 +22,12 @@
 
 <main>
 
+  <div id="quota-warning" class="banner banner-warn" hidden>
+    Community relay reached its daily free limit (resets at 00:00 UTC).
+    <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-beginner-friendly-guide" target="_blank" rel="noopener">Enter a custom relay below or deploy your own free Cloudflare relay in 3 minutes →</a>
+    <button id="quota-dismiss" class="banner-dismiss" type="button" aria-label="Dismiss quota warning">×</button>
+  </div>
+
   <!-- ================================================================ room -->
   <section id="room-view" hidden>
     <div class="card room-head-card">

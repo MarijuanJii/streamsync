@@ -7,6 +7,7 @@ import { createRenderer } from '@/utils';
 
 import {
   DIRECTORY_TAGS,
+  SELF_HOST_GUIDE_URL,
   type DirectoryEntry,
   type DirectoryPayload,
   type DirectoryTag,
@@ -862,6 +863,28 @@ function renderNowPlaying(s: EngineStatus | null): void {
   updateNowProgress();
 }
 
+/** True when a backend error is the community relay daily-quota message. */
+function isQuotaError(error: string): boolean {
+  return error.includes('daily free limit');
+}
+
+/**
+ * Renders an engine/directory error into `el`. Quota errors additionally get
+ * a quick link to the Self-Hosting Setup Guide so users can escape the
+ * community relay's daily free limit.
+ */
+function renderErrorWithGuideLink(el: HTMLElement, error: string): void {
+  el.textContent = error;
+  if (!isQuotaError(error)) return;
+  const link = document.createElement('a');
+  link.href = SELF_HOST_GUIDE_URL;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.className = 'ss-quota-link';
+  link.textContent = 'Open the Self-Hosting Setup Guide →';
+  el.appendChild(link);
+}
+
 function renderStatus(): void {
   if (!ui) return;
   const s = status;
@@ -937,7 +960,10 @@ function renderStatus(): void {
         `<div class="ss-status-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`,
     )
     .join('');
-  ui.errorLine.textContent = s.error ?? '';
+  ui.errorLine.textContent = '';
+  if (s.error) {
+    renderErrorWithGuideLink(ui.errorLine, s.error);
+  }
   ui.errorLine.style.display = s.error ? 'block' : 'none';
   renderNowPlaying(s);
   renderSuggestions(s);
@@ -980,7 +1006,7 @@ function renderDirectory(): void {
   if (directoryError) {
     const error = document.createElement('div');
     error.className = 'ss-empty ss-empty-error';
-    error.textContent = directoryError;
+    renderErrorWithGuideLink(error, directoryError);
     list.appendChild(error);
     return;
   }

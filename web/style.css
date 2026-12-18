@@ -432,6 +432,21 @@ details .relay-body { padding: 2px 12px 12px; }
 
 .banner a { color: var(--accent-strong); font-weight: 700; }
 
+.banner-dismiss {
+  float: right;
+  margin: -2px 0 0 10px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.05rem;
+  line-height: 1.4;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.banner-dismiss:hover { opacity: 1; }
+
 /* YouTube IFrame API minimum-viewport compliance: the shell keeps a 16/9
    ratio but never collapses below 210px tall on narrow screens. */
 .player-shell {
