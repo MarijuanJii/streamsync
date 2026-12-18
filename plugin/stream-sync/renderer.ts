@@ -8,6 +8,7 @@ import { createRenderer } from '@/utils';
 import {
   DIRECTORY_TAGS,
   SELF_HOST_GUIDE_URL,
+  isValidReaction,
   type DirectoryEntry,
   type DirectoryPayload,
   type DirectoryTag,
@@ -102,6 +103,13 @@ let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 let nowPlayingTimer: number | null = null;
 
 // ---------------------------------------------------------------------------
+// Live emoji reactions (v1.3)
+// ---------------------------------------------------------------------------
+
+/** Cap on simultaneously floating emojis over the Now Playing card. */
+const MAX_FLOATING_EMOJI = 24;
+
+// ---------------------------------------------------------------------------
 // VOD setlist recorder (Host mode)
 // ---------------------------------------------------------------------------
 
@@ -128,6 +136,8 @@ interface PanelUI {
   dot: HTMLElement;
   modeButtons: HTMLButtonElement[];
   nowCard: HTMLElement;
+  reactionBar: HTMLElement;
+  reactionOverlay: HTMLElement;
   npThumb: HTMLImageElement;
   npTitle: HTMLElement;
   npArtist: HTMLElement;
@@ -910,6 +920,51 @@ function resolveSuggestionRemote(id: string, action: 'play' | 'dismiss'): void {
     });
 }
 
+/** Send a reaction to the room via the backend (host or listener mode). */
+function sendReaction(emoji: string): void {
+  if (!ctx) return;
+  Promise.resolve(ctx.ipc.invoke(IPC.sendReaction, { emoji }))
+    .then((raw: unknown) => {
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) return;
+      showFeedback(
+        typeof result?.error === 'string'
+          ? result.error
+          : 'Could not send the reaction.',
+      );
+    })
+    .catch((err: unknown) => {
+      showFeedback(
+        `Reaction failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+}
+
+/** Handle a relay reaction broadcast forwarded by the backend. */
+function handleReaction(raw: unknown): void {
+  if (!isRecord(raw)) return;
+  if (!isValidReaction(raw.emoji)) return;
+  spawnFloatingEmoji(raw.emoji);
+}
+
+/** Spawn one float-up emoji over the Now Playing card (capped, self-removing). */
+function spawnFloatingEmoji(emoji: string): void {
+  if (!ui) return;
+  const overlay = ui.reactionOverlay;
+  while (overlay.children.length >= MAX_FLOATING_EMOJI) {
+    overlay.removeChild(overlay.firstElementChild!);
+  }
+  const span = document.createElement('span');
+  span.className = 'ss-floating-emoji';
+  span.textContent = emoji;
+  span.style.left = `${8 + Math.random() * 76}%`;
+  span.style.setProperty('--drift', `${((Math.random() * 2 - 1) * 36).toFixed(1)}px`);
+  span.addEventListener('animationend', () => {
+    span.remove();
+  });
+  overlay.appendChild(span);
+}
+
 /** Host suggestions card + listener suggest input; both driven purely by status. */
 function renderSuggestions(s: EngineStatus | null): void {
   if (!ui) return;
@@ -968,6 +1023,7 @@ function renderNowPlaying(s: EngineStatus | null): void {
   if (!ui) return;
   const live = s !== null && s.running && s.mode !== 'off';
   ui.nowCard.style.display = live ? '' : 'none';
+  ui.reactionBar.style.display = live ? '' : 'none';
   if (!live) return;
   ensureNowPlayingTimer();
 
@@ -1403,6 +1459,16 @@ function createPanel(): void {
           <button type="button" class="ss-button ss-small" data-el="npInvite" title="Copy room invite link">🔗 Invite</button>
           <button type="button" class="ss-button ss-small ss-snap" data-el="npSnap" title="Clear manual pause and re-sync to the host immediately" style="display:none">⏪ Snap back to Host</button>
         </div>
+        <div class="ss-reaction-overlay" data-el="reactionOverlay" aria-hidden="true"></div>
+      </div>
+
+      <div class="ss-section ss-reaction-bar" data-el="reactionBar" style="display:none">
+        <span class="ss-label ss-label-inline">React</span>
+        <button type="button" class="ss-reaction-btn" data-emoji="🔥" title="Send 🔥" aria-label="Send fire reaction">🔥</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="❤️" title="Send ❤️" aria-label="Send heart reaction">❤️</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="🙌" title="Send 🙌" aria-label="Send raised hands reaction">🙌</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="😂" title="Send 😂" aria-label="Send laughing reaction">😂</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="🎶" title="Send 🎶" aria-label="Send music notes reaction">🎶</button>
       </div>
 
       <div class="ss-section ss-suggestions-card" data-el="suggestionsCard" style="display:none">
@@ -1596,6 +1662,11 @@ function createPanel(): void {
       '[data-el="suggestionsList"]',
     ),
     suggestCard: requireEl<HTMLElement>(root, '[data-el="suggestCard"]'),
+    reactionBar: requireEl<HTMLElement>(root, '[data-el="reactionBar"]'),
+    reactionOverlay: requireEl<HTMLElement>(
+      root,
+      '[data-el="reactionOverlay"]',
+    ),
     suggestInput: requireEl<HTMLInputElement>(root, '[data-el="suggestInput"]'),
     displayNameInput: requireEl<HTMLInputElement>(
       root,
@@ -1650,6 +1721,14 @@ function createPanel(): void {
       );
     });
   });
+  for (const button of Array.from(
+    ui.reactionBar.querySelectorAll<HTMLButtonElement>('button[data-emoji]'),
+  )) {
+    button.addEventListener('click', () => {
+      const emoji = button.dataset.emoji;
+      if (emoji) sendReaction(emoji);
+    });
+  }
   ui.relayInput.addEventListener('change', () => {
     updateConfig({ relay: ui?.relayInput.value.trim() ?? '' });
   });
@@ -1842,6 +1921,9 @@ async function startRenderer(
       joinRandomRoom().catch(() => {});
     }
   });
+  context.ipc.on(IPC.reaction, (raw: unknown) => {
+    handleReaction(raw);
+  });
 
   try {
     const initial = (await context.ipc.invoke(IPC.getStatus)) as unknown;
@@ -1879,6 +1961,7 @@ function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
     IPC.requestSnapshot,
     IPC.applyRemote,
     IPC.openPanel,
+    IPC.reaction,
   ]) {
     context.ipc.removeAllListeners(channel);
   }

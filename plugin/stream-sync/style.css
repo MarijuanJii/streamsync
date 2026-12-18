@@ -395,6 +395,7 @@
    --------------------------------------------------------------------------- */
 
 .stream-sync-panel .ss-now-card {
+  position: relative;
   background: rgba(99, 102, 241, 0.07);
   border-radius: 0 0 10px 10px;
 }
@@ -503,6 +504,76 @@
   }
   50% {
     box-shadow: 0 0 0 4px rgba(251, 191, 36, 0);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Live emoji reactions (v1.3)
+   --------------------------------------------------------------------------- */
+
+.stream-sync-panel .ss-reaction-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stream-sync-panel .ss-label-inline {
+  margin-bottom: 0;
+  margin-right: 2px;
+}
+
+.stream-sync-panel .ss-reaction-btn {
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    transform 0.1s ease;
+}
+
+.stream-sync-panel .ss-reaction-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.stream-sync-panel .ss-reaction-btn:active {
+  transform: scale(0.9);
+}
+
+.stream-sync-panel .ss-reaction-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.stream-sync-panel .ss-floating-emoji {
+  position: absolute;
+  bottom: -6px;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: ss-emoji-float-up 2.6s ease-out forwards;
+}
+
+@keyframes ss-emoji-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(calc(var(--drift, 0px) * 0.2), -18px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift, 0px), -150px) scale(1);
   }
 }
 

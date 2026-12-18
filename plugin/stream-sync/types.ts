@@ -167,6 +167,8 @@ export const IPC = {
   snapToHost: 'stream-sync:snap-to-host',
   suggestTrack: 'stream-sync:suggest-track',
   resolveSuggestion: 'stream-sync:resolve-suggestion',
+  sendReaction: 'stream-sync:send-reaction',
+  reaction: 'stream-sync:reaction',
 } as const;
 
 /** A listener's track suggestion, held transiently for host review. */

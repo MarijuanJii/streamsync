@@ -7,6 +7,7 @@
  *   POST /rooms/:room/ping                -> { ok, listeners } poll fallback
  *   GET  /directory.json                  -> { v:1, updated_at, rooms:[...] }
  *   WS   { type:"suggest", video_id, title?, sender? } (opt-in per room)
+ *   WS   { type:"react", emoji, sender? } -> relay broadcasts { type:"reaction", ... }
  */
 "use strict";
 
@@ -34,6 +35,10 @@ function isPlatformDailyLimit429(status, bodyText) {
   } catch { /* Not JSON — a platform HTML/plain-text limit page. */ }
   return true;
 }
+
+// Mirrors ALLOWED_REACTIONS in shared/protocol.ts.
+const ALLOWED_REACTIONS = ["🔥", "❤️", "🙌", "😂", "🎶"];
+const REACTION_MIN_INTERVAL_MS = 1500;  // local send cooldown (relay enforces its own)
 
 const POLL_INTERVAL_MS = 3000;          // relay-side POLL_INTERVAL_MS
 const PING_INTERVAL_MS = 20000;         // RTT clock-sync cadence
@@ -163,6 +168,8 @@ const el = {
   quotaDismiss: $("quota-dismiss"),
   btnShare: $("btn-share"),
   btnLeave: $("btn-leave"),
+  reactionOverlay: $("reaction-overlay"),
+  reactionBar: $("reaction-bar"),
 };
 
 const app = {
@@ -274,6 +281,10 @@ function connectWs() {
 
     if (msg.type === "pong") {
       handlePong(msg);
+      return;
+    }
+    if (msg.type === "reaction") {
+      handleReaction(msg);
       return;
     }
     if (msg.type === "state" || typeof msg.video_id === "string") {
@@ -532,6 +543,52 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && app.wakeLock === null && el.btnWake.classList.contains("active")) {
     toggleWakeLock();
   }
+});
+
+/* ------------------------------------------------------------ reactions */
+
+let lastReactionSentAt = 0;
+
+/** Send a reaction over the room WS. Local cooldown mirrors the relay's. */
+function sendReaction(emoji) {
+  if (!ALLOWED_REACTIONS.includes(emoji)) return;
+  if (!app.ws || app.ws.readyState !== WebSocket.OPEN) return;
+  const now = Date.now();
+  if (now - lastReactionSentAt < REACTION_MIN_INTERVAL_MS) return; // local cooldown
+  lastReactionSentAt = now;
+  const msg = { type: "react", emoji };
+  const nick = el.suggestNick.value.trim().slice(0, 32);
+  if (nick) msg.sender = nick;
+  try {
+    app.ws.send(JSON.stringify(msg));
+  } catch { /* socket closing; ignore */ }
+}
+
+/** Spawn a floating emoji over the player when a reaction arrives. */
+function handleReaction(msg) {
+  const emoji = typeof msg.emoji === "string" ? msg.emoji : "";
+  if (!ALLOWED_REACTIONS.includes(emoji)) return;
+  spawnFloatingEmoji(emoji);
+}
+
+function spawnFloatingEmoji(emoji) {
+  const overlay = el.reactionOverlay;
+  if (!overlay) return;
+  // Cap concurrent floaters so bursts don't pile up DOM nodes.
+  while (overlay.childElementCount >= 24) overlay.removeChild(overlay.firstElementChild);
+
+  const span = document.createElement("span");
+  span.className = "floating-emoji";
+  span.textContent = emoji;
+  // Random horizontal offset + drift so repeated reactions don't overlap.
+  span.style.left = (8 + Math.random() * 76) + "%";
+  span.style.setProperty("--drift", ((Math.random() - 0.5) * 120).toFixed(0) + "px");
+  overlay.appendChild(span);
+  span.addEventListener("animationend", () => span.remove());
+}
+
+el.reactionBar.querySelectorAll(".reaction-btn").forEach((btn) => {
+  btn.addEventListener("click", () => sendReaction(btn.dataset.emoji));
 });
 
 /* ------------------------------------------------------ YouTube IFrame */

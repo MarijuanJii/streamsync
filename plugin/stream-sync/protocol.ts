@@ -136,6 +136,39 @@ export interface SuggestionForward {
   received_at: number;
 }
 
+// ---------------------------------------------------------------------------
+// Live emoji reactions (v1.3): broadcast to every socket in the room
+// ---------------------------------------------------------------------------
+
+/** The only emojis clients may send as live reactions. */
+export const ALLOWED_REACTIONS = ['🔥', '❤️', '🙌', '😂', '🎶'] as const;
+
+export type AllowedReaction = (typeof ALLOWED_REACTIONS)[number];
+
+const ALLOWED_REACTION_SET: ReadonlySet<string> = new Set(ALLOWED_REACTIONS);
+
+/** True when `emoji` is one of the allowed reaction emojis. */
+export function isValidReaction(emoji: unknown): emoji is AllowedReaction {
+  return typeof emoji === 'string' && ALLOWED_REACTION_SET.has(emoji);
+}
+
+/** Client WebSocket → relay: send a live emoji reaction to the room. */
+export interface ReactMessage {
+  type: 'react';
+  emoji: string;
+  /** Optional sender display name (relay sanitizes, max 32 chars). */
+  sender?: string;
+}
+
+/** Relay → every room WebSocket: a live emoji reaction from someone in the room. */
+export interface ReactionBroadcast {
+  type: 'reaction';
+  emoji: string;
+  /** Sanitized sender display name (omitted when the sender was anonymous). */
+  sender?: string;
+  ts: number;
+}
+
 /** Reason reported to hosts on `track_change` / `play` / `pause` / `seek` / keepalive. */
 export type PublishReason =
   | 'track_change'

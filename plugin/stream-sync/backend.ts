@@ -16,6 +16,7 @@ import {
   deriveRelayKey,
   isPlatformDailyLimit429,
   isValidDirectoryTag,
+  isValidReaction,
   isValidVideoId,
   roomWsUrl,
   sha256OfKey,
@@ -74,6 +75,8 @@ const WS_OPEN = 1;
 const MAX_PENDING_SUGGESTIONS = 10;
 /** Overall deadline for suggestTrack's optional oembed/watch metadata lookup. */
 const SUGGEST_META_TIMEOUT_MS = 6_000;
+/** Local reaction send cooldown (the relay enforces its own 1.5s limit). */
+const REACTION_MIN_INTERVAL_MS = 1_500;
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -485,6 +488,9 @@ class SyncEngine {
   private tickInFlight = false;
   private lastLoadVideoId: string | null = null;
   private lastLoadAt = 0;
+
+  /** Last reaction send (ms), shared by host and listener sockets. */
+  private lastReactAt = 0;
 
   private statusTimer: ReturnType<typeof setTimeout> | null = null;
   private lastStatusSentAt = 0;
@@ -1546,6 +1552,10 @@ class SyncEngine {
         }
         return;
       }
+      if (parsed.type === 'reaction') {
+        this.forwardReaction(parsed);
+        return;
+      }
       if (parsed.type !== 'suggestion') return;
       const id = parsed.id;
       const videoId = parsed.video_id;
@@ -1753,6 +1763,70 @@ class SyncEngine {
   }
 
   // -------------------------------------------------------------------------
+  // Live emoji reactions (v1.3): send in host or listener mode, receive in
+  // both and forward to the renderer for the floating-emoji animation.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Sends a reaction over whichever room socket this engine owns (host:
+   * hostWs, listener: ws). The relay validates the emoji, rate-limits per
+   * socket and broadcasts to every socket in the room. Reactions may be
+   * anonymous: an empty sender is simply omitted.
+   */
+  sendReaction(raw: unknown): { ok: boolean; error?: string } {
+    if (!this.running) {
+      return { ok: false, error: 'Engine is not running.' };
+    }
+    const payload = isRecord(raw) ? raw : { emoji: raw };
+    const emoji = payload.emoji;
+    if (!isValidReaction(emoji)) {
+      return { ok: false, error: 'That reaction is not allowed.' };
+    }
+    const ws = this.mode === 'host' ? this.hostWs : this.ws;
+    if (!ws || ws.readyState !== WS_OPEN) {
+      return { ok: false, error: 'Not connected to the relay yet.' };
+    }
+    const now = Date.now();
+    if (now - this.lastReactAt < REACTION_MIN_INTERVAL_MS) {
+      return { ok: false, error: 'Slow down — one reaction at a time.' };
+    }
+    this.lastReactAt = now;
+
+    const rawSender =
+      typeof payload.sender === 'string'
+        ? payload.sender.trim()
+        : this.config.displayName.trim();
+    const sender = rawSender.slice(0, 32);
+    try {
+      ws.send(
+        JSON.stringify({
+          type: 'react',
+          emoji,
+          ...(sender.length > 0 ? { sender } : {}),
+        }),
+      );
+    } catch {
+      return { ok: false, error: 'Could not send the reaction.' };
+    }
+    return { ok: true };
+  }
+
+  /** Validates an incoming relay reaction broadcast and forwards it to the renderer. */
+  private forwardReaction(parsed: Record<string, unknown>): void {
+    const emoji = parsed.emoji;
+    if (!isValidReaction(emoji)) return;
+    const sender =
+      typeof parsed.sender === 'string' && parsed.sender.trim().length > 0
+        ? parsed.sender.trim().slice(0, 32)
+        : null;
+    try {
+      this.ctx.ipc.send(IPC.reaction, { emoji, sender });
+    } catch {
+      // Renderer may be gone during shutdown.
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Listener mode: WebSocket + 3s polling fallback, RTT sync, drift control
   // -------------------------------------------------------------------------
 
@@ -1859,6 +1933,10 @@ class SyncEngine {
           if (actions.length > 0)
             this.dispatchRemote(actions, epoch).catch(() => {});
         }
+        return;
+      }
+      if (parsed.type === 'reaction') {
+        this.forwardReaction(parsed);
         return;
       }
       const packet = parseRoomPacket(parsed);
@@ -2536,6 +2614,14 @@ export const backend = createBackend<object, StreamSyncConfig>({
           error: 'Engine is not running.',
         },
     );
+    ctx.ipc.handle(
+      IPC.sendReaction,
+      (raw: unknown) =>
+        engine?.sendReaction(raw) ?? {
+          ok: false,
+          error: 'Engine is not running.',
+        },
+    );
 
     app.on('second-instance', onSecondInstance);
     app.on('open-url', onOpenUrl);
@@ -2563,6 +2649,7 @@ export const backend = createBackend<object, StreamSyncConfig>({
     ctx.ipc.removeHandler(IPC.fetchDirectory);
     ctx.ipc.removeHandler(IPC.suggestTrack);
     ctx.ipc.removeHandler(IPC.resolveSuggestion);
+    ctx.ipc.removeHandler(IPC.sendReaction);
   },
 
   onConfigChange(newConfig) {

@@ -4,7 +4,7 @@
  *   POST /rooms/:room/claim       — claim a room with a host-key hash
  *   POST /rooms/:room/state       — host publish (Bearer <relay_key>)
  *   GET  /rooms/:room/state.json  — polling / fallback reads
- *   GET  /rooms/:room/ws          — WebSocket Hibernation + RTT ping/pong + suggestions
+ *   GET  /rooms/:room/ws          — WebSocket Hibernation + RTT ping/pong + suggestions + reactions
  *   POST /rooms/:room/ping        — polling-listener presence bucket
  *   POST /directory/checkin       — Community Relay directory heartbeat
  *   GET  /directory.json          — public directory payload (cached 15s)
@@ -16,6 +16,7 @@ import {
   RELAY_VERSION,
   deriveRelayKey,
   isValidDirectoryTag,
+  isValidReaction,
   isValidVideoId,
   sha256OfKey,
   validDirectoryTag,
@@ -25,6 +26,7 @@ import {
   type DirectoryPayload,
   type DirectoryTag,
   type HostStatePublish,
+  type ReactionBroadcast,
   type RoomMode,
   type RoomStatePacket,
   type RelayTier,
@@ -43,6 +45,7 @@ const POLL_BUCKET_MS = 90_000; // write at most once per listener per 90s bucket
 const DIRECTORY_TTL_MS = 90_000; // directory entries refreshed on heartbeat/publish
 const DIRECTORY_DO_NAME = "directory";
 const SUGGEST_MIN_INTERVAL_MS = 15_000; // max one listener suggestion per socket per 15s
+const REACTION_MIN_INTERVAL_MS = 1_500; // max one live emoji reaction per socket per 1.5s
 
 // Minimal structural types for the DO APIs we use (avoids a hard dependency
 // on @cloudflare/workers-types for `tsc --noEmit` in a bare checkout).
@@ -162,6 +165,8 @@ interface RoomSocketAttachment {
   role?: "host" | "listener";
   /** Timestamp of this socket's last accepted suggestion (rate limiting). */
   last_suggest_at?: number;
+  /** Timestamp of this socket's last accepted reaction (rate limiting). */
+  last_react_at?: number;
 }
 
 function randomSuggestionId(): string {
@@ -183,6 +188,21 @@ function sanitizeSender(sender: unknown): string {
     .trim()
     .slice(0, 24);
   return cleaned.length > 0 ? cleaned : "Listener";
+}
+
+/**
+ * Sanitize an optional reaction sender: strip control and format characters,
+ * collapse whitespace, cap at 32 chars. Returns null when missing or empty
+ * after sanitizing — reactions may be anonymous.
+ */
+function sanitizeReactionSender(sender: unknown): string | null {
+  if (typeof sender !== "string") return null;
+  const cleaned = sender
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 32);
+  return cleaned.length > 0 ? cleaned : null;
 }
 
 export class RoomDurableObject {
@@ -617,6 +637,7 @@ export class RoomDurableObject {
       connected_at: Date.now(),
       role: "listener",
       last_suggest_at: 0,
+      last_react_at: 0,
     };
     server.serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: pair[0] } as unknown as ResponseInit);
@@ -637,6 +658,7 @@ export class RoomDurableObject {
       video_id?: unknown;
       title?: unknown;
       sender?: unknown;
+      emoji?: unknown;
     };
     try {
       parsed = JSON.parse(text) as typeof parsed;
@@ -660,6 +682,8 @@ export class RoomDurableObject {
     }
     if (parsed.type === "suggest") {
       this.handleSuggest(ws, parsed.video_id, parsed.title, parsed.sender);
+    } else if (parsed.type === "react") {
+      this.handleReact(ws, parsed.emoji, parsed.sender);
     }
   }
 
@@ -731,6 +755,36 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
       hostSocket.send(JSON.stringify(forward));
     } catch {
       // Host socket died between lookup and send; suggestion is dropped.
+    }
+  }
+
+  /**
+   * Live emoji reaction (v1.3): validate the emoji against ALLOWED_REACTIONS,
+   * rate-limit (1 per 1.5s per socket — bursts are silently ignored), then
+   * broadcast to every socket in the room (host and listeners alike).
+   * Never persisted; reactions do not require a live host or opt-in.
+   */
+  private handleReact(ws: WebSocketLike, emoji: unknown, sender: unknown): void {
+    if (!isValidReaction(emoji)) return;
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (!att) return;
+
+    const now = Date.now();
+    if (now - (att.last_react_at ?? 0) < REACTION_MIN_INTERVAL_MS) return; // rate limited
+    att.last_react_at = now;
+    ws.serializeAttachment(att);
+
+    const broadcast: ReactionBroadcast = { type: "reaction", emoji, ts: now };
+    const cleanedSender = sanitizeReactionSender(sender);
+    if (cleanedSender !== null) broadcast.sender = cleanedSender;
+
+    const payload = JSON.stringify(broadcast);
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        socket.send(payload);
+      } catch {
+        // Socket died mid-broadcast; the remaining sockets still get it.
+      }
     }
   }
 

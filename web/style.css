@@ -550,6 +550,64 @@ details .relay-body { padding: 2px 12px 12px; }
   margin-top: 12px;
 }
 
+/* ------------------------------------------------------------ reactions */
+
+.reaction-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.reaction-btn {
+  flex: 1;
+  padding: 9px 0;
+  font-size: 1.3rem;
+  line-height: 1;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.reaction-btn:hover { background: rgba(124, 108, 255, 0.16); }
+.reaction-btn:active { transform: scale(0.92); }
+
+/* Floating emoji overlay: sits above the player iframe, ignores pointer
+   events so it never blocks playback controls. */
+.reaction-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4; /* below #unlock-overlay (5), above the iframe */
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.floating-emoji {
+  position: absolute;
+  bottom: 8px;
+  font-size: 1.9rem;
+  line-height: 1;
+  will-change: transform, opacity;
+  animation: emoji-float-up 2.6s ease-out forwards;
+}
+
+@keyframes emoji-float-up {
+  0% {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0;
+  }
+  12% {
+    transform: translate(calc(var(--drift, 0px) * 0.15), -12%) scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--drift, 0px), -340%) scale(1);
+    opacity: 0;
+  }
+}
+
 /* -------------------------------------------------------------- suggest */
 
 .suggest-card form .btn-primary {
