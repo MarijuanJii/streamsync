@@ -392,13 +392,13 @@ function syncToPacket(p, forceSeek) {
       if (app.player.getPlaybackRate && app.player.getPlaybackRate() !== 1) app.player.setPlaybackRate(1);
       const cur = app.player.getCurrentTime ? app.player.getCurrentTime() : target;
       if (Number.isFinite(cur) && (forceSeek || Math.abs(cur - target) > 1.5)) app.player.seekTo(target, true);
-      if (!app.player.getPlayerState || app.player.getPlayerState() !== YT.PlayerState.PAUSED) app.player.pauseVideo();
+      if (!app.player.getPlayerState || app.player.getPlayerState() !== (window.YT?.PlayerState?.PAUSED ?? 2)) app.player.pauseVideo();
     } catch {}
     el.driftStatus.textContent = p.status === "ad_break" ? "Host on ad break" : "Host paused";
     return;
   }
   try {
-    if (app.player.getPlayerState && app.player.getPlayerState() !== YT.PlayerState.PLAYING) app.player.playVideo();
+    if (app.player.getPlayerState && app.player.getPlayerState() !== (window.YT?.PlayerState?.PLAYING ?? 1)) app.player.playVideo();
   } catch {}
 
   let current;
@@ -563,7 +563,7 @@ setInterval(() => {
   el.progressFill.style.width = dur ? Math.min(100, (pos / dur) * 100) + "%" : "0%";
 
   // Periodic drift check while the track is playing.
-  if (app.player && app.ytReady && p.is_playing !== false) syncToPacket(p, app.snapRequested);
+  if (app.player && app.ytReady) syncToPacket(p, app.snapRequested);
   app.snapRequested = false;
 }, 500);
 
