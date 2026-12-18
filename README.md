@@ -8,6 +8,35 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Listener** — subscribes to the room and mirrors the host's state, correcting clock drift.
 - **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
 
+## Self-Hosting Your Own Cloudflare Relay (Free or Paid)
+
+By default, StreamSync connects to the shared free community relay (`https://streamsync-relay.streamsync-app.workers.dev`). **If you are hosting large streams, public rooms, or Discord watch-parties, spinning up your own private Cloudflare relay takes ~2 minutes** and keeps your rooms independent from shared daily quotas.
+
+### Which Cloudflare Plan Should You Choose?
+
+| Plan | Cost | Daily / Monthly Limits | Best For |
+| :--- | :--- | :--- | :--- |
+| **Workers Free** (`RELAY_TIER = "free"`) | **$0 / mo** | 100,000 requests/day; SQLite Durable Objects (100k reads + 50k writes/day) | Personal friend groups & small rooms (automatically shifts busy rooms to HTTP polling to stay inside free limits) |
+| **Workers Paid** (`RELAY_TIER = "paid"`) | **$5 / mo** | 10M requests/month included + high Durable Object throughput | Streamers, public directory hubs & large rooms (keeps rooms on low-latency WebSockets without polling fallback) |
+
+### 4-Step Setup Guide
+
+1. **Create a free Cloudflare account** at https://dash.cloudflare.com/sign-up (includes a free `*.workers.dev` subdomain—no custom domain needed).
+2. **Clone this repo and install Wrangler dependencies:**
+   ```bash
+   git clone https://github.com/MarijuanJii/streamsync.git
+   cd streamsync/relay
+   npm install
+   ```
+3. *(Optional)* **Switch to Paid Tier:** If you subscribe to Workers Paid ($5/mo), open `relay/wrangler.jsonc` and change `"RELAY_TIER": "free"` to `"RELAY_TIER": "paid"`.
+4. **Log in and deploy to Cloudflare's edge:**
+```bash
+npx wrangler login
+npx wrangler deploy
+```
+Wrangler automatically creates the SQLite Durable Objects (`RoomDurableObject` and `DirectoryDurableObject`) and outputs your personal relay URL (`https://streamsync-relay.<your-subdomain>.workers.dev`).
+5. **Connect StreamSync to your relay:** Paste your new `*.workers.dev` URL into **Relay origin** (and **Directory relay**) in StreamSync's panel—every invite link you copy will automatically include your custom relay URL.
+
 ## Repository layout
 
 | Path | What it is |
@@ -39,27 +68,6 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 6. **Live Now Playing & Controls** — shows the active track cover, progress bar, listener count badge (`🎧 N listening`), **Play/Pause**, **Mute**, **Invite**, and an auto-hiding **Snap back to Host** recovery button whenever paused or out of sync.
 7. **Listener Track Suggestions** — hosts can toggle **Allow Listener Suggestions** so connected listeners can suggest YouTube Music tracks (with an optional nickname) for 1-click **Play Now** or dismissal.
 8. **1-Click Deep Links** — opening a `pear://join?...` or `youtubemusic://join?...` URI launches Pear Desktop directly into Listener mode on that room.
-
-## Community relay deploy
-
-The relay is a single Cloudflare Worker with two Durable Object bindings
-(`ROOMS` for rooms, `DIRECTORY` for the public directory). From the repo root:
-
-```sh
-cd relay
-npx wrangler deploy
-```
-
-`relay/wrangler.jsonc` already enables `workers_dev`, so after deploying you get
-the default origin used by the plugin and bridge:
-
-```
-https://streamsync-relay.streamsync-app.workers.dev
-```
-
-Two SQLite-class migrations (v1 `RoomDurableObject`, v2 `DirectoryDurableObject`)
-are applied automatically on deploy. For local development run
-`npx wrangler dev` and use `http://127.0.0.1:8787` as the relay origin.
 
 ## Bridge CLI (Phase 1)
 
