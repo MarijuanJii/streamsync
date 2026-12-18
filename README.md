@@ -7,6 +7,17 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Host** — publishes playback state (track changes, play/pause, seeks) to a relay room.
 - **Listener** — subscribes to the room and mirrors the host's state, correcting clock drift.
 - **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
+- **Web & Mobile PWA** — iOS, Android, and desktop browser listeners can join any room at [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev).
+
+## Web & Mobile PWA Companion (iOS, Android, & Web)
+
+Friends without Pear Desktop—or listeners on iPhone, iPad, or Android—can join any public or private room directly in their browser or install StreamSync as a standalone app:
+
+- **Live Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
+- **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
+- **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
+- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, and two-way **Track Suggestions**.
+- **Self-Hosting:** Deploy the static `web/` directory to Cloudflare Workers Static Assets with `npx -y wrangler deploy --name streamsync-web --assets web --compatibility-date 2026-12-01`.
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
@@ -62,7 +73,8 @@ Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Dire
 | `relay/` | Cloudflare Worker relay + Durable Object rooms and directory (`wrangler.jsonc`) |
 | `bridge/src/index.ts` | Phase 1 CLI bridge that talks to Pear Desktop's local API server |
 | `shared/protocol.ts` | Wire protocol shared by plugin, relay, and bridge (SPEC.md §4A) |
-| `docs/index.html` | GitHub Pages invite redirect page (`?room=<id>&relay=<origin>`) |
+| `web/` | Installable iOS, Android, and desktop web listener PWA (`https://streamsync-web.streamsync-app.workers.dev`) |
+| `docs/index.html` | GitHub Pages invite landing page (`?room=<id>&relay=<origin>`) |
 
 ## Plugin (recommended)
 
@@ -120,7 +132,7 @@ passed with `--pear-token` or the `PEAR_API_TOKEN` / `PEAR_TOKEN` environment va
 
 `docs/index.html` is a self-contained static page intended for GitHub Pages (or any
 static host). It reads `?room=` and `?relay=`, validates both against the same rules
-the plugin uses, attempts a `pear://join?...` deep link into Pear Desktop, and falls
+the plugin uses, offers a 1-tap **Listen in Web / PWA** button alongside a `pear://join?...` deep link into Pear Desktop, and falls
 back to Copy Room ID / Copy Relay Origin buttons with manual setup instructions.
 
 Invite links use the canonical domain `streamsync.app`; point that domain (or the
