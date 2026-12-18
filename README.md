@@ -29,7 +29,16 @@ By default, StreamSync uses a shared community relay (`https://streamsync-relay.
 - **Workers Free ($0/month):** Includes 100,000 requests/day and SQLite Durable Objects. Great for friend groups and small rooms (automatically uses HTTP polling if a room gets busy).
 - **Workers Paid ($5/month):** Includes 10M requests/month. Best for large streams and public rooms (keeps everyone on real-time WebSockets).
 
-### Step-by-Step Setup (Windows, macOS, & Linux)
+### Option A: 1-Click Browser Deploy (Easiest — No Terminal or Downloads)
+
+1. **Sign up / log in first:** Create a free Cloudflare account at [cloudflare.com](https://cloudflare.com) (and claim your free `*.workers.dev` subdomain when prompted).
+2. **Deploy in 1 click:** Once logged in, click the button below and follow the prompts—Cloudflare automatically clones the relay and provisions the SQLite Durable Objects:
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MarijuanJii/streamsync/tree/main/relay)
+
+3. **Connect StreamSync:** Copy your new `https://streamsync-relay.<your-name>.workers.dev` URL and paste it into **Relay origin** (and **Directory relay**) inside StreamSync.
+
+### Option B: Terminal Deploy (Windows, macOS, & Linux)
 
 #### 1. Install Prerequisites
 - **Node.js (Required):** Download and install the LTS version from [nodejs.org](https://nodejs.org).
