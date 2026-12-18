@@ -1393,7 +1393,7 @@ class SyncEngine {
    * video id and sends it over the room socket. The relay validates,
    * rate-limits and forwards to the host only.
    */
-  suggestTrack(raw: unknown): { ok: boolean; error?: string } {
+  async suggestTrack(raw: unknown): Promise<{ ok: boolean; error?: string }> {
     if (!this.running || this.mode !== "listener") {
       return { ok: false, error: "Suggestions are only available in Listener mode." };
     }
@@ -1401,19 +1401,37 @@ class SyncEngine {
     if (!ws || ws.readyState !== WS_OPEN) {
       return { ok: false, error: "Not connected to the relay yet." };
     }
-    const videoId = extractVideoId(raw);
+    const payload = isRecord(raw) ? raw : { input: raw };
+    const videoId = extractVideoId(payload.input ?? raw);
     if (!videoId) {
       return {
         ok: false,
         error: "Enter a YouTube Music link or an 11-character video ID.",
       };
     }
+    const rawSender =
+      typeof payload.sender === "string" ? payload.sender.trim() : this.config.displayName.trim();
+    const displayName = rawSender.slice(0, 24);
+    let title: string | undefined;
     try {
-      const displayName = this.config.displayName.trim();
+      const res = await fetch(
+        `https://youtube.com{encodeURIComponent(`https://youtube.com{videoId}`)}&format=json`,
+      );
+      if (res.ok) {
+        const meta = (await res.json()) as { title?: unknown };
+        if (typeof meta.title === "string" && meta.title.trim().length > 0) {
+          title = meta.title.trim().slice(0, 120);
+        }
+      }
+    } catch {
+      // Optional metadata lookup; fall back to videoId if unavailable.
+    }
+    try {
       ws.send(
         JSON.stringify({
           type: "suggest",
           video_id: videoId,
+          ...(title ? { title } : {}),
           ...(displayName.length > 0 ? { sender: displayName } : {}),
         }),
       );
@@ -1446,10 +1464,20 @@ class SyncEngine {
     const [suggestion] = this.suggestions.splice(index, 1);
     this.emitStatus(true);
     if (action === "play" && suggestion) {
+      const ep = this.epoch;
       void this.dispatchRemote(
-        [{ type: "load", videoId: suggestion.videoId, startSeconds: 0 }],
-        this.epoch,
-      );
+        [
+          { type: "load", videoId: suggestion.videoId, startSeconds: 0 },
+          { type: "rate", rate: 1 },
+          { type: "play" },
+        ],
+        ep,
+      ).then(async () => {
+        await new Promise((r) => setTimeout(r, 700));
+        if (ep !== this.epoch || !this.running) return;
+        await this.requestSnapshot(500);
+        this.emitStatus(true);
+      });
     }
     return { ok: true };
   }
