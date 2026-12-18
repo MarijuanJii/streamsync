@@ -1414,9 +1414,9 @@ class SyncEngine {
     const displayName = rawSender.slice(0, 24);
     let title: string | undefined;
     try {
+      const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
       const res = await fetch(
-        "https://youtube.com" +
-        `https://www.youtube.com/oembed?format=json&url=` + encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`),
+        `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watchUrl)}`,
       );
       if (res.ok) {
         const meta = (await res.json()) as { title?: unknown; author_name?: unknown };
@@ -1427,6 +1427,19 @@ class SyncEngine {
               ? meta.author_name.replace(/\s*-\s*Topic$/i, "").trim()
               : "";
           title = (author.length > 0 ? `${songTitle} — ${author}` : songTitle).slice(0, 120);
+        }
+      }
+      if (!title) {
+        const pageRes = await fetch(watchUrl);
+        if (pageRes.ok) {
+          const html = await pageRes.text();
+          const m = /<title>([^<]+)<\/title>/i.exec(html);
+          if (m?.[1]) {
+            const cleaned = m[1].replace(/\s*-\s*YouTube\s*$/i, "").trim();
+            if (cleaned.length > 0 && cleaned.toLowerCase() !== "youtube") {
+              title = cleaned.slice(0, 120);
+            }
+          }
         }
       }
     } catch {
