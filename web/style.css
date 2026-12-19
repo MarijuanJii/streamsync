@@ -612,12 +612,16 @@ details .relay-body { padding: 2px 12px 12px; }
 
 .reaction-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
 
+/* Nine reactions wrap cleanly on narrow screens: ~5 per row, growing to
+   fill each row evenly. */
 .reaction-btn {
-  flex: 1;
+  flex: 1 1 calc(20% - 8px);
+  min-width: 44px;
   padding: 9px 0;
   font-size: 1.3rem;
   line-height: 1;

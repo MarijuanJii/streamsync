@@ -16,7 +16,48 @@
 const DEFAULT_RELAY_ORIGIN = "https://streamsync-relay.streamsync-app.workers.dev";
 const ROOM_ID_RE = /^[a-z0-9_-]{3,32}$/;
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
-const DIRECTORY_TAGS = ["chill", "synthwave", "hip-hop", "metal", "indie", "electronic", "study", "variety"];
+// Mirrors DIRECTORY_TAGS in shared/protocol.ts.
+const DIRECTORY_TAGS = ["chill", "lofi", "synthwave", "hiphop", "pop", "rock", "metal", "electronic", "indie", "jazz", "classical", "gaming", "phonk", "variety"];
+
+// Mirrors tagLabel() in plugin/stream-sync/types.ts: clean labels with a subtle icon.
+const TAG_LABELS = new Map([
+  ["chill", "🎧 Chill"],
+  ["lofi", "📚 Lo-fi / Study"],
+  ["synthwave", "🌆 Synthwave"],
+  ["hiphop", "🎤 Hip-Hop"],
+  ["pop", "✨ Pop"],
+  ["rock", "🎸 Rock"],
+  ["metal", "🤘 Metal"],
+  ["electronic", "🎛️ Electronic"],
+  ["indie", "🌿 Indie"],
+  ["jazz", "🎷 Jazz / Soul"],
+  ["classical", "🎻 Classical"],
+  ["gaming", "🎮 Gaming / OST"],
+  ["phonk", "🔊 Phonk / Bass"],
+  ["variety", "🎲 Variety"],
+]);
+
+// Legacy directory slugs from before the tag expansion. Rooms listed with an
+// old tag keep it in directory.json until their host re-checks in, so map
+// them onto the current tags for filtering and display.
+const LEGACY_DIRECTORY_TAGS = new Map([
+  ["study", "lofi"],
+  ["hip-hop", "hiphop"],
+  ["hip hop", "hiphop"],
+  ["hip_hop", "hiphop"],
+]);
+
+function normalizeDirectoryTag(tag) {
+  return typeof tag === "string" ? (LEGACY_DIRECTORY_TAGS.get(tag) ?? tag) : tag;
+}
+
+function tagLabelFor(tag) {
+  const normalized = normalizeDirectoryTag(tag);
+  const label = typeof normalized === "string" ? TAG_LABELS.get(normalized) : undefined;
+  if (label) return label;
+  const spaced = String(normalized ?? "").replace(/-/g, " ");
+  return spaced.length > 0 ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : spaced;
+}
 
 // Mirrors isPlatformDailyLimit429 in shared/protocol.ts: true when a 429 is
 // the hosting platform's daily limit (Cloudflare Workers Free quota, error
@@ -37,7 +78,7 @@ function isPlatformDailyLimit429(status, bodyText) {
 }
 
 // Mirrors ALLOWED_REACTIONS in shared/protocol.ts.
-const ALLOWED_REACTIONS = ["🔥", "❤️", "🙌", "😂", "🎶"];
+const ALLOWED_REACTIONS = ["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"];
 const REACTION_MIN_INTERVAL_MS = 1500;  // local send cooldown (relay enforces its own)
 
 const POLL_INTERVAL_MS = 3000;          // relay-side POLL_INTERVAL_MS
@@ -987,7 +1028,7 @@ async function loadDirectory() {
 
 function renderDirectory() {
   let rooms = app.directoryRooms.slice();
-  if (app.activeTag) rooms = rooms.filter((r) => r.tag === app.activeTag);
+  if (app.activeTag) rooms = rooms.filter((r) => normalizeDirectoryTag(r.tag) === app.activeTag);
   if (app.sortBy === "popular") {
     rooms.sort((a, b) => (b.listeners || 0) - (a.listeners || 0));
   } else {
@@ -1027,7 +1068,7 @@ function renderDirectory() {
     if (room.tag) {
       const tag = document.createElement("span");
       tag.className = "tag-chip";
-      tag.textContent = room.tag;
+      tag.textContent = tagLabelFor(room.tag);
       meta.appendChild(tag);
     }
     const status = document.createElement("span");
@@ -1078,7 +1119,7 @@ function renderTagChips() {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "chip" + (app.activeTag === tag ? " active" : "");
-    chip.textContent = tag;
+    chip.textContent = tagLabelFor(tag);
     chip.addEventListener("click", () => { app.activeTag = tag; renderTagChips(); renderDirectory(); });
     el.tagChips.appendChild(chip);
   }
@@ -1144,11 +1185,8 @@ function leaveRoom() {
   stopVolumeRamp();
   resetStreamUI();
   el.duckBadge.hidden = true;
-  if (app.player) {
-    try { app.player.destroy(); } catch { /* ignore */ }
-    app.player = null;
-    app.ytReady = false;
-    $("yt-player").innerHTML = "";
+  if (app.player && app.ytReady) {
+    try { app.player.stopVideo(); } catch { /* ignore */ }
   }
   el.roomView.hidden = true;
   el.lobbyView.hidden = false;
