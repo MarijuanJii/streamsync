@@ -129,6 +129,18 @@ let vodRecordStartedAt = 0;
 // Key of the last recorded state so only genuine transitions are captured.
 let lastVodKey: string | null = null;
 
+// ---------------------------------------------------------------------------
+// v1.5 host volume sync + audio ducking
+// ---------------------------------------------------------------------------
+
+/** Unducked local volume captured when a host duck fade starts. */
+let duckBaseVolume: number | null = null;
+/** Listener ceiling captured when "Follow Host Volume" is enabled. */
+let followBaseVolume: number | null = null;
+/** Last applied listener follow target (avoids restarting the ramp). */
+let lastFollowTarget: number | null = null;
+let volumeRampTimer: ReturnType<typeof setInterval> | null = null;
+
 interface PanelUI {
   root: HTMLElement;
   body: HTMLElement;
@@ -166,6 +178,15 @@ interface PanelUI {
   allowSuggestions: HTMLInputElement;
   allowQueue: HTMLInputElement;
   autoPlayQueue: HTMLInputElement;
+  syncHostVolume: HTMLInputElement;
+  duckLevelSelect: HTMLSelectElement;
+  duckShortcutInput: HTMLInputElement;
+  globalDuckShortcut: HTMLInputElement;
+  duckToggle: HTMLButtonElement;
+  duckStatus: HTMLElement;
+  listenerOptions: HTMLElement;
+  followHostVolume: HTMLInputElement;
+  duckBadge: HTMLElement;
   tagSelect: HTMLSelectElement;
   directoryOriginText: HTMLElement;
   refreshDirectory: HTMLButtonElement;
@@ -196,6 +217,179 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isApplyingRemote(): boolean {
   return applyingRemote || Date.now() < remoteGuardUntil;
+}
+
+// ---------------------------------------------------------------------------
+// v1.5 host volume + ducking (renderer side)
+// ---------------------------------------------------------------------------
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+/** Smoothly ramps video.volume to `target` over ~300ms. */
+function rampVideoVolume(target: number): void {
+  if (volumeRampTimer) {
+    clearInterval(volumeRampTimer);
+    volumeRampTimer = null;
+  }
+  const video = getVideoElement();
+  if (!video) return;
+  const clamped = clamp01(target);
+  const start = video.volume;
+  const delta = clamped - start;
+  if (Math.abs(delta) < 0.005) {
+    video.volume = clamped;
+    return;
+  }
+  const steps = 6; // ~300ms at 50ms intervals
+  let step = 0;
+  volumeRampTimer = setInterval(() => {
+    const el = getVideoElement();
+    if (!el) {
+      if (volumeRampTimer) {
+        clearInterval(volumeRampTimer);
+        volumeRampTimer = null;
+      }
+      return;
+    }
+    step += 1;
+    const t = Math.min(1, step / steps);
+    el.volume = clamp01(start + delta * t);
+    if (t >= 1 && volumeRampTimer) {
+      clearInterval(volumeRampTimer);
+      volumeRampTimer = null;
+    }
+  }, 50);
+}
+
+/** Host: fades local playback volume when the duck state changes. */
+function applyDuckState(ducking: boolean, duckLevel: number): void {
+  const video = getVideoElement();
+  if (!video) return;
+  if (ducking) {
+    if (duckBaseVolume === null) duckBaseVolume = clamp01(video.volume);
+    rampVideoVolume(duckBaseVolume * clamp01(duckLevel));
+  } else {
+    const base = duckBaseVolume ?? clamp01(video.volume);
+    duckBaseVolume = null;
+    rampVideoVolume(base);
+  }
+}
+
+/** Listener: applies host_volume (when following) under the local ceiling. */
+function applyFollowVolume(): void {
+  const s = status;
+  if (
+    !config.followHostVolume ||
+    config.mode !== 'listener' ||
+    !s ||
+    typeof s.hostVolume !== 'number' ||
+    !Number.isFinite(s.hostVolume)
+  ) {
+    return;
+  }
+  const video = getVideoElement();
+  if (!video) return;
+  if (followBaseVolume === null) followBaseVolume = clamp01(video.volume);
+  const target = clamp01(followBaseVolume * clamp01(s.hostVolume));
+  if (
+    lastFollowTarget !== null &&
+    Math.abs(lastFollowTarget - target) < 0.005
+  ) {
+    return;
+  }
+  lastFollowTarget = target;
+  rampVideoVolume(target);
+}
+
+/** Stops following the host volume and restores the pre-follow ceiling. */
+function clearFollowVolume(): void {
+  const restore = followBaseVolume;
+  followBaseVolume = null;
+  lastFollowTarget = null;
+  if (restore !== null) rampVideoVolume(restore);
+}
+
+/** Invokes the backend duck toggle (button, shortcut, menu action). */
+function invokeToggleDuck(): void {
+  if (!ctx) return;
+  Promise.resolve(ctx.ipc.invoke(IPC.toggleDuck))
+    .then((raw: unknown) => {
+      const res = isRecord(raw) ? raw : null;
+      if (res && res.ok === false) {
+        showFeedback(String(res.error ?? 'Duck toggle failed.'));
+      }
+      renderStatus();
+    })
+    .catch((err: unknown) => {
+      showFeedback(
+        `Duck toggle failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+}
+
+/** Parses an Electron-style accelerator such as "CommandOrControl+Shift+D". */
+function duckShortcutMatches(event: KeyboardEvent): boolean {
+  const raw = config.duckShortcut.trim();
+  if (!raw) return false;
+  const parts = raw
+    .split('+')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return false;
+  const keyPart = parts[parts.length - 1];
+  if (!keyPart) return false;
+  let needMod = false;
+  let needMeta = false;
+  let needCtrl = false;
+  let needShift = false;
+  let needAlt = false;
+  for (const part of parts.slice(0, -1)) {
+    switch (part.toLowerCase()) {
+      case 'commandorcontrol':
+      case 'cmdorctrl':
+        needMod = true;
+        break;
+      case 'command':
+      case 'cmd':
+      case 'meta':
+        needMeta = true;
+        break;
+      case 'control':
+      case 'ctrl':
+        needCtrl = true;
+        break;
+      case 'shift':
+        needShift = true;
+        break;
+      case 'alt':
+      case 'option':
+        needAlt = true;
+        break;
+    }
+  }
+  let modOk: boolean;
+  if (needMod) {
+    modOk = event.metaKey || event.ctrlKey;
+  } else if (needMeta) {
+    modOk = event.metaKey;
+  } else if (needCtrl) {
+    modOk = event.ctrlKey;
+  } else {
+    // No modifier requested: an exact match forbids extra modifiers.
+    modOk = !event.metaKey && !event.ctrlKey;
+  }
+  modOk = modOk && needShift === event.shiftKey && needAlt === event.altKey;
+  if (!modOk) return false;
+  const key = event.key;
+  if (keyPart.length === 1) {
+    return key.toUpperCase() === keyPart.toUpperCase();
+  }
+  if (keyPart.toLowerCase() === 'space') {
+    return key === ' ' || key === 'Space';
+  }
+  return key.toLowerCase() === keyPart.toLowerCase();
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +460,10 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
     isAd: isAdPlaying(),
     at: Date.now(),
   };
+  // v1.5: report player volume so the backend can publish host_volume.
+  if (video && Number.isFinite(video.volume)) {
+    snapshot.volume = Math.min(1, Math.max(0, video.volume));
+  }
   if (reason) snapshot.reason = reason;
   return snapshot;
 }
@@ -352,6 +550,27 @@ function attachDomListeners(): void {
     document.addEventListener(domEvent, listener, true);
     domListeners.push({ type: domEvent, listener });
   }
+
+  // v1.5: duck shortcut while the app window has focus (the backend may also
+  // register it as a global shortcut; ignore typing inside form controls).
+  const duckKey = (rawEvent: Event): void => {
+    if (!(rawEvent instanceof KeyboardEvent)) return;
+    const event = rawEvent;
+    if (!duckShortcutMatches(event)) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    invokeToggleDuck();
+  };
+  document.addEventListener('keydown', duckKey, true);
+  domListeners.push({ type: 'keydown', listener: duckKey });
 }
 
 function detachDomListeners(): void {
@@ -807,6 +1026,14 @@ function syncConfigUI(): void {
   ui.allowSuggestions.checked = config.allowSuggestions;
   ui.allowQueue.checked = config.allowQueue;
   ui.autoPlayQueue.checked = config.autoPlayQueue;
+  ui.syncHostVolume.checked = config.syncHostVolume;
+  ui.duckLevelSelect.value = String(config.duckLevel);
+  if (document.activeElement !== ui.duckShortcutInput)
+    ui.duckShortcutInput.value = config.duckShortcut;
+  ui.globalDuckShortcut.checked = config.globalDuckShortcut;
+  ui.followHostVolume.checked = config.followHostVolume;
+  ui.listenerOptions.style.display =
+    config.mode === 'listener' ? '' : 'none';
   ui.tagSelect.value = config.tag;
   const invite = buildInviteLink(config.room, config.relay);
   ui.inviteText.textContent =
@@ -1253,6 +1480,7 @@ function renderStatus(): void {
     ui.dot.className = 'ss-dot ss-dot-idle';
     ui.statusDetails.innerHTML = '';
     ui.errorLine.textContent = '';
+    ui.duckBadge.style.display = 'none';
     renderNowPlaying(null);
     renderSuggestions(null);
     renderQueue(null);
@@ -1308,6 +1536,13 @@ function renderStatus(): void {
         : '—',
     ],
     ['Applying remote', s.applyingRemote ? 'yes' : 'no'],
+    ['Ducking', s.ducking ? 'on' : 'off'],
+    [
+      'Host volume',
+      typeof s.hostVolume === 'number' && Number.isFinite(s.hostVolume)
+        ? `${Math.round(s.hostVolume * 100)}%`
+        : '—',
+    ],
   ];
   ui.statusDetails.innerHTML = rows
     .map(
@@ -1320,6 +1555,22 @@ function renderStatus(): void {
     renderErrorWithGuideLink(ui.errorLine, s.error);
   }
   ui.errorLine.style.display = s.error ? 'block' : 'none';
+  // v1.5: duck button/status + listener "host speaking" badge.
+  const ducking = s.ducking === true;
+  ui.duckToggle.textContent = ducking ? '🎙 Unduck Audio' : '🎙 Duck Audio';
+  ui.duckToggle.classList.toggle('ss-duck-active', ducking);
+  const hostVolumeLabel =
+    typeof s.hostVolume === 'number' && Number.isFinite(s.hostVolume)
+      ? `${Math.round(s.hostVolume * 100)}%`
+      : null;
+  ui.duckStatus.textContent = ducking
+    ? `Ducked to ${hostVolumeLabel ?? `${Math.round(config.duckLevel * 100)}%`}`
+    : config.syncHostVolume
+      ? 'Host volume sync on'
+      : '';
+  ui.duckBadge.style.display =
+    ducking && config.mode === 'listener' ? '' : 'none';
+  applyFollowVolume();
   renderNowPlaying(s);
   renderSuggestions(s);
   renderQueue(s);
@@ -1694,10 +1945,40 @@ function createPanel(): void {
             <input type="checkbox" data-el="autoPlayQueue" />
             <span>Auto-play Top Queued Track</span>
           </label>
+          <label class="ss-check">
+            <input type="checkbox" data-el="syncHostVolume" />
+            <span>Sync Host Volume to Listeners</span>
+          </label>
+          <label class="ss-field ss-inline-field"><span>Duck level</span>
+            <select data-el="duckLevelSelect">
+              <option value="0.1">10%</option>
+              <option value="0.2">20%</option>
+              <option value="0.3">30%</option>
+            </select>
+          </label>
+          <label class="ss-field ss-inline-field"><span>Duck shortcut</span>
+            <input type="text" data-el="duckShortcutInput" placeholder="CommandOrControl+Shift+D" spellcheck="false" autocomplete="off" title="Electron accelerator, e.g. CommandOrControl+Shift+D" />
+          </label>
+          <label class="ss-check">
+            <input type="checkbox" data-el="globalDuckShortcut" />
+            <span>Use Duck Shortcut Globally (works in background)</span>
+          </label>
+          <div class="ss-row ss-duck-row">
+            <button type="button" class="ss-button ss-small" data-el="duckToggle" title="Fade local audio so you can talk over the stream">🎙 Duck Audio</button>
+            <span class="ss-hint" data-el="duckStatus"></span>
+          </div>
           <label class="ss-field ss-inline-field"><span>Genre tag</span>
             <select data-el="tagSelect">${tagOptions}</select>
           </label>
         </div>
+      </div>
+
+      <div class="ss-section ss-listener-options" data-el="listenerOptions" style="display:none">
+        <label class="ss-check">
+          <input type="checkbox" data-el="followHostVolume" />
+          <span>Follow Host Volume / Ducking</span>
+        </label>
+        <div class="ss-hint ss-duck-badge" data-el="duckBadge" style="display:none">🎙 Host speaking (ducked)</div>
       </div>
 
       <div class="ss-section" data-el="vodSection" style="display:none">
@@ -1803,6 +2084,30 @@ function createPanel(): void {
       root,
       '[data-el="autoPlayQueue"]',
     ),
+    syncHostVolume: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="syncHostVolume"]',
+    ),
+    duckLevelSelect: requireEl<HTMLSelectElement>(
+      root,
+      '[data-el="duckLevelSelect"]',
+    ),
+    duckShortcutInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="duckShortcutInput"]',
+    ),
+    globalDuckShortcut: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="globalDuckShortcut"]',
+    ),
+    duckToggle: requireEl<HTMLButtonElement>(root, '[data-el="duckToggle"]'),
+    duckStatus: requireEl<HTMLElement>(root, '[data-el="duckStatus"]'),
+    listenerOptions: requireEl<HTMLElement>(root, '[data-el="listenerOptions"]'),
+    followHostVolume: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="followHostVolume"]',
+    ),
+    duckBadge: requireEl<HTMLElement>(root, '[data-el="duckBadge"]'),
     tagSelect: requireEl<HTMLSelectElement>(root, '[data-el="tagSelect"]'),
     directoryOriginText: requireEl<HTMLElement>(
       root,
@@ -1941,6 +2246,36 @@ function createPanel(): void {
   ui.autoPlayQueue.addEventListener('change', () => {
     updateConfig({ autoPlayQueue: ui?.autoPlayQueue.checked ?? false });
   });
+  ui.syncHostVolume.addEventListener('change', () => {
+    updateConfig({ syncHostVolume: ui?.syncHostVolume.checked ?? false });
+  });
+  ui.duckLevelSelect.addEventListener('change', () => {
+    const level = Number.parseFloat(ui?.duckLevelSelect.value ?? '');
+    if (Number.isFinite(level)) updateConfig({ duckLevel: level });
+  });
+  ui.duckShortcutInput.addEventListener('change', () => {
+    updateConfig({ duckShortcut: (ui?.duckShortcutInput.value ?? '').trim() });
+  });
+  ui.globalDuckShortcut.addEventListener('change', () => {
+    updateConfig({ globalDuckShortcut: ui?.globalDuckShortcut.checked ?? false });
+  });
+  ui.duckToggle.addEventListener('click', () => {
+    invokeToggleDuck();
+  });
+  ui.followHostVolume.addEventListener('change', () => {
+    const enabled = ui?.followHostVolume.checked ?? false;
+    updateConfig({ followHostVolume: enabled });
+    if (enabled) {
+      const video = getVideoElement();
+      if (video && followBaseVolume === null) {
+        followBaseVolume = clamp01(video.volume);
+      }
+      lastFollowTarget = null;
+      applyFollowVolume();
+    } else {
+      clearFollowVolume();
+    }
+  });
   ui.suggestSend.addEventListener('click', () => {
     sendTrackSuggestion();
   });
@@ -2068,6 +2403,14 @@ async function startRenderer(
   directoryOrigin = '';
   directoryLoading = false;
   directoryError = null;
+  // v1.5: reset duck/follow volume state for the new session.
+  duckBaseVolume = null;
+  followBaseVolume = null;
+  lastFollowTarget = null;
+  if (volumeRampTimer) {
+    clearInterval(volumeRampTimer);
+    volumeRampTimer = null;
+  }
 
   attachDomListeners();
   createPanel();
@@ -2090,10 +2433,22 @@ async function startRenderer(
     } else if (section === 'random') {
       // Menu action: join a random live room from the directory filter.
       joinRandomRoom().catch(() => {});
+    } else if (section === 'duck') {
+      // Menu action: toggle audio ducking through the backend engine.
+      invokeToggleDuck();
     }
   });
   context.ipc.on(IPC.reaction, (raw: unknown) => {
     handleReaction(raw);
+  });
+  context.ipc.on(IPC.duckApplied, (raw: unknown) => {
+    if (!isRecord(raw)) return;
+    const ducking = raw.ducking === true;
+    const level =
+      typeof raw.duckLevel === 'number' && Number.isFinite(raw.duckLevel)
+        ? raw.duckLevel
+        : config.duckLevel;
+    applyDuckState(ducking, level);
   });
 
   try {
@@ -2133,9 +2488,17 @@ function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
     IPC.applyRemote,
     IPC.openPanel,
     IPC.reaction,
+    IPC.duckApplied,
   ]) {
     context.ipc.removeAllListeners(channel);
   }
+  if (volumeRampTimer) {
+    clearInterval(volumeRampTimer);
+    volumeRampTimer = null;
+  }
+  duckBaseVolume = null;
+  followBaseVolume = null;
+  lastFollowTarget = null;
   if (rateAdjusted) {
     setPlaybackRate(1);
     rateAdjusted = false;
@@ -2186,6 +2549,14 @@ function onConfigChange(newConfig: StreamSyncConfig): void {
   const previousOrigin = activeDirectoryOrigin();
   const wasOff = config.mode === 'off';
   config = normalizeConfig(newConfig);
+  // Leaving listener mode or disabling follow must not leave the volume
+  // stuck at a ducked/scaled value.
+  if (
+    (!config.followHostVolume || config.mode !== 'listener') &&
+    followBaseVolume !== null
+  ) {
+    clearFollowVolume();
+  }
   syncConfigUI();
   renderStatus();
   const nextOrigin = activeDirectoryOrigin();

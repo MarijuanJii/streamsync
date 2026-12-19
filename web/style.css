@@ -550,6 +550,64 @@ details .relay-body { padding: 2px 12px 12px; }
   margin-top: 12px;
 }
 
+/* -------------------------------------------------- host volume follow */
+
+.volume-follow {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.follow-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text);
+  margin: 0;
+  cursor: pointer;
+}
+
+.follow-toggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.pill-ducked {
+  background: rgba(255, 180, 84, 0.15);
+  border-color: rgba(255, 180, 84, 0.5);
+  color: var(--amber);
+  align-self: flex-start;
+}
+
+.maxvol-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.maxvol-row label {
+  margin: 0;
+  flex: none;
+}
+
+.maxvol-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.follow-hint {
+  margin: 0;
+}
+
 /* ------------------------------------------------------------ reactions */
 
 .reaction-bar {

@@ -497,6 +497,34 @@
   background: rgba(251, 191, 36, 0.32);
 }
 
+/* v1.5: host volume sync + audio ducking */
+.stream-sync-panel .ss-duck-row {
+  margin-top: 4px;
+}
+
+.stream-sync-panel .ss-duck-active {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+}
+
+.stream-sync-panel .ss-duck-active:hover {
+  background: rgba(251, 191, 36, 0.32);
+}
+
+.stream-sync-panel .ss-duck-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 @keyframes ss-snap-pulse {
   0%,
   100% {

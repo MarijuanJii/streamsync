@@ -79,6 +79,20 @@
           <button id="btn-wake" class="btn" type="button">Keep Screen Awake</button>
         </div>
 
+        <div class="volume-follow">
+          <label class="follow-toggle" for="chk-follow-host">
+            <input id="chk-follow-host" type="checkbox">
+            <span>Follow Host Volume</span>
+          </label>
+          <span id="duck-badge" class="pill pill-ducked" hidden>🎙 Host ducked</span>
+          <div class="maxvol-row">
+            <label for="max-vol-slider">Max volume</label>
+            <input id="max-vol-slider" type="range" min="0" max="100" step="1" value="100">
+            <span id="max-vol-label" class="timestamp">100%</span>
+          </div>
+          <p class="hint follow-hint">Your personal ceiling — the host's volume scales it while following.</p>
+        </div>
+
         <div id="reaction-bar" class="reaction-bar" role="group" aria-label="Send a reaction">
           <button class="reaction-btn" type="button" data-emoji="🔥" aria-label="React with fire">🔥</button>
           <button class="reaction-btn" type="button" data-emoji="❤️" aria-label="React with heart">❤️</button>

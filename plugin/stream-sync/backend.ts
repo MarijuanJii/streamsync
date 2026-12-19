@@ -6,7 +6,7 @@
  * synchronization. The renderer only reads local player state, applies
  * remote actions, and renders the lightweight UI.
  */
-import { app } from 'electron';
+import { app, globalShortcut } from 'electron';
 
 import { createBackend } from '@/utils';
 
@@ -39,6 +39,7 @@ import {
   buildInviteLink,
   defaultConfig,
   normalizeConfig,
+  normalizeDuckShortcut,
   randomHex,
   type ApplyRemotePayload,
   type DirectoryFetchResult,
@@ -93,6 +94,12 @@ function errorMessage(err: unknown): string {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** Clamps a finite number into the [0, 1] player-volume range. */
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(1, Math.max(0, value));
 }
 
 function isLocalDevOrigin(raw: string): boolean {
@@ -281,6 +288,8 @@ function sanitizeSnapshot(raw: unknown): PlayerSnapshot | null {
     at,
   };
   if (typeof raw.reason === 'string') snapshot.reason = raw.reason;
+  // v1.5: optional player volume (0..1) so hosts can publish host_volume.
+  if (isFiniteNumber(raw.volume)) snapshot.volume = clamp01(raw.volume);
   return snapshot;
 }
 
@@ -480,6 +489,16 @@ class SyncEngine {
   /** Guards against re-triggering auto-play while a queued track is loading. */
   private autoPlayBusy = false;
 
+  // v1.5: opt-in host volume + keybind audio ducking
+  /** True while the host is ducking audio for speaking. */
+  private ducking = false;
+  /** Last known host player volume (0..1), independent of duck scaling. */
+  private hostBaseVolume = 1;
+  /** Last volume reported by a renderer snapshot (null until the first one). */
+  private lastReportedVolume: number | null = null;
+  /** Debounced host_volume publish timer (300ms after the last change). */
+  private hostVolumeTimer: ReturnType<typeof setTimeout> | null = null;
+
   // Listener state
   private ws: WebSocket | null = null;
   private wsPingTimer: ReturnType<typeof setInterval> | null = null;
@@ -523,6 +542,9 @@ class SyncEngine {
     this.suggestions = [];
     this.hostPacket = null;
     this.autoPlayBusy = false;
+    this.ducking = false;
+    this.hostBaseVolume = 1;
+    this.lastReportedVolume = null;
 
     if (this.mode === 'off') {
       this.running = false;
@@ -719,6 +741,20 @@ class SyncEngine {
       playbackRate: this.snapshot?.playbackRate ?? this.rate,
       manualPause: this.manualPause,
       applyingRemote: this.isApplyingRemote(),
+      // Host: local duck state + published volume. Listener: the room's
+      // latest packet fields (null/undefined until a packet arrives).
+      ducking:
+        this.mode === 'host'
+          ? this.ducking
+          : this.lastPacket?.ducking === true,
+      hostVolume:
+        this.mode === 'host'
+          ? this.config.syncHostVolume
+            ? this.effectiveHostVolume()
+            : null
+          : isFiniteNumber(this.lastPacket?.host_volume)
+            ? (this.lastPacket?.host_volume as number)
+            : null,
       lastSeq: this.lastSeq,
       lastPacketAt: this.lastPacketAt,
       listeners: this.listeners,
@@ -826,6 +862,65 @@ class SyncEngine {
     if (snapshot.videoId && snapshot.videoId === this.lastLoadVideoId) {
       this.lastLoadVideoId = null;
     }
+    // v1.5: track player volume so hosts can publish host_volume. While
+    // ducking, the renderer reports the already-scaled volume, so only the
+    // unducked value updates the base.
+    if (!isFiniteNumber(snapshot.volume)) return;
+    const volume = clamp01(snapshot.volume);
+    const changed = this.lastReportedVolume !== null && this.lastReportedVolume !== volume;
+    this.lastReportedVolume = volume;
+    if (!this.ducking) this.hostBaseVolume = volume;
+    if (
+      changed &&
+      this.mode === 'host' &&
+      this.claimed &&
+      this.config.syncHostVolume
+    ) {
+      this.scheduleHostVolumePublish();
+    }
+  }
+
+  /** Debounced host_volume publish: fires 300ms after the last volume change. */
+  private scheduleHostVolumePublish(): void {
+    if (this.hostVolumeTimer) clearTimeout(this.hostVolumeTimer);
+    const epoch = this.epoch;
+    this.hostVolumeTimer = setTimeout(() => {
+      this.hostVolumeTimer = null;
+      if (epoch !== this.epoch || !this.running || !this.claimed) return;
+      this.enqueueHostPublish('state');
+    }, 300);
+  }
+
+  /** Effective host_volume published to the relay (duck-scaled, clamped). */
+  private effectiveHostVolume(): number {
+    const base = clamp01(this.hostBaseVolume);
+    return clamp01(this.ducking ? base * this.config.duckLevel : base);
+  }
+
+  /**
+   * v1.5: toggles audio ducking (host only). The renderer fades the local
+   * player volume by duckLevel; an immediate state publish notifies listeners.
+   */
+  toggleDuck(): { ok: boolean; error?: string; ducking?: boolean } {
+    if (!this.running || this.mode !== 'host') {
+      return { ok: false, error: 'Duck Audio is only available while hosting.' };
+    }
+    this.ducking = !this.ducking;
+    try {
+      this.ctx.ipc.send(IPC.duckApplied, {
+        ducking: this.ducking,
+        duckLevel: this.config.duckLevel,
+      });
+    } catch {
+      // Renderer may be gone during shutdown.
+    }
+    if (this.claimed) {
+      // Immediate publish so listeners see the duck change without waiting
+      // for the next keepalive or event-driven update.
+      this.enqueueHostPublish('state');
+    }
+    this.emitStatus(true);
+    return { ok: true, ducking: this.ducking };
   }
 
   private beginLoadAttempt(videoId: string): boolean {
@@ -1302,7 +1397,7 @@ class SyncEngine {
   }
 
   private hostStateBody(snapshot: PlayerSnapshot): HostStatePublish {
-    return {
+    const body: HostStatePublish = {
       status: this.roomStatusFor(snapshot),
       video_id: snapshot.videoId,
       artist: snapshot.artist,
@@ -1314,7 +1409,14 @@ class SyncEngine {
       tag: this.config.tag,
       allow_suggestions: this.config.allowSuggestions,
       allow_queue: this.config.allowQueue,
+      // v1.5: ducking flag always travels so followers can show the badge;
+      // host_volume only when the host opted into volume sync.
+      ducking: this.ducking,
     };
+    if (this.config.syncHostVolume) {
+      body.host_volume = this.effectiveHostVolume();
+    }
+    return body;
   }
 
   /** POST /rooms/:room/state with the relay key; parses the packet on 2xx. */
@@ -1548,6 +1650,10 @@ class SyncEngine {
     }
     this.hostPublishBlockedUntil = 0;
     this.cancelHostSeek();
+    if (this.hostVolumeTimer) {
+      clearTimeout(this.hostVolumeTimer);
+      this.hostVolumeTimer = null;
+    }
     this.closeHostWs();
   }
 
@@ -2594,6 +2700,8 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     playbackRate: null,
     manualPause: false,
     applyingRemote: false,
+    ducking: false,
+    hostVolume: null,
     lastSeq: -1,
     lastPacketAt: null,
     listeners: null,
@@ -2632,6 +2740,8 @@ function formatDebugInfo(status: EngineStatus): string {
     `playback_rate: ${status.playbackRate === null ? 'null' : status.playbackRate.toFixed(3)}`,
     `manual_pause: ${status.manualPause}`,
     `applying_remote: ${status.applyingRemote}`,
+    `ducking: ${status.ducking}`,
+    `host_volume: ${status.hostVolume === null ? 'null' : status.hostVolume.toFixed(3)}`,
     `last_seq: ${status.lastSeq}`,
     `last_packet_at: ${status.lastPacketAt === null ? 'null' : new Date(status.lastPacketAt).toISOString()}`,
     `listeners: ${status.listeners === null ? 'null' : status.listeners}`,
@@ -2734,6 +2844,52 @@ function handleInviteUri(rawUrl: string): boolean {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// v1.5: Electron global shortcut for ducking (host opt-in)
+// ---------------------------------------------------------------------------
+
+let globalDuckRegistered = false;
+let registeredDuckShortcut = '';
+
+function unregisterGlobalDuckShortcut(): void {
+  if (!globalDuckRegistered) return;
+  try {
+    globalShortcut.unregister(registeredDuckShortcut);
+  } catch {
+    // Already unregistered or invalid accelerator.
+  }
+  globalDuckRegistered = false;
+  registeredDuckShortcut = '';
+}
+
+/**
+ * Registers (or re-registers) the duck shortcut for the given config. Safe to
+ * call repeatedly: no-op when the same accelerator is already registered.
+ */
+function syncGlobalDuckShortcut(config: StreamSyncConfig): void {
+  const accelerator = config.globalDuckShortcut
+    ? normalizeDuckShortcut(config.duckShortcut)
+    : '';
+  if (!accelerator) {
+    unregisterGlobalDuckShortcut();
+    return;
+  }
+  if (globalDuckRegistered && registeredDuckShortcut === accelerator) return;
+  unregisterGlobalDuckShortcut();
+  try {
+    const ok = globalShortcut.register(accelerator, () => {
+      engine?.toggleDuck();
+    });
+    if (ok) {
+      globalDuckRegistered = true;
+      registeredDuckShortcut = accelerator;
+    }
+  } catch {
+    // Registration failed (e.g. accelerator taken by another app): the
+    // renderer-side keydown binding still works while the window is focused.
+  }
+}
+
 // Stable module-level references so start()/stop() add/remove the exact same
 // listeners (no leaked handlers across plugin restarts).
 const onSecondInstance = (_event: unknown, argv: string[]): void => {
@@ -2768,6 +2924,8 @@ export const backend = createBackend<object, StreamSyncConfig>({
     }
 
     installEventListeners();
+
+    syncGlobalDuckShortcut(activeConfig);
 
     ctx.ipc.handle(IPC.getStatus, () => getCurrentStatus());
     ctx.ipc.handle(IPC.getDebugInfo, () => getDebugInfo());
@@ -2825,6 +2983,9 @@ export const backend = createBackend<object, StreamSyncConfig>({
           error: 'Engine is not running.',
         },
     );
+    ctx.ipc.handle(IPC.toggleDuck, () =>
+      engine?.toggleDuck() ?? { ok: false, error: 'Engine is not running.' },
+    );
 
     app.on('second-instance', onSecondInstance);
     app.on('open-url', onOpenUrl);
@@ -2844,6 +3005,7 @@ export const backend = createBackend<object, StreamSyncConfig>({
     engine?.stop(true);
     engine = null;
     backendContext = null;
+    unregisterGlobalDuckShortcut();
     app.off('second-instance', onSecondInstance);
     app.off('open-url', onOpenUrl);
     ctx.ipc.removeHandler(IPC.getStatus);
@@ -2856,6 +3018,7 @@ export const backend = createBackend<object, StreamSyncConfig>({
     ctx.ipc.removeHandler(IPC.queueVote);
     ctx.ipc.removeHandler(IPC.queueRemove);
     ctx.ipc.removeHandler(IPC.queuePlay);
+    ctx.ipc.removeHandler(IPC.toggleDuck);
   },
 
   onConfigChange(newConfig) {
@@ -2867,8 +3030,12 @@ export const backend = createBackend<object, StreamSyncConfig>({
         backendContext.setConfig({ masterSecret: normalized.masterSecret }),
       ).catch(() => undefined);
     }
-    if (configsEqual(activeConfig, normalized)) return;
+    // Duck shortcut fields are not part of configsEqual (they do not affect
+    // the engine session), so re-register the global shortcut explicitly.
+    syncGlobalDuckShortcut(normalized);
+    const changed = !configsEqual(activeConfig, normalized);
     activeConfig = normalized;
+    if (!changed) return;
     startEngineFor(backendContext, activeConfig);
   },
 });

@@ -90,6 +90,10 @@ export interface RoomStatePacket {
   allow_queue?: boolean;
   /** Collaborative Up-Next Queue, sorted by votes desc then added_at asc. */
   queue?: QueueItem[];
+  /** Host player volume in [0, 1] (default 1). Listeners may follow it opt-in. */
+  host_volume?: number;
+  /** True while the host is ducking audio for speaking (default false). */
+  ducking?: boolean;
 }
 
 /** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
@@ -108,6 +112,10 @@ export interface HostStatePublish {
   allow_suggestions?: boolean;
   /** Opt-in: allow the collaborative Up-Next Queue (default false). */
   allow_queue?: boolean;
+  /** Host player volume in [0, 1] (default 1); already scaled by duck level while ducking. */
+  host_volume?: number;
+  /** True while the host is ducking audio for speaking (default false). */
+  ducking?: boolean;
 }
 
 // ---------------------------------------------------------------------------

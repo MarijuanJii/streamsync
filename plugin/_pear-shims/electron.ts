@@ -22,3 +22,21 @@ export const clipboard: {
     // The shim is never executed; it exists only for type-checking.
   },
 };
+
+export const globalShortcut: {
+  register: (accelerator: string, callback: () => void) => boolean;
+  unregister: (accelerator: string) => void;
+  isRegistered: (accelerator: string) => boolean;
+} = {
+  register() {
+    // The shim is never executed; it exists only for type-checking.
+    return false;
+  },
+  unregister() {
+    // The shim is never executed; it exists only for type-checking.
+  },
+  isRegistered() {
+    // The shim is never executed; it exists only for type-checking.
+    return false;
+  },
+};

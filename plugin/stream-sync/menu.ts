@@ -58,6 +58,14 @@ export const menu = async (
         ctx.window.webContents.send(IPC.openPanel, 'random');
       },
     },
+    {
+      label: 'Duck Audio',
+      click() {
+        // Host only: the renderer invokes the backend engine toggle, which
+        // fades local volume and publishes the duck state to listeners.
+        ctx.window.webContents.send(IPC.openPanel, 'duck');
+      },
+    },
     { type: 'separator' },
     {
       label: 'Mode',

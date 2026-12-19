@@ -105,6 +105,12 @@ function isRoomStatus(value: unknown): value is RoomStatus {
   return value === "live" || value === "ad_break" || value === "idle";
 }
 
+/** v1.5: clamp a host volume to a finite float in [0, 1]; falls back to 1. */
+function clampVolume(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 1;
+  return Math.min(1, Math.max(0, value));
+}
+
 function nowPlayingFrom(artist: string | null | undefined, title: string | null | undefined): string {
   const a = typeof artist === "string" ? artist.trim() : "";
   const t = typeof title === "string" ? title.trim() : "";
@@ -388,6 +394,9 @@ export class RoomDurableObject {
       allow_suggestions: host.allow_suggestions ?? prev?.allow_suggestions ?? false,
       allow_queue: host.allow_queue ?? prev?.allow_queue ?? false,
       queue: this.readQueue(),
+      // v1.5: opt-in host volume + ducking; clamped finite float in [0, 1].
+      host_volume: clampVolume(host.host_volume ?? prev?.host_volume ?? 1),
+      ducking: host.ducking ?? prev?.ducking ?? false,
     };
   }
 
@@ -482,6 +491,8 @@ export class RoomDurableObject {
       allow_suggestions: false,
       allow_queue: false,
       queue: [],
+      host_volume: 1,
+      ducking: false,
     };
   }
 
@@ -577,6 +588,12 @@ export class RoomDurableObject {
     }
     if (body.allow_queue !== undefined && typeof body.allow_queue !== "boolean") {
       return jsonResponse({ error: "invalid_allow_queue" }, 400);
+    }
+    if (body.host_volume !== undefined && (typeof body.host_volume !== "number" || !Number.isFinite(body.host_volume))) {
+      return jsonResponse({ error: "invalid_host_volume" }, 400);
+    }
+    if (body.ducking !== undefined && typeof body.ducking !== "boolean") {
+      return jsonResponse({ error: "invalid_ducking" }, 400);
     }
 
     // An idle publish clears the collaborative Up-Next Queue (v1.4).

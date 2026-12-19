@@ -54,6 +54,16 @@ export interface StreamSyncConfig extends PluginConfig {
   autoPlayQueue: boolean;
   /** Optional listener display name sent with track suggestions (max 24 chars). */
   displayName: string;
+  /** v1.5 host opt-in: publish local player volume as `host_volume`. */
+  syncHostVolume: boolean;
+  /** Volume multiplier applied while ducking (0.1 / 0.2 / 0.3). */
+  duckLevel: number;
+  /** Accelerator for the Duck Audio toggle, e.g. "CommandOrControl+Shift+D". */
+  duckShortcut: string;
+  /** Host opt-in: register `duckShortcut` as an Electron global shortcut. */
+  globalDuckShortcut: boolean;
+  /** Listener opt-in: follow the host's `host_volume` / ducking state. */
+  followHostVolume: boolean;
 }
 
 export const defaultConfig: StreamSyncConfig = {
@@ -70,7 +80,29 @@ export const defaultConfig: StreamSyncConfig = {
   allowQueue: false,
   autoPlayQueue: false,
   displayName: '',
+  syncHostVolume: false,
+  duckLevel: 0.2,
+  duckShortcut: 'CommandOrControl+Shift+D',
+  globalDuckShortcut: false,
+  followHostVolume: false,
 };
+
+/** Allowed Duck Audio volume multipliers (v1.5). */
+export const DUCK_LEVELS = [0.1, 0.2, 0.3] as const;
+
+/** Normalize a stored duck level to one of the allowed values. */
+export function normalizeDuckLevel(value: unknown): number {
+  return typeof value === 'number' && (DUCK_LEVELS as readonly number[]).includes(value)
+    ? value
+    : defaultConfig.duckLevel;
+}
+
+/** Normalize a stored shortcut accelerator; falls back to the default. */
+export function normalizeDuckShortcut(value: unknown): string {
+  return typeof value === 'string' && value.trim().length > 0
+    ? value.trim()
+    : defaultConfig.duckShortcut;
+}
 
 export function normalizeConfig(
   input: Partial<StreamSyncConfig> | null | undefined,
@@ -109,6 +141,11 @@ export function normalizeConfig(
       typeof raw.displayName === 'string'
         ? raw.displayName.trim().slice(0, 24)
         : '',
+    syncHostVolume: raw.syncHostVolume === true,
+    duckLevel: normalizeDuckLevel(raw.duckLevel),
+    duckShortcut: normalizeDuckShortcut(raw.duckShortcut),
+    globalDuckShortcut: raw.globalDuckShortcut === true,
+    followHostVolume: raw.followHostVolume === true,
   };
 }
 
@@ -123,6 +160,8 @@ export interface PlayerSnapshot {
   playbackRate: number;
   isAd: boolean;
   at: number;
+  /** v1.5: local player volume in [0, 1]; used for host volume publishing. */
+  volume?: number;
   /** Optional reason supplied by the renderer for diagnostics. */
   reason?: string;
 }
@@ -180,6 +219,10 @@ export const IPC = {
   queueVote: 'stream-sync:queue-vote',
   queueRemove: 'stream-sync:queue-remove',
   queuePlay: 'stream-sync:queue-play',
+  /** v1.5: host toggles Duck Audio (fade local volume + publish state). */
+  toggleDuck: 'stream-sync:toggle-duck',
+  /** v1.5: renderer reports the applied ducked/volume change back to engine. */
+  duckApplied: 'stream-sync:duck-applied',
 } as const;
 
 /** A listener's track suggestion, held transiently for host review. */
@@ -232,6 +275,10 @@ export interface EngineStatus {
   driftS: number | null;
   /** Current local player playback rate, from the latest renderer snapshot. */
   playbackRate: number | null;
+  /** v1.5 host state: Duck Audio active (local volume faded + published). */
+  ducking: boolean;
+  /** v1.5: latest known `host_volume` from the room state (listener side). */
+  hostVolume: number | null;
   manualPause: boolean;
   applyingRemote: boolean;
   lastSeq: number;

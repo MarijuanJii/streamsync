@@ -148,6 +148,10 @@ const el = {
   btnSnap: $("btn-snap"),
   btnMute: $("btn-mute"),
   btnWake: $("btn-wake"),
+  chkFollowHost: $("chk-follow-host"),
+  maxVolSlider: $("max-vol-slider"),
+  maxVolLabel: $("max-vol-label"),
+  duckBadge: $("duck-badge"),
   suggestCard: $("suggest-card"),
   suggestForm: $("suggest-form"),
   suggestNick: $("suggest-nick"),
@@ -193,6 +197,10 @@ const app = {
   ytReady: false,
   unlocked: false,       // user tapped "Join & Sync" (autoplay unlock)
   muted: false,
+  followHostVolume: false, // v1.5 opt-in: scale volume by host_volume
+  maxVolumePct: 100,      // v1.5 personal ceiling for the follower (0..100)
+  volumeRampTimer: null,  // active ~300ms volume ramp interval
+  lastFollowTarget: null, // last applied follow target (avoids restarting ramps)
   wakeLock: null,
   snapRequested: false,
   directoryRooms: [],
@@ -414,6 +422,10 @@ function applyStatePacket(p) {
 
   // Up-Next Queue card (v1.4): visible when the host enabled it or items exist.
   renderQueue(p);
+
+  // v1.5: ducking badge + opt-in host-volume following.
+  el.duckBadge.hidden = p.ducking !== true;
+  applyHostVolume(p);
 
   // Player sync.
   if (p.video_id && p.video_id !== app.currentVideoId) {
@@ -921,6 +933,8 @@ function enterRoom(room, relayOrigin) {
   app.currentVideoId = null;
   app.lastPacket = null;
   app.clockOffsetMs = 0;
+  stopVolumeRamp();
+  el.duckBadge.hidden = true;
 
   el.lobbyView.hidden = true;
   el.roomView.hidden = false;
@@ -956,6 +970,8 @@ function leaveRoom() {
   app.room = null;
   app.lastPacket = null;
   app.currentVideoId = null;
+  stopVolumeRamp();
+  el.duckBadge.hidden = true;
   if (app.player) {
     try { app.player.destroy(); } catch { /* ignore */ }
     app.player = null;
@@ -1027,6 +1043,92 @@ el.btnMute.addEventListener("click", () => {
   try { app.muted ? app.player.mute() : app.player.unMute(); } catch { /* ignore */ }
   el.btnMute.classList.toggle("active", app.muted);
   el.btnMute.textContent = app.muted ? "Unmute" : "Mute";
+});
+
+/* ------------------------------------------------- host volume follow */
+
+// v1.5: opt-in "Follow Host Volume" — scales playback under a personal
+// ceiling whenever the relay reports host_volume, ramped over ~300ms.
+
+function clamp01(v) {
+  return Math.min(1, Math.max(0, v));
+}
+
+/** Effective target volume (0..1) for the latest packet + local prefs. */
+function followTargetVolume(p) {
+  const ceiling = clamp01(app.maxVolumePct / 100);
+  if (!app.followHostVolume) return ceiling;
+  const hv = p && typeof p.host_volume === "number" && Number.isFinite(p.host_volume)
+    ? clamp01(p.host_volume)
+    : 1;
+  return clamp01(ceiling * hv);
+}
+
+/** Smoothly ramps app.player volume toward `target` (0..1) over ~300ms. */
+function rampPlayerVolume(target) {
+  if (app.volumeRampTimer) {
+    clearInterval(app.volumeRampTimer);
+    app.volumeRampTimer = null;
+  }
+  if (!app.player || !app.ytReady) return;
+  let current;
+  try { current = app.player.getVolume() / 100; } catch { current = target; }
+  if (!Number.isFinite(current)) current = target;
+  const clamped = clamp01(target);
+  const delta = clamped - current;
+  if (Math.abs(delta) < 0.005) {
+    try { app.player.setVolume(Math.round(clamped * 100)); } catch { /* ignore */ }
+    return;
+  }
+  const steps = 6; // ~300ms at 50ms intervals
+  let step = 0;
+  app.volumeRampTimer = setInterval(() => {
+    if (!app.player || !app.ytReady) {
+      clearInterval(app.volumeRampTimer);
+      app.volumeRampTimer = null;
+      return;
+    }
+    step += 1;
+    const t = Math.min(1, step / steps);
+    try {
+      app.player.setVolume(Math.round(clamp01(current + delta * t) * 100));
+    } catch { /* ignore */ }
+    if (t >= 1 && app.volumeRampTimer) {
+      clearInterval(app.volumeRampTimer);
+      app.volumeRampTimer = null;
+    }
+  }, 50);
+}
+
+/** Applies host-volume following for the latest packet (no-op until ready). */
+function applyHostVolume(p) {
+  if (!app.player || !app.ytReady) return; // re-applied after unlock
+  const target = followTargetVolume(p);
+  if (app.lastFollowTarget !== null && Math.abs(app.lastFollowTarget - target) < 0.005) return;
+  app.lastFollowTarget = target;
+  rampPlayerVolume(target);
+}
+
+function stopVolumeRamp() {
+  if (app.volumeRampTimer) {
+    clearInterval(app.volumeRampTimer);
+    app.volumeRampTimer = null;
+  }
+  app.lastFollowTarget = null;
+}
+
+el.chkFollowHost.addEventListener("change", () => {
+  app.followHostVolume = el.chkFollowHost.checked;
+  // Force re-application: back to the ceiling when off, host-scaled when on.
+  app.lastFollowTarget = null;
+  applyHostVolume(app.lastPacket);
+});
+
+el.maxVolSlider.addEventListener("input", () => {
+  const v = Number(el.maxVolSlider.value);
+  app.maxVolumePct = Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 100;
+  el.maxVolLabel.textContent = app.maxVolumePct + "%";
+  applyHostVolume(app.lastPacket);
 });
 
 el.btnWake.addEventListener("click", toggleWakeLock);
