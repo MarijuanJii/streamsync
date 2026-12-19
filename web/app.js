@@ -1124,6 +1124,11 @@ function enterRoom(room, relayOrigin) {
   history.replaceState(null, "", url.toString());
 
   setConn("connecting", "Connecting…");
+  if (!app.player) {
+    loadYouTubeApi().then(createPlayer).then(() => {
+      if (app.lastPacket && app.room) applyStatePacket(app.lastPacket);
+    }).catch((err) => { el.driftStatus.textContent = err.message; });
+  }
   fetchStateJson().then(applyStatePacket).catch(() => { /* WS/poll will retry */ });
   connectWs();
   startPolling(); // immediate state + fallback until WS opens
