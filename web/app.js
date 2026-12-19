@@ -210,6 +210,7 @@ const el = {
   relayInput: $("relay-input"),
   joinError: $("join-error"),
   tagChips: $("tag-chips"),
+  directorySearch: $("directory-search"),
   btnRandom: $("btn-random"),
   btnRefresh: $("btn-refresh"),
   sortPopular: $("sort-popular"),
@@ -262,6 +263,7 @@ const app = {
   snapRequested: false,
   directoryRooms: [],
   activeTag: null,
+  searchQuery: "",
   sortBy: "popular",
   quotaDismissed: false,   // user hid the daily-limit banner; don't reshow it
   streamParsed: null,      // v1.6 parsed host stream ({ kind, value }) currently embedded
@@ -1030,6 +1032,8 @@ async function loadDirectory() {
 function renderDirectory() {
   let rooms = app.directoryRooms.slice();
   if (app.activeTag) rooms = rooms.filter((r) => normalizeDirectoryTag(r.tag) === app.activeTag);
+  const q = (app.searchQuery || "").trim().toLowerCase();
+  if (q) rooms = rooms.filter((r) => [r.room, r.title, r.artist, tagLabelFor(r.tag)].some((v) => String(v || "").toLowerCase().includes(q)));
   if (app.sortBy === "popular") {
     rooms.sort((a, b) => (b.listeners || 0) - (a.listeners || 0));
   } else {
@@ -1403,6 +1407,7 @@ el.btnUnlock.addEventListener("click", async () => {
 
 /* ------------------------------------------------------ lobby controls */
 
+el.directorySearch.addEventListener("input", () => { app.searchQuery = el.directorySearch.value; renderDirectory(); });
 el.btnRefresh.addEventListener("click", loadDirectory);
 
 async function joinRandomRoom(excludeCurrent = false) {
