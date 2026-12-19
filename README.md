@@ -155,4 +155,4 @@ static host). It reads `?room=` and `?relay=`, validates both against the same r
 the plugin uses, offers a 1-tap **Listen in Web / PWA** button alongside a `pear://join?...` deep link into Pear Desktop, and falls
 back to Copy Room ID / Copy Relay Origin buttons with manual setup instructions.
 
-Invite links point to the live GitHub Pages site at [`https://github.io`](https://github.io), which is served directly from this `docs/` directory.
+Invite links point to the live GitHub Pages site at [`https://marijuanjii.github.io/streamsync`](https://marijuanjii.github.io/streamsync), which is served directly from this `docs/` directory.
