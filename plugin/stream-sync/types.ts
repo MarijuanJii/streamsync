@@ -115,8 +115,12 @@ export function normalizeConfig(
     raw.mode === 'host' || raw.mode === 'listener' || raw.mode === 'off'
       ? raw.mode
       : defaultConfig.mode;
-  const tag: DirectoryTag = isValidDirectoryTag(raw.tag)
-    ? raw.tag
+  // Migrate legacy slugs saved before the tag expansion ("study" -> "lofi",
+  // "hip-hop" -> "hiphop") instead of resetting them to the default.
+  const migratedTag =
+    typeof raw.tag === 'string' ? normalizeDirectoryTag(raw.tag) : raw.tag;
+  const tag: DirectoryTag = isValidDirectoryTag(migratedTag)
+    ? migratedTag
     : defaultConfig.tag;
   return {
     enabled:
@@ -331,9 +335,43 @@ export function buildInviteLink(room: string, relay: string): string {
   return `https://marijuanjii.github.io/streamsync/?${params.toString()}`;
 }
 
+/** Display labels for directory tags: clean text with a subtle icon. */
+const TAG_LABELS = new Map<string, string>([
+  ['chill', '🎧 Chill'],
+  ['lofi', '📚 Lo-fi / Study'],
+  ['synthwave', '🌆 Synthwave'],
+  ['hiphop', '🎤 Hip-Hop'],
+  ['pop', '✨ Pop'],
+  ['rock', '🎸 Rock'],
+  ['metal', '🤘 Metal'],
+  ['electronic', '🎛️ Electronic'],
+  ['indie', '🌿 Indie'],
+  ['jazz', '🎷 Jazz / Soul'],
+  ['classical', '🎻 Classical'],
+  ['gaming', '🎮 Gaming / OST'],
+  ['phonk', '🔊 Phonk / Bass'],
+  ['variety', '🎲 Variety'],
+]);
+
+/** Legacy directory slugs from before the tag expansion. */
+const LEGACY_DIRECTORY_TAGS = new Map<string, DirectoryTag>([
+  ['study', 'lofi'],
+  ['hip-hop', 'hiphop'],
+  ['hip hop', 'hiphop'],
+  ['hip_hop', 'hiphop'],
+]);
+
+/** Maps a legacy directory tag onto its current replacement; anything else passes through. */
+export function normalizeDirectoryTag(tag: string): string {
+  return LEGACY_DIRECTORY_TAGS.get(tag) ?? tag;
+}
+
 export function tagLabel(tag: string): string {
   if (tag === 'all') return 'All';
-  const spaced = tag.replace(/-/g, ' ');
+  const normalized = normalizeDirectoryTag(tag);
+  const label = TAG_LABELS.get(normalized);
+  if (label) return label;
+  const spaced = normalized.replace(/-/g, ' ');
   return spaced.length > 0
     ? spaced.charAt(0).toUpperCase() + spaced.slice(1)
     : spaced;

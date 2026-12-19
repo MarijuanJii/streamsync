@@ -8,7 +8,7 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Listener** — subscribes to the room and mirrors the host's state, correcting clock drift.
 - **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
 - **Collaborative Up-Next Queue** — host-toggleable democratic queue (up to 25 tracks) with live listener upvoting and optional host auto-advance.
-- **Live Emoji Reactions** — real-time floating reactions (`🔥 ❤️ 🙌 😂 🎶`) broadcast across desktop and mobile listeners.
+- **Live Emoji Reactions** — real-time floating reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`) broadcast across desktop and mobile listeners.
 - **Live Stream & Chat Embeds** — watch Twitch, YouTube Live, or Kick streams (with toggleable chat) right alongside synced music, plus 1-tap **Random room** channel surfing.
 - **Opt-In Host Volume & Keybind Ducking** — hosts can sync volume or hit a configurable hotkey (`Ctrl+Shift+D`) to smoothly duck music while talking.
 - **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
@@ -115,7 +115,7 @@ Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Dire
    the public directory, respecting the active genre filter, and joins it as a listener.
 6. **Live Now Playing & Controls** — shows the active track cover, progress bar, listener count badge (`🎧 N listening`), **Play/Pause**, **Mute**, **Invite**, and an auto-hiding **Snap back to Host** recovery button whenever paused or out of sync.
 7. **Listener Track Suggestions & Collaborative Queue** — hosts can toggle **Allow Listener Suggestions** for 1-by-1 track pitches or **Allow Up-Next Queue (Listener Voting)** + **Auto-play Top Queued Track** for a live voted queue.
-8. **Live Reactions & VOD Setlist Recorder** — send floating emoji reactions (`🔥 ❤️ 🙌 😂 🎶`), record timestamped VOD setlists (`setlist.json` + YouTube chapters), and get automatic guidance if the shared community relay hits its daily free limit.
+8. **Live Reactions & VOD Setlist Recorder** — send floating emoji reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`), record timestamped VOD setlists (`setlist.json` + YouTube chapters), and get automatic guidance if the shared community relay hits its daily free limit.
 9. **1-Click Deep Links** — opening a `pear://join?...` or `youtubemusic://join?...` URI launches Pear Desktop directly into Listener mode on that room.
 
 ## Bridge CLI (Headless / Advanced)

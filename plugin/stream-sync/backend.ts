@@ -39,6 +39,7 @@ import {
   buildInviteLink,
   defaultConfig,
   normalizeConfig,
+  normalizeDirectoryTag,
   normalizeDuckShortcut,
   randomHex,
   type ApplyRemotePayload,
@@ -334,7 +335,11 @@ function parseDirectoryPayload(raw: unknown): DirectoryPayload | null {
     if (!isRecord(item)) continue;
     const room = validRoomId(item.room);
     if (!room) continue;
-    if (!isValidDirectoryTag(item.tag)) continue;
+    // Migrate legacy slugs ("study" -> "lofi", "hip-hop" -> "hiphop") so
+    // directory entries saved before the tag expansion still list.
+    const tag =
+      typeof item.tag === 'string' ? normalizeDirectoryTag(item.tag) : item.tag;
+    if (!isValidDirectoryTag(tag)) continue;
     if (typeof item.relay_url !== 'string') continue;
     // Directory entries are remote input: validate strictly (no dev loopback).
     const relayUrl = validateRelayOrigin(item.relay_url);
@@ -346,7 +351,7 @@ function parseDirectoryPayload(raw: unknown): DirectoryPayload | null {
         : 'live';
     const entry: DirectoryEntry = {
       room,
-      tag: item.tag,
+      tag,
       verified: item.verified === true,
       started_at: item.started_at,
       status,

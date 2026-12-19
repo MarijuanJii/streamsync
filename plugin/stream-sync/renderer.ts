@@ -1865,8 +1865,12 @@ function createPanel(): void {
         <span class="ss-label ss-label-inline">React</span>
         <button type="button" class="ss-reaction-btn" data-emoji="🔥" title="Send 🔥" aria-label="Send fire reaction">🔥</button>
         <button type="button" class="ss-reaction-btn" data-emoji="❤️" title="Send ❤️" aria-label="Send heart reaction">❤️</button>
-        <button type="button" class="ss-reaction-btn" data-emoji="🙌" title="Send 🙌" aria-label="Send raised hands reaction">🙌</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="💀" title="Send 💀" aria-label="Send skull reaction">💀</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="😭" title="Send 😭" aria-label="Send crying face reaction">😭</button>
         <button type="button" class="ss-reaction-btn" data-emoji="😂" title="Send 😂" aria-label="Send laughing reaction">😂</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="🫡" title="Send 🫡" aria-label="Send salute reaction">🫡</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="🤯" title="Send 🤯" aria-label="Send mind-blown reaction">🤯</button>
+        <button type="button" class="ss-reaction-btn" data-emoji="💃" title="Send 💃" aria-label="Send dancer reaction">💃</button>
         <button type="button" class="ss-reaction-btn" data-emoji="🎶" title="Send 🎶" aria-label="Send music notes reaction">🎶</button>
       </div>
 

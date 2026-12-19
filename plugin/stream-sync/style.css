@@ -542,6 +542,7 @@
 .stream-sync-panel .ss-reaction-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 

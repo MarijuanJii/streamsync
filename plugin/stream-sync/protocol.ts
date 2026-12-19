@@ -22,12 +22,18 @@ export type RoomStatus = 'live' | 'ad_break' | 'idle';
 
 export const DIRECTORY_TAGS = [
   'chill',
+  'lofi',
   'synthwave',
-  'hip-hop',
+  'hiphop',
+  'pop',
+  'rock',
   'metal',
-  'indie',
   'electronic',
-  'study',
+  'indie',
+  'jazz',
+  'classical',
+  'gaming',
+  'phonk',
   'variety',
 ] as const;
 
@@ -159,7 +165,7 @@ export interface SuggestionForward {
 // ---------------------------------------------------------------------------
 
 /** The only emojis clients may send as live reactions. */
-export const ALLOWED_REACTIONS = ['🔥', '❤️', '🙌', '😂', '🎶'] as const;
+export const ALLOWED_REACTIONS = ['🔥', '❤️', '💀', '😭', '😂', '🫡', '🤯', '💃', '🎶'] as const;
 
 export type AllowedReaction = (typeof ALLOWED_REACTIONS)[number];
 
