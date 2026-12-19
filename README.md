@@ -150,6 +150,13 @@ passed with `--pear-token` or the `PEAR_API_TOKEN` / `PEAR_TOKEN` environment va
 - **Stream Mode** — hosts apply a −2.5 s offset so listeners trail 2.5 s behind the host,
   aligning audio with Discord/Twitch stream delay.
 
+## Security & Privacy
+
+- **Zero-Exposure Room Keys** — room secrets never travel over the network; the client derives a per-room SHA-256 token (`sha256(master_secret + ":relay")`) before authenticating with the relay.
+- **Encrypted Remote Connections** — remote relays strictly require `https://` / `wss://` (plain `http://` is restricted to `localhost` / `127.0.0.1` for local development).
+- **Strict Embed & Payload Validation** — live stream embeds are restricted to official HTTPS domains (`twitch.tv`, `youtube.com`, `youtu.be`, `kick.com`), and all WebSocket/VOD JSON inputs are schema-validated.
+- **Abuse & Quota Protection** — per-connection rate limiting and host-authenticated moderation protect public rooms and keep free-tier relays within daily request limits.
+
 ## Invite page / custom domain
 
 `docs/index.html` is a self-contained static page intended for GitHub Pages (or any
