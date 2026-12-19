@@ -265,6 +265,9 @@ details .relay-body { padding: 2px 12px 12px; }
   padding: 12px 0 4px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .chips::-webkit-scrollbar { display: none; }
