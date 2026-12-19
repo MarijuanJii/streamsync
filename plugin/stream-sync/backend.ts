@@ -2787,7 +2787,12 @@ function configsEqual(a: StreamSyncConfig, b: StreamSyncConfig): boolean {
     a.streamMode === b.streamMode &&
     a.listed === b.listed &&
     a.tag === b.tag &&
-    a.allowSuggestions === b.allowSuggestions
+    a.allowSuggestions === b.allowSuggestions &&
+    a.allowQueue === b.allowQueue &&
+    a.maxQueueDurationS === b.maxQueueDurationS &&
+    a.syncHostVolume === b.syncHostVolume &&
+    a.duckLevel === b.duckLevel &&
+    a.streamUrl === b.streamUrl
   );
 }
 
