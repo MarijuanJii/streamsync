@@ -1,4 +1,4 @@
-const CACHE_NAME = "streamsync-pwa-v14";
+const CACHE_NAME = "streamsync-pwa-v15";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./vod.html", "./vod.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
