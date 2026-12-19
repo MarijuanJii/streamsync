@@ -43,6 +43,8 @@
           </div>
         </div>
         <div class="room-actions">
+          <button id="btn-stream-open" class="btn btn-ghost" type="button" title="Watch the host's live stream alongside the synced music">📺 Stream</button>
+          <button id="btn-room-random" class="btn btn-ghost" type="button">Random room</button>
           <button id="btn-share" class="btn btn-ghost" type="button">Share</button>
           <button id="btn-leave" class="btn btn-ghost" type="button">Leave</button>
         </div>
@@ -52,6 +54,32 @@
         This video can't be embedded. Open it on
         <a href="https://music.youtube.com" target="_blank" rel="noopener noreferrer">music.youtube.com</a>
         instead.
+      </div>
+
+      <div id="stream-card" class="card stream-card" hidden>
+        <div class="stream-card-head">
+          <h3>Watch Live Stream Alongside Music</h3>
+          <button id="btn-stream-collapse" class="btn btn-ghost btn-small" type="button" aria-expanded="true" aria-controls="stream-body">Hide</button>
+        </div>
+        <div id="stream-body">
+          <form id="stream-form">
+            <label for="stream-url-input">Stream URL (Twitch, YouTube Live, or Kick)</label>
+            <input id="stream-url-input" type="text" inputmode="url" autocomplete="off" maxlength="256"
+                   placeholder="https://www.twitch.tv/channel">
+            <button class="btn btn-primary" type="submit">Load stream</button>
+          </form>
+          <div id="stream-mobile-banner" class="banner banner-warn stream-mobile-banner" hidden></div>
+          <div id="stream-embed-wrap" class="stream-embed-wrap" hidden>
+            <div class="stream-video-shell"><iframe id="stream-video" title="Live stream video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
+            <div id="stream-chat-wrap" class="stream-chat-wrap" hidden><iframe id="stream-chat" title="Live stream chat" allow="autoplay; fullscreen" loading="lazy"></iframe></div>
+          </div>
+          <label id="stream-chat-row" class="follow-toggle stream-chat-row" for="chk-stream-chat" hidden>
+            <input id="chk-stream-chat" type="checkbox">
+            <span>Show Stream Chat</span>
+          </label>
+          <a id="stream-kick-chat" class="stream-kick-chat" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Kick Chat ↗</a>
+          <p id="stream-msg" class="hint" role="status"></p>
+        </div>
       </div>
 
       <div class="player-shell">
@@ -107,7 +135,7 @@
       <h3>Suggest a track</h3>
       <form id="suggest-form">
         <label for="suggest-nick">Nickname (optional)</label>
-        <input id="suggest-nick" type="text" maxlength="40" autocomplete="off" placeholder="who's asking?">
+        <input id="suggest-nick" type="text" maxlength="32" autocomplete="off" placeholder="who's asking?">
         <label for="suggest-url">YouTube / YT Music URL or 11-char video ID</label>
         <input id="suggest-url" type="text" inputmode="url" autocomplete="off" required
                placeholder="https://music.youtube.com/watch?v=...">
@@ -122,7 +150,7 @@
       <p id="queue-empty" class="hint" hidden>Queue is empty — add a track below.</p>
       <form id="queue-form" hidden>
         <label for="queue-nick">Nickname (optional)</label>
-        <input id="queue-nick" type="text" maxlength="40" autocomplete="off" placeholder="who's asking?">
+        <input id="queue-nick" type="text" maxlength="32" autocomplete="off" placeholder="who's asking?">
         <label for="queue-url">YouTube / YT Music URL or 11-char video ID</label>
         <input id="queue-url" type="text" inputmode="url" autocomplete="off" required
                placeholder="https://music.youtube.com/watch?v=...">

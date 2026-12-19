@@ -94,6 +94,8 @@ export interface RoomStatePacket {
   host_volume?: number;
   /** True while the host is ducking audio for speaking (default false). */
   ducking?: boolean;
+  /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
+  stream_url?: string | null;
 }
 
 /** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
@@ -116,6 +118,8 @@ export interface HostStatePublish {
   host_volume?: number;
   /** True while the host is ducking audio for speaking (default false). */
   ducking?: boolean;
+  /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
+  stream_url?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -346,6 +350,46 @@ export function validateDirectoryRelayUrl(relayUrl: unknown, allowLocalDev = fal
 
 export function isValidDirectoryRelayUrl(relayUrl: unknown, allowLocalDev = false): boolean {
   return validateDirectoryRelayUrl(relayUrl, allowLocalDev) !== null;
+}
+
+/** Hosts allowed in a room's `stream_url` (live stream embed). */
+export const STREAM_URL_HOSTS = [
+  "twitch.tv",
+  "www.twitch.tv",
+  "youtube.com",
+  "www.youtube.com",
+  "youtu.be",
+  "kick.com",
+  "www.kick.com",
+] as const;
+
+/** Max length of a `stream_url` value. */
+export const STREAM_URL_MAX_LEN = 256;
+
+/**
+ * Validate an optional room `stream_url`: must be a plain https:// URL (no
+ * credentials) whose host is on the allowlist above, at most 256 chars.
+ * Returns the trimmed URL or null when invalid/empty.
+ */
+export function validateStreamUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > STREAM_URL_MAX_LEN) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  const host = url.hostname.toLowerCase();
+  if (!(STREAM_URL_HOSTS as readonly string[]).includes(host)) return null;
+  return trimmed;
+}
+
+export function isValidStreamUrl(value: unknown): boolean {
+  return validateStreamUrl(value) !== null;
 }
 
 /** `https://<host>` (the bare-origin base used as `poll_url` in packets). */

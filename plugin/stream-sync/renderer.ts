@@ -179,6 +179,7 @@ interface PanelUI {
   allowQueue: HTMLInputElement;
   autoPlayQueue: HTMLInputElement;
   syncHostVolume: HTMLInputElement;
+  streamUrlInput: HTMLInputElement;
   duckLevelSelect: HTMLSelectElement;
   duckShortcutInput: HTMLInputElement;
   globalDuckShortcut: HTMLInputElement;
@@ -1027,6 +1028,8 @@ function syncConfigUI(): void {
   ui.allowQueue.checked = config.allowQueue;
   ui.autoPlayQueue.checked = config.autoPlayQueue;
   ui.syncHostVolume.checked = config.syncHostVolume;
+  if (document.activeElement !== ui.streamUrlInput)
+    ui.streamUrlInput.value = config.streamUrl;
   ui.duckLevelSelect.value = String(config.duckLevel);
   if (document.activeElement !== ui.duckShortcutInput)
     ui.duckShortcutInput.value = config.duckShortcut;
@@ -1949,6 +1952,10 @@ function createPanel(): void {
             <input type="checkbox" data-el="syncHostVolume" />
             <span>Sync Host Volume to Listeners</span>
           </label>
+          <label class="ss-field ss-inline-field"><span>Live Stream URL — Twitch, YouTube Live, or Kick</span>
+            <input type="text" data-el="streamUrlInput" placeholder="https://www.twitch.tv/yourchannel" spellcheck="false" autocomplete="off" maxlength="256" />
+          </label>
+          <div class="ss-hint">Listeners can watch your stream alongside the synced music. Enable Stream Mode (-2.5s offset) so the music aligns with broadcast latency.</div>
           <label class="ss-field ss-inline-field"><span>Duck level</span>
             <select data-el="duckLevelSelect">
               <option value="0.1">10%</option>
@@ -2087,6 +2094,10 @@ function createPanel(): void {
     syncHostVolume: requireEl<HTMLInputElement>(
       root,
       '[data-el="syncHostVolume"]',
+    ),
+    streamUrlInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="streamUrlInput"]',
     ),
     duckLevelSelect: requireEl<HTMLSelectElement>(
       root,
@@ -2233,6 +2244,9 @@ function createPanel(): void {
   });
   ui.streamMode.addEventListener('change', () => {
     updateConfig({ streamMode: ui?.streamMode.checked ?? false });
+  });
+  ui.streamUrlInput.addEventListener('change', () => {
+    updateConfig({ streamUrl: ui?.streamUrlInput.value ?? '' });
   });
   ui.listed.addEventListener('change', () => {
     updateConfig({ listed: ui?.listed.checked ?? false });

@@ -23,6 +23,7 @@ import {
   validDirectoryTag,
   validRoomId,
   validateDirectoryRelayUrl,
+  validateStreamUrl,
   type DirectoryEntry,
   type DirectoryPayload,
   type DirectoryTag,
@@ -397,6 +398,11 @@ export class RoomDurableObject {
       // v1.5: opt-in host volume + ducking; clamped finite float in [0, 1].
       host_volume: clampVolume(host.host_volume ?? prev?.host_volume ?? 1),
       ducking: host.ducking ?? prev?.ducking ?? false,
+      // v1.6: optional live stream URL; sanitized so empty/invalid clears it
+      // while an omitted field preserves the previous packet's value.
+      stream_url: validateStreamUrl(
+        host.stream_url !== undefined ? host.stream_url : prev?.stream_url,
+      ),
     };
   }
 
@@ -493,6 +499,7 @@ export class RoomDurableObject {
       queue: [],
       host_volume: 1,
       ducking: false,
+      stream_url: null,
     };
   }
 
@@ -594,6 +601,9 @@ export class RoomDurableObject {
     }
     if (body.ducking !== undefined && typeof body.ducking !== "boolean") {
       return jsonResponse({ error: "invalid_ducking" }, 400);
+    }
+    if (body.stream_url !== undefined && typeof body.stream_url !== "string") {
+      return jsonResponse({ error: "invalid_stream_url" }, 400);
     }
 
     // An idle publish clears the collaborative Up-Next Queue (v1.4).

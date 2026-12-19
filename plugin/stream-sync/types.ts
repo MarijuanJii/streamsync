@@ -64,6 +64,8 @@ export interface StreamSyncConfig extends PluginConfig {
   globalDuckShortcut: boolean;
   /** Listener opt-in: follow the host's `host_volume` / ducking state. */
   followHostVolume: boolean;
+  /** v1.6 host setting: optional live stream URL (Twitch/YouTube Live/Kick). */
+  streamUrl: string;
 }
 
 export const defaultConfig: StreamSyncConfig = {
@@ -85,6 +87,7 @@ export const defaultConfig: StreamSyncConfig = {
   duckShortcut: 'CommandOrControl+Shift+D',
   globalDuckShortcut: false,
   followHostVolume: false,
+  streamUrl: '',
 };
 
 /** Allowed Duck Audio volume multipliers (v1.5). */
@@ -146,6 +149,8 @@ export function normalizeConfig(
     duckShortcut: normalizeDuckShortcut(raw.duckShortcut),
     globalDuckShortcut: raw.globalDuckShortcut === true,
     followHostVolume: raw.followHostVolume === true,
+    streamUrl:
+      typeof raw.streamUrl === 'string' ? raw.streamUrl.trim().slice(0, 256) : '',
   };
 }
 

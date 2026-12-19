@@ -1416,6 +1416,9 @@ class SyncEngine {
     if (this.config.syncHostVolume) {
       body.host_volume = this.effectiveHostVolume();
     }
+    // v1.6: always publish the live stream URL (empty string clears it);
+    // the relay sanitizes with validateStreamUrl before storing.
+    body.stream_url = this.config.streamUrl.trim().slice(0, 256);
     return body;
   }
 

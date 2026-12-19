@@ -177,10 +177,26 @@ const el = {
   directoryMsg: $("directory-msg"),
   quotaWarning: $("quota-warning"),
   quotaDismiss: $("quota-dismiss"),
+  btnRoomRandom: $("btn-room-random"),
   btnShare: $("btn-share"),
   btnLeave: $("btn-leave"),
   reactionOverlay: $("reaction-overlay"),
   reactionBar: $("reaction-bar"),
+  streamCard: $("stream-card"),
+  btnStreamOpen: $("btn-stream-open"),
+  btnStreamCollapse: $("btn-stream-collapse"),
+  streamBody: $("stream-body"),
+  streamForm: $("stream-form"),
+  streamUrlInput: $("stream-url-input"),
+  streamMobileBanner: $("stream-mobile-banner"),
+  streamEmbedWrap: $("stream-embed-wrap"),
+  streamVideo: $("stream-video"),
+  streamChatWrap: $("stream-chat-wrap"),
+  streamChat: $("stream-chat"),
+  streamChatRow: $("stream-chat-row"),
+  chkStreamChat: $("chk-stream-chat"),
+  streamKickChat: $("stream-kick-chat"),
+  streamMsg: $("stream-msg"),
 };
 
 const app = {
@@ -207,6 +223,9 @@ const app = {
   activeTag: null,
   sortBy: "popular",
   quotaDismissed: false,   // user hid the daily-limit banner; don't reshow it
+  streamParsed: null,      // v1.6 parsed host stream ({ kind, value }) currently embedded
+  appliedStreamUrl: null,  // last stream_url seen in a state packet (avoids reload churn)
+  streamOverride: false,   // listener pasted/overrode the URL; don't auto-teardown on clear
 };
 
 /* --------------------------------------------------------- quota banner */
@@ -425,6 +444,17 @@ function applyStatePacket(p) {
 
   // v1.5: ducking badge + opt-in host-volume following.
   el.duckBadge.hidden = p.ducking !== true;
+
+  // v1.6: live stream embed — auto-show when the host publishes a URL.
+  const streamUrl = typeof p.stream_url === "string" && p.stream_url ? p.stream_url : null;
+  if (streamUrl !== app.appliedStreamUrl) {
+    app.appliedStreamUrl = streamUrl;
+    if (streamUrl) {
+      loadStream(streamUrl, false);
+    } else if (!app.streamOverride) {
+      resetStreamUI(); // host cleared the URL and listener never overrode it
+    }
+  }
   applyHostVolume(p);
 
   // Player sync.
@@ -482,6 +512,141 @@ function renderQueue(p) {
     li.appendChild(voteBtn);
     el.queueList.appendChild(li);
   }
+}
+
+/* --------------------------------------------- live stream embed (v1.6) */
+
+const STREAM_HOSTS = new Set([
+  "twitch.tv", "www.twitch.tv",
+  "youtube.com", "www.youtube.com", "youtu.be",
+  "kick.com", "www.kick.com",
+]);
+
+/** Parse a supported https stream URL into { kind, value } or null. */
+function parseStreamUrl(raw) {
+  let u;
+  try {
+    u = new URL(String(raw || "").trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !STREAM_HOSTS.has(u.hostname)) return null;
+  const segs = u.pathname.split("/").filter(Boolean);
+
+  if (u.hostname.endsWith("twitch.tv")) {
+    const ch = segs[0] && /^[A-Za-z0-9_]{2,25}$/.test(segs[0]) ? segs[0] : null;
+    return ch ? { kind: "twitch", value: ch } : null;
+  }
+
+  if (u.hostname === "youtu.be") {
+    const id = segs[0] && VIDEO_ID_RE.test(segs[0]) ? segs[0] : null;
+    return id ? { kind: "youtube", value: id } : null;
+  }
+  if (u.hostname.endsWith("youtube.com")) {
+    let id = null;
+    if (segs[0] === "watch") id = u.searchParams.get("v");
+    else if (segs[0] === "live") id = segs[1];
+    id = id && VIDEO_ID_RE.test(id) ? id : null;
+    return id ? { kind: "youtube", value: id } : null;
+  }
+
+  // kick.com/<channel>
+  const ch = segs[0] && /^[A-Za-z0-9_-]{2,30}$/.test(segs[0]) ? segs[0] : null;
+  return ch ? { kind: "kick", value: ch } : null;
+}
+
+function setStreamBodyVisible(visible) {
+  el.streamBody.hidden = !visible;
+  el.btnStreamCollapse.setAttribute("aria-expanded", visible ? "true" : "false");
+  el.btnStreamCollapse.textContent = visible ? "Hide" : "Show";
+}
+
+/** Show the embed card and load a stream URL. Returns true on success. */
+function loadStream(raw, override) {
+  const parsed = parseStreamUrl(raw);
+  if (!parsed) {
+    el.streamMsg.textContent =
+      "Unsupported or invalid URL — use an https:// link from Twitch, YouTube Live, or Kick.";
+    return false;
+  }
+  app.streamParsed = parsed;
+  app.streamOverride = override === true;
+
+  const parent = encodeURIComponent(location.hostname);
+  let videoSrc;
+  el.streamChatRow.hidden = true;
+  el.chkStreamChat.checked = false;
+  setStreamChatVisible(false);
+  el.streamKickChat.hidden = true;
+
+  if (parsed.kind === "twitch") {
+    videoSrc = "https://player.twitch.tv/?channel=" + encodeURIComponent(parsed.value) + "&parent=" + parent;
+    el.streamChatRow.hidden = false; // Twitch + YouTube get the chat toggle
+  } else if (parsed.kind === "youtube") {
+    videoSrc = "https://www.youtube-nocookie.com/embed/" + parsed.value + "?autoplay=1&playsinline=1";
+    el.streamChatRow.hidden = false;
+  } else {
+    videoSrc = "https://player.kick.com/" + encodeURIComponent(parsed.value);
+    // Kick has no embeddable chat: one-tap popout link instead.
+    el.streamKickChat.href = "https://kick.com/popout/" + encodeURIComponent(parsed.value) + "/chat";
+    el.streamKickChat.hidden = false;
+  }
+
+  el.streamVideo.src = videoSrc;
+  el.streamEmbedWrap.hidden = false;
+  el.streamUrlInput.value = String(raw || "").trim();
+  el.streamMsg.textContent = "";
+  el.streamCard.hidden = false;
+  setStreamBodyVisible(true);
+  maybeShowMobileBanner();
+  return true;
+}
+
+/** Toggle the Twitch/YouTube chat iframe. */
+function setStreamChatVisible(visible) {
+  const parsed = app.streamParsed;
+  if (!parsed || (parsed.kind !== "twitch" && parsed.kind !== "youtube")) return;
+  if (visible) {
+    const parent = encodeURIComponent(location.hostname);
+    el.streamChat.src = parsed.kind === "twitch"
+      ? "https://www.twitch.tv/embed/" + encodeURIComponent(parsed.value) + "/chat?parent=" + parent + "&darkpopout"
+      : "https://www.youtube.com/live_chat?v=" + parsed.value + "&embed_domain=" + parent;
+    el.streamChatWrap.hidden = false;
+  } else {
+    el.streamChat.src = "about:blank"; // unload so chat audio stops
+    el.streamChatWrap.hidden = true;
+  }
+}
+
+/** Mobile dual-audio guidance, shown when a stream embed is loaded. */
+function maybeShowMobileBanner() {
+  const ua = navigator.userAgent || "";
+  let msg = null;
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    msg = "iOS browsers only play one unmuted audio stream at a time — mute the stream video above to hear synced music, or use desktop for dual audio.";
+  } else if (/Android/i.test(ua) && !/Firefox/i.test(ua)) {
+    msg = "Chrome on Android only plays one audio source at a time — open this page in Firefox for simultaneous stream + music audio, or mute the stream video.";
+  }
+  el.streamMobileBanner.hidden = !msg;
+  if (msg) el.streamMobileBanner.textContent = msg;
+}
+
+/** Clear the embed card back to its pristine state. */
+function resetStreamUI() {
+  app.streamParsed = null;
+  app.appliedStreamUrl = null;
+  app.streamOverride = false;
+  el.streamCard.hidden = true;
+  el.streamVideo.src = "about:blank";
+  el.streamChat.src = "about:blank";
+  el.streamEmbedWrap.hidden = true;
+  el.streamChatWrap.hidden = true;
+  el.streamChatRow.hidden = true;
+  el.chkStreamChat.checked = false;
+  el.streamKickChat.hidden = true;
+  el.streamMobileBanner.hidden = true;
+  el.streamUrlInput.value = "";
+  el.streamMsg.textContent = "";
 }
 
 app.currentVideoId = null;
@@ -950,6 +1115,7 @@ function enterRoom(room, relayOrigin) {
   el.queueForm.hidden = true;
   el.queueMsg.className = "hint";
   el.queueMsg.textContent = "";
+  resetStreamUI();
 
   const url = new URL(location.href);
   url.searchParams.set("room", room);
@@ -971,6 +1137,7 @@ function leaveRoom() {
   app.lastPacket = null;
   app.currentVideoId = null;
   stopVolumeRamp();
+  resetStreamUI();
   el.duckBadge.hidden = true;
   if (app.player) {
     try { app.player.destroy(); } catch { /* ignore */ }
@@ -1019,6 +1186,26 @@ el.joinForm.addEventListener("submit", (e) => {
 });
 
 el.btnLeave.addEventListener("click", leaveRoom);
+
+/* ------------------------------------- live stream embed listeners (v1.6) */
+
+el.btnStreamOpen.addEventListener("click", () => {
+  el.streamCard.hidden = false;
+  setStreamBodyVisible(true);
+});
+
+el.btnStreamCollapse.addEventListener("click", () => {
+  setStreamBodyVisible(el.streamBody.hidden);
+});
+
+el.streamForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  loadStream(el.streamUrlInput.value, true);
+});
+
+el.chkStreamChat.addEventListener("change", () => {
+  setStreamChatVisible(el.chkStreamChat.checked);
+});
 
 el.btnShare.addEventListener("click", async () => {
   const shareUrl = new URL(location.href);
@@ -1167,6 +1354,21 @@ el.btnUnlock.addEventListener("click", async () => {
 
 el.btnRefresh.addEventListener("click", loadDirectory);
 
+async function joinRandomRoom(excludeCurrent = false) {
+  if (!app.directoryRooms.length) await loadDirectory();
+  const live = app.directoryRooms.filter((r) => r.status === "live" && (!excludeCurrent || r.room !== app.room));
+  const fallback = app.directoryRooms.filter((r) => !excludeCurrent || r.room !== app.room);
+  const pool = live.length ? live : fallback;
+  if (!pool.length) {
+    if (excludeCurrent) alert("No other public rooms live right now.");
+    else el.directoryMsg.textContent = "No rooms to join right now.";
+    return;
+  }
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const origin = pick.relay_url ? validateRelayOrigin(pick.relay_url) : null;
+  enterRoom(pick.room, origin || app.relayOrigin);
+}
+el.btnRoomRandom.addEventListener("click", () => joinRandomRoom(true));
 el.btnRandom.addEventListener("click", () => {
   const live = app.directoryRooms.filter((r) => r.status === "live");
   const pool = live.length ? live : app.directoryRooms;
