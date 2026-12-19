@@ -384,6 +384,9 @@ details .relay-body { padding: 2px 12px 12px; }
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 12px;
+
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .room-head h2 {
@@ -418,7 +421,10 @@ details .relay-body { padding: 2px 12px 12px; }
 
 /* v1.7: wraps on narrow screens — the row now also carries the Discord/OBS
    copy buttons and the per-room "Notify when live" toggle. */
-.room-actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.room-actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; 
+  flex-wrap: wrap;
+  max-width: 100%;
+}
 
 .notify-toggle {
   display: inline-flex;
