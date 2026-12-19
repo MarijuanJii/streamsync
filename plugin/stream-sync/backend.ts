@@ -732,6 +732,10 @@ class SyncEngine {
         this.mode === 'host'
           ? this.config.allowQueue
           : this.lastPacket?.allow_queue === true,
+      maxQueueDurationS:
+        this.mode === 'host'
+          ? this.config.maxQueueDurationS
+          : (this.lastPacket?.max_queue_duration_s ?? 0),
       queue:
         this.mode === 'host'
           ? (this.hostPacket?.queue ?? [])
@@ -1414,6 +1418,8 @@ class SyncEngine {
       tag: this.config.tag,
       allow_suggestions: this.config.allowSuggestions,
       allow_queue: this.config.allowQueue,
+      // v1.7: host queue length cap in seconds (0 = no limit).
+      max_queue_duration_s: this.config.maxQueueDurationS,
       // v1.5: ducking flag always travels so followers can show the badge;
       // host_volume only when the host opted into volume sync.
       ducking: this.ducking,
@@ -2697,6 +2703,7 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     tag: config.tag,
     allowSuggestions: config.mode === 'host' ? config.allowSuggestions : false,
     allowQueue: config.mode === 'host' ? config.allowQueue : false,
+    maxQueueDurationS: config.mode === 'host' ? config.maxQueueDurationS : 0,
     queue: [] as QueueItem[],
     suggestions: [],
     connected: false,

@@ -416,7 +416,24 @@ details .relay-body { padding: 2px 12px 12px; }
 .pill-ad_break { background: rgba(255, 180, 84, 0.15); border-color: rgba(255, 180, 84, 0.5); color: var(--amber); }
 .pill-idle { background: var(--surface-2); color: var(--muted); }
 
-.room-actions { display: flex; gap: 8px; flex: none; }
+/* v1.7: wraps on narrow screens — the row now also carries the Discord/OBS
+   copy buttons and the per-room "Notify when live" toggle. */
+.room-actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+
+.notify-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.notify-toggle input { accent-color: var(--accent-strong, #7c6cff); margin: 0; }
 
 /* --------------------------------------------------------- player shell */
 

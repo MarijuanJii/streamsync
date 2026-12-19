@@ -34,6 +34,8 @@ import {
   IPC,
   STREAM_MODE_OFFSET_S,
   buildInviteLink,
+  buildDiscordMessage,
+  buildOverlayUrl,
   defaultConfig,
   normalizeConfig,
   randomHex,
@@ -171,12 +173,15 @@ interface PanelUI {
   secretInput: HTMLInputElement;
   generateSecret: HTMLButtonElement;
   copyInvite: HTMLButtonElement;
+  copyDiscord: HTMLButtonElement;
+  copyOverlay: HTMLButtonElement;
   inviteText: HTMLElement;
   hostOptions: HTMLElement;
   streamMode: HTMLInputElement;
   listed: HTMLInputElement;
   allowSuggestions: HTMLInputElement;
   allowQueue: HTMLInputElement;
+  maxQueueDurationSelect: HTMLSelectElement;
   autoPlayQueue: HTMLInputElement;
   syncHostVolume: HTMLInputElement;
   streamUrlInput: HTMLInputElement;
@@ -1026,6 +1031,7 @@ function syncConfigUI(): void {
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
   ui.allowQueue.checked = config.allowQueue;
+  ui.maxQueueDurationSelect.value = String(config.maxQueueDurationS);
   ui.autoPlayQueue.checked = config.autoPlayQueue;
   ui.syncHostVolume.checked = config.syncHostVolume;
   if (document.activeElement !== ui.streamUrlInput)
@@ -1042,6 +1048,8 @@ function syncConfigUI(): void {
   ui.inviteText.textContent =
     invite || 'Set a valid room and relay to create an invite link.';
   ui.copyInvite.disabled = invite.length === 0;
+  ui.copyDiscord.disabled = buildDiscordMessage(config.room, config.relay).length === 0;
+  ui.copyOverlay.disabled = buildOverlayUrl(config.room, config.relay).length === 0;
   ui.inviteText.title = invite;
   ui.root.classList.toggle('ss-mode-off', config.mode === 'off');
   if (!config.mode || config.mode === 'off') {
@@ -1920,6 +1928,8 @@ function createPanel(): void {
         </label>
         <div class="ss-invite-row">
           <button type="button" class="ss-button ss-small" data-el="copyInvite">Copy Invite Link</button>
+          <button type="button" class="ss-button ss-small" data-el="copyDiscord" title="Copy a ready-to-paste Discord message for this room">📋 Copy for Discord</button>
+          <button type="button" class="ss-button ss-small" data-el="copyOverlay" title="Copy the OBS browser-source overlay URL for this room">🎥 Copy OBS Overlay URL</button>
           <code class="ss-invite-text" data-el="inviteText"></code>
         </div>
         <label class="ss-field" data-el="secretField"><span>Master secret <em>(host only, never sent)</em></span>
@@ -1947,6 +1957,14 @@ function createPanel(): void {
           <label class="ss-check">
             <input type="checkbox" data-el="allowQueue" />
             <span>Allow Up-Next Queue (Listener Voting)</span>
+          </label>
+          <label class="ss-field ss-inline-field"><span>Max queue song length</span>
+            <select data-el="maxQueueDurationSelect">
+              <option value="0">No limit</option>
+              <option value="300">5 min</option>
+              <option value="480">8 min</option>
+              <option value="720">12 min</option>
+            </select>
           </label>
           <label class="ss-check">
             <input type="checkbox" data-el="autoPlayQueue" />
@@ -2082,6 +2100,8 @@ function createPanel(): void {
       '[data-el="generateSecret"]',
     ),
     copyInvite: requireEl<HTMLButtonElement>(root, '[data-el="copyInvite"]'),
+    copyDiscord: requireEl<HTMLButtonElement>(root, '[data-el="copyDiscord"]'),
+    copyOverlay: requireEl<HTMLButtonElement>(root, '[data-el="copyOverlay"]'),
     inviteText: requireEl<HTMLElement>(root, '[data-el="inviteText"]'),
     hostOptions: requireEl<HTMLElement>(root, '[data-el="hostOptions"]'),
     streamMode: requireEl<HTMLInputElement>(root, '[data-el="streamMode"]'),
@@ -2091,6 +2111,10 @@ function createPanel(): void {
       '[data-el="allowSuggestions"]',
     ),
     allowQueue: requireEl<HTMLInputElement>(root, '[data-el="allowQueue"]'),
+    maxQueueDurationSelect: requireEl<HTMLSelectElement>(
+      root,
+      '[data-el="maxQueueDurationSelect"]',
+    ),
     autoPlayQueue: requireEl<HTMLInputElement>(
       root,
       '[data-el="autoPlayQueue"]',
@@ -2246,6 +2270,34 @@ function createPanel(): void {
       )
       .catch(() => {});
   });
+  ui.copyDiscord.addEventListener('click', () => {
+    const message = buildDiscordMessage(config.room, config.relay);
+    if (!message) {
+      showFeedback('Set a valid room first.');
+      return;
+    }
+    copyText(message)
+      .then((ok) =>
+        showFeedback(
+          ok ? 'Discord message copied.' : 'Could not copy Discord message.',
+        ),
+      )
+      .catch(() => {});
+  });
+  ui.copyOverlay.addEventListener('click', () => {
+    const url = buildOverlayUrl(config.room, config.relay);
+    if (!url) {
+      showFeedback('Set a valid room first.');
+      return;
+    }
+    copyText(url)
+      .then((ok) =>
+        showFeedback(
+          ok ? 'OBS overlay URL copied.' : 'Could not copy OBS overlay URL.',
+        ),
+      )
+      .catch(() => {});
+  });
   ui.streamMode.addEventListener('change', () => {
     updateConfig({ streamMode: ui?.streamMode.checked ?? false });
   });
@@ -2260,6 +2312,10 @@ function createPanel(): void {
   });
   ui.allowQueue.addEventListener('change', () => {
     updateConfig({ allowQueue: ui?.allowQueue.checked ?? false });
+  });
+  ui.maxQueueDurationSelect.addEventListener('change', () => {
+    const cap = Number(ui?.maxQueueDurationSelect.value ?? '0');
+    updateConfig({ maxQueueDurationS: Number.isFinite(cap) ? cap : 0 });
   });
   ui.autoPlayQueue.addEventListener('change', () => {
     updateConfig({ autoPlayQueue: ui?.autoPlayQueue.checked ?? false });

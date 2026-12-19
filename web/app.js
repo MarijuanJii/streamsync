@@ -141,6 +141,32 @@ function roomWsUrl(origin, room) {
   return u.toString();
 }
 
+/* ------------------------------------------------- share links (v1.7) */
+
+/**
+ * PWA room URL for sharing. `&relay=` is only appended when the relay differs
+ * from the default community origin (the page falls back to it on its own).
+ * `path` selects a sibling page, e.g. "/overlay.html" for the OBS overlay.
+ */
+function buildRoomUrl(room, relayOrigin, path) {
+  let url = location.origin + (path || "") + "?room=" + encodeURIComponent(room);
+  if (relayOrigin && relayOrigin !== DEFAULT_RELAY_ORIGIN) {
+    url += "&relay=" + encodeURIComponent(relayOrigin);
+  }
+  return url;
+}
+
+/** Exact "Copy for Discord" message, mirroring the plugin's buildDiscordMessage(). */
+function buildDiscordMessage(room, relayOrigin) {
+  return "🎧 **StreamSync — Room: " + room + "** — Listen in sync (iOS / Android / Web / Desktop): " +
+    buildRoomUrl(room, relayOrigin);
+}
+
+/** OBS transparent browser-source overlay URL for a room. */
+function buildOverlayUrl(room, relayOrigin) {
+  return buildRoomUrl(room, relayOrigin, "/overlay.html");
+}
+
 function extractVideoId(input) {
   const raw = (input || "").trim();
   if (VIDEO_ID_RE.test(raw)) return raw;
@@ -221,6 +247,9 @@ const el = {
   quotaDismiss: $("quota-dismiss"),
   btnRoomRandom: $("btn-room-random"),
   btnShare: $("btn-share"),
+  btnCopyDiscord: $("btn-copy-discord"),
+  btnCopyOverlay: $("btn-copy-overlay"),
+  chkNotifyLive: $("chk-notify-live"),
   btnLeave: $("btn-leave"),
   reactionOverlay: $("reaction-overlay"),
   reactionBar: $("reaction-bar"),
@@ -251,6 +280,7 @@ const app = {
   pingTimer: null,
   clockOffsetMs: 0,      // serverTime ≈ Date.now() + clockOffsetMs
   lastPacket: null,      // most recent RoomStatePacket
+  prevRoomStatus: null,  // previous packet status (v1.7 idle->live notify transition)
   player: null,          // YT.Player
   ytReady: false,
   unlocked: false,       // user tapped "Join & Sync" (autoplay unlock)
@@ -461,6 +491,36 @@ function updateListenerBadge(n) {
   el.listenerBadge.textContent = n + " listening";
 }
 
+/* ------------------------------------------------- notify when live */
+
+// v1.7: per-room "🔔 Notify when live" opt-in, persisted in localStorage.
+// Fires a browser Notification on an idle -> live transition only (joining a
+// room that is already live stays quiet).
+
+function notifyStorageKey(room) {
+  return "streamsync-notify-" + room;
+}
+
+function notifyEnabledFor(room) {
+  try {
+    return localStorage.getItem(notifyStorageKey(room)) === "1";
+  } catch {
+    return false; // storage blocked (private mode etc.)
+  }
+}
+
+function maybeNotifyLive(p) {
+  if (!("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+  if (!app.room || !notifyEnabledFor(app.room)) return;
+  const title = (p && p.title) || "";
+  const artist = (p && p.artist) || "";
+  const body = title || artist ? title + " — " + artist : "";
+  try {
+    new Notification("StreamSync: " + app.room + " is live!", body ? { body } : {});
+  } catch { /* Notification constructor unsupported on this platform */ }
+}
+
 function applyStatePacket(p) {
   if (!p || typeof p !== "object" || p.v !== 1) return;
   app.lastPacket = p;
@@ -469,6 +529,10 @@ function applyStatePacket(p) {
   const status = p.status === "live" || p.status === "ad_break" ? p.status : "idle";
   el.roomStatusPill.textContent = status.replace("_", " ");
   el.roomStatusPill.className = "pill pill-" + status;
+
+  // v1.7: fire the live notification on an idle -> live transition.
+  if (app.prevRoomStatus === "idle" && status === "live") maybeNotifyLive(p);
+  app.prevRoomStatus = status;
 
   if (typeof p.listeners === "number") updateListenerBadge(p.listeners);
 
@@ -1143,6 +1207,7 @@ function enterRoom(room, relayOrigin) {
   if (origin !== DEFAULT_RELAY_ORIGIN) hideQuotaWarning(); // custom relay: quota warning no longer applies
   app.currentVideoId = null;
   app.lastPacket = null;
+  app.prevRoomStatus = null; // v1.7: joining an already-live room stays quiet
   app.clockOffsetMs = 0;
   stopVolumeRamp();
   el.duckBadge.hidden = true;
@@ -1162,6 +1227,7 @@ function enterRoom(room, relayOrigin) {
   el.queueMsg.className = "hint";
   el.queueMsg.textContent = "";
   resetStreamUI();
+  el.chkNotifyLive.checked = notifyEnabledFor(room); // v1.7 per-room toggle state
 
   const url = new URL(location.href);
   url.searchParams.set("room", room);
@@ -1187,6 +1253,7 @@ function leaveRoom() {
   app.room = null;
   app.lastPacket = null;
   app.currentVideoId = null;
+  app.prevRoomStatus = null;
   stopVolumeRamp();
   resetStreamUI();
   el.duckBadge.hidden = true;
@@ -1268,6 +1335,46 @@ el.btnShare.addEventListener("click", async () => {
       setTimeout(() => { el.btnShare.textContent = "Share"; }, 1500);
     }
   } catch { /* user cancelled */ }
+});
+
+/* ------------------------------------------- copy for Discord / OBS (v1.7) */
+
+/** Copy text to the clipboard with brief "Copied!" button feedback. */
+async function copyWithFeedback(button, originalLabel, text, failMessage) {
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = "Copied!";
+    setTimeout(() => { button.textContent = originalLabel; }, 1500);
+  } catch {
+    button.textContent = failMessage;
+    setTimeout(() => { button.textContent = originalLabel; }, 1500);
+  }
+}
+
+el.btnCopyDiscord.addEventListener("click", () => {
+  if (!app.room) return;
+  copyWithFeedback(el.btnCopyDiscord, "📋 Discord", buildDiscordMessage(app.room, app.relayOrigin), "Failed");
+});
+
+el.btnCopyOverlay.addEventListener("click", () => {
+  if (!app.room) return;
+  copyWithFeedback(el.btnCopyOverlay, "🎥 OBS URL", buildOverlayUrl(app.room, app.relayOrigin), "Failed");
+});
+
+/* ------------------------------------------------- notify toggle (v1.7) */
+
+el.chkNotifyLive.addEventListener("change", () => {
+  if (!app.room) return;
+  const room = app.room;
+  if (el.chkNotifyLive.checked) {
+    try { localStorage.setItem(notifyStorageKey(room), "1"); } catch { /* storage blocked */ }
+    // Ask for permission on first opt-in so the idle->live notification works.
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => { /* denied or unsupported */ });
+    }
+  } else {
+    try { localStorage.removeItem(notifyStorageKey(room)); } catch { /* ignore */ }
+  }
 });
 
 el.btnSnap.addEventListener("click", () => {

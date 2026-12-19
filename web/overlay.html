@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamSync Overlay</title>
+  <!--
+    v1.7 OBS browser-source overlay. Read-only + display-only: it NEVER loads
+    YouTube audio or iframes (DMCA-safe) — album art comes from i.ytimg.com and
+    all state arrives over the relay WebSocket / state.json poll.
+
+    Query params:
+      ?room=<id>            required room id
+      &relay=<origin>       optional relay origin (defaults to community relay)
+      &theme=dark|light     card theme (default dark)
+      &reactions=1          show floating emoji reactions
+      &queue=1              show the "Up Next" top-voted pill
+  -->
+  <style>
+    :root {
+      --card-bg: rgba(13, 15, 22, 0.78);
+      --card-border: rgba(124, 108, 255, 0.35);
+      --text: #f2f3f8;
+      --muted: rgba(242, 243, 248, 0.62);
+      --accent: #a89bff;
+      --bar-track: rgba(255, 255, 255, 0.16);
+      --bar-fill: linear-gradient(90deg, #7c6cff, #a89bff);
+      --pill-bg: rgba(13, 15, 22, 0.72);
+    }
+    html[data-theme="light"] {
+      --card-bg: rgba(250, 250, 253, 0.85);
+      --card-border: rgba(90, 76, 214, 0.4);
+      --text: #171a24;
+      --muted: rgba(23, 26, 36, 0.62);
+      --accent: #5a4cd6;
+      --bar-track: rgba(0, 0, 0, 0.14);
+      --bar-fill: linear-gradient(90deg, #5a4cd6, #8b7ff0);
+      --pill-bg: rgba(250, 250, 253, 0.82);
+    }
+
+    /* Transparent page background for OBS browser sources. */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+    }
+
+    .stage {
+      position: fixed;
+      left: 24px;
+      bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 400px;
+      pointer-events: none; /* never intercept clicks in OBS */
+    }
+
+    .now-playing {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 12px 14px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .cover {
+      width: 72px;
+      height: 72px;
+      border-radius: 10px;
+      object-fit: cover;
+      flex: none;
+      background: var(--bar-track);
+    }
+    .cover[hidden] { display: none; }
+
+    .meta { min-width: 0; flex: 1; }
+
+    .track-title {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-artist {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .progress {
+      flex: 1;
+      height: 5px;
+      border-radius: 3px;
+      background: var(--bar-track);
+      overflow: hidden;
+    }
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 3px;
+      background: var(--bar-fill);
+      transition: width 0.25s linear; /* smooth between packet updates */
+    }
+    .times {
+      font-size: 10.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      flex: none;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 7px;
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #6b7280;
+      flex: none;
+    }
+    .dot.live { background: #3ddc84; animation: pulse 1.6s ease-in-out infinite; }
+    .dot.ad_break { background: #ffb454; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* "Up Next" top-voted queue pill (queue=1). */
+    .upnext-pill {
+      align-self: flex-start;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      padding: 7px 12px;
+      background: var(--pill-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 999px;
+      font-size: 12.5px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+    }
+    .upnext-pill[hidden] { display: none; }
+    .upnext-label { color: var(--accent); font-weight: 700; flex: none; }
+    .upnext-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Floating emoji reaction layer (reactions=1). */
+    .reaction-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .floating-emoji {
+      position: absolute;
+      bottom: 24px;
+      font-size: 2.1rem;
+      line-height: 1;
+      will-change: transform, opacity;
+      animation: emoji-float-up 2.6s ease-out forwards;
+    }
+    @keyframes emoji-float-up {
+      0%   { transform: translate(0, 0) scale(0.6); opacity: 0; }
+      12%  { transform: translate(calc(var(--drift, 0px) * 0.15), -12%) scale(1.15); opacity: 1; }
+      100% { transform: translate(var(--drift, 0px), -340%) scale(1); opacity: 0; }
+    }
+
+    .overlay-error {
+      padding: 10px 14px;
+      background: var(--card-bg);
+      border: 1px solid rgba(255, 99, 99, 0.5);
+      border-radius: 12px;
+      font-size: 13px;
+    }
+    .overlay-error[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="upnext-pill" id="upnext-pill" hidden>
+      <span class="upnext-label">⏭ Up Next</span>
+      <span class="upnext-title" id="upnext-title"></span>
+    </div>
+
+    <div class="now-playing" id="now-playing">
+      <img class="cover" id="cover" alt="" hidden>
+      <div class="meta">
+        <div class="track-title" id="track-title">StreamSync</div>
+        <div class="track-artist" id="track-artist"></div>
+        <div class="progress-row">
+          <div class="progress"><div class="progress-fill" id="progress-fill"></div></div>
+          <span class="times"><span id="ts-current">0:00</span><span id="ts-duration"></span></span>
+        </div>
+        <div class="status-row">
+          <span class="dot" id="status-dot"></span>
+          <span id="status-label">connecting…</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay-error" id="overlay-error" hidden></div>
+  </div>
+
+  <div class="reaction-layer" id="reaction-layer"></div>
+
+  <script src="overlay.js"></script>
+</body>
+</html>

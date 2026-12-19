@@ -94,6 +94,8 @@ export interface RoomStatePacket {
   allow_suggestions?: boolean;
   /** True when the host allows the collaborative Up-Next Queue (default false). */
   allow_queue?: boolean;
+  /** Host cap on queued track length in seconds (0 = no limit, default 0). */
+  max_queue_duration_s?: number;
   /** Collaborative Up-Next Queue, sorted by votes desc then added_at asc. */
   queue?: QueueItem[];
   /** Host player volume in [0, 1] (default 1). Listeners may follow it opt-in. */
@@ -120,6 +122,8 @@ export interface HostStatePublish {
   allow_suggestions?: boolean;
   /** Opt-in: allow the collaborative Up-Next Queue (default false). */
   allow_queue?: boolean;
+  /** Host cap on queued track length in seconds (0 = no limit, default 0). */
+  max_queue_duration_s?: number;
   /** Host player volume in [0, 1] (default 1); already scaled by duck level while ducking. */
   host_volume?: number;
   /** True while the host is ducking audio for speaking (default false). */
@@ -219,6 +223,8 @@ export interface QueueAddMessage {
   video_id: string;
   title?: string;
   artist?: string;
+  /** Optional track duration in seconds; when known, the host cap applies. */
+  duration_s?: number;
   /** Optional listener display name shown alongside the item (max 24 chars). */
   sender?: string;
 }
@@ -232,7 +238,10 @@ export interface QueueVoteMessage {
 /** Host WebSocket → relay: remove an item from the Up-Next Queue (host auth required). */
 export interface QueueRemoveMessage {
   type: 'queue_remove';
-  id: string;
+  /** Queue row id (plugin sends this). */
+  id?: string;
+  /** YouTube video id of the item to remove (alternative to `id`). */
+  video_id?: string;
 }
 
 /** Reason reported to hosts on `track_change` / `play` / `pause` / `seek` / keepalive. */

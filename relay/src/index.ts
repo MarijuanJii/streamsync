@@ -3,6 +3,7 @@
  * (SPEC.md §1/§3 + Phase 2A public directory):
  *   POST /rooms/:room/claim       — claim a room with a host-key hash
  *   POST /rooms/:room/state       — host publish (Bearer <relay_key>)
+ *   POST /rooms/:room/queue-remove — host queue remove over HTTP (Bearer <relay_key>)
  *   GET  /rooms/:room/state.json  — polling / fallback reads
  *   GET  /rooms/:room/ws          — WebSocket Hibernation + RTT ping/pong + suggestions + reactions + Up-Next Queue
  *   POST /rooms/:room/ping        — polling-listener presence bucket
@@ -110,6 +111,12 @@ function isRoomStatus(value: unknown): value is RoomStatus {
 function clampVolume(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return 1;
   return Math.min(1, Math.max(0, value));
+}
+
+/** v1.7: clamp the host queue cap to a non-negative whole number of seconds; 0 = no limit. */
+function clampMaxQueueDuration(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
+  return Math.floor(value);
 }
 
 function nowPlayingFrom(artist: string | null | undefined, title: string | null | undefined): string {
@@ -394,6 +401,10 @@ export class RoomDurableObject {
       server_stamp: now,
       allow_suggestions: host.allow_suggestions ?? prev?.allow_suggestions ?? false,
       allow_queue: host.allow_queue ?? prev?.allow_queue ?? false,
+      // v1.7: host cap on queued track length in seconds (0 = no limit).
+      max_queue_duration_s: clampMaxQueueDuration(
+        host.max_queue_duration_s ?? prev?.max_queue_duration_s ?? 0,
+      ),
       queue: this.readQueue(),
       // v1.5: opt-in host volume + ducking; clamped finite float in [0, 1].
       host_volume: clampVolume(host.host_volume ?? prev?.host_volume ?? 1),
@@ -496,6 +507,7 @@ export class RoomDurableObject {
       server_stamp: now,
       allow_suggestions: false,
       allow_queue: false,
+      max_queue_duration_s: 0,
       queue: [],
       host_volume: 1,
       ducking: false,
@@ -517,7 +529,7 @@ export class RoomDurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const origin = url.origin;
-    const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping)$/.exec(url.pathname);
+    const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping|queue-remove)$/.exec(url.pathname);
     if (!match) return jsonResponse({ error: "not_found" }, 404);
     const room = validRoomId(decodeURIComponent(match[1]!));
     if (!room) return jsonResponse({ error: "invalid_room" }, 400);
@@ -525,6 +537,7 @@ export class RoomDurableObject {
 
     if (action === "claim" && request.method === "POST") return this.handleClaim(request, room);
     if (action === "state" && request.method === "POST") return this.handlePublish(request, room, origin);
+    if (action === "queue-remove" && request.method === "POST") return this.handleQueueRemoveHttp(request, room);
     if (action === "state.json" && request.method === "GET") return this.handleStateJson(room, origin);
     if (action === "ws" && request.method === "GET") return this.handleWebSocket(request, room);
     if (action === "ping" && request.method === "POST") return this.handlePing(request, room);
@@ -595,6 +608,14 @@ export class RoomDurableObject {
     }
     if (body.allow_queue !== undefined && typeof body.allow_queue !== "boolean") {
       return jsonResponse({ error: "invalid_allow_queue" }, 400);
+    }
+    if (
+      body.max_queue_duration_s !== undefined &&
+      (typeof body.max_queue_duration_s !== "number" ||
+        !Number.isFinite(body.max_queue_duration_s) ||
+        body.max_queue_duration_s < 0)
+    ) {
+      return jsonResponse({ error: "invalid_max_queue_duration_s" }, 400);
     }
     if (body.host_volume !== undefined && (typeof body.host_volume !== "number" || !Number.isFinite(body.host_volume))) {
       return jsonResponse({ error: "invalid_host_volume" }, 400);
@@ -795,6 +816,7 @@ export class RoomDurableObject {
       sender?: unknown;
       emoji?: unknown;
       id?: unknown;
+      duration_s?: unknown;
     };
     try {
       parsed = JSON.parse(text) as typeof parsed;
@@ -821,11 +843,11 @@ export class RoomDurableObject {
     } else if (parsed.type === "react") {
       this.handleReact(ws, parsed.emoji, parsed.sender);
     } else if (parsed.type === "queue_add") {
-      this.handleQueueAdd(ws, parsed.video_id, parsed.title, parsed.artist, parsed.sender);
+      this.handleQueueAdd(ws, parsed.video_id, parsed.title, parsed.artist, parsed.duration_s, parsed.sender);
     } else if (parsed.type === "queue_vote") {
       this.handleQueueVote(ws, parsed.id);
     } else if (parsed.type === "queue_remove") {
-      this.handleQueueRemove(ws, parsed.id);
+      this.handleQueueRemove(ws, parsed.id, parsed.video_id);
     }
   }
 
@@ -935,8 +957,18 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
    * per socket), require a live room with `allow_queue` — or an authenticated
    * host socket — cap the queue at QUEUE_MAX_ITEMS, persist, then broadcast
    * the updated packet to every socket in the room.
+   * v1.7: when the client supplies `duration_s` and the host published a
+   * positive `max_queue_duration_s`, tracks longer than the cap are rejected
+   * with a `queue_too_long` error (items of unknown duration are allowed).
    */
-  private handleQueueAdd(ws: WebSocketLike, videoId: unknown, title: unknown, artist: unknown, sender: unknown): void {
+  private handleQueueAdd(
+    ws: WebSocketLike,
+    videoId: unknown,
+    title: unknown,
+    artist: unknown,
+    durationS: unknown,
+    sender: unknown,
+  ): void {
     if (!isValidVideoId(videoId)) return;
     const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
     if (!att) return;
@@ -947,6 +979,7 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
     ws.serializeAttachment(att);
 
     const isHost = att.role === "host";
+    let maxQueueDurationS = 0;
     if (!isHost) {
       const row = this.getRoomRow(att.room);
       if (!row || row.live_expires_at <= now) return; // host is not live
@@ -957,6 +990,31 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
         packet = null;
       }
       if (packet?.allow_queue !== true) return; // host has not opted in
+      maxQueueDurationS = packet?.max_queue_duration_s ?? 0;
+    } else {
+      // Hosts bypass allow_queue, but the length cap still applies when known.
+      const row = this.getRoomRow(att.room);
+      if (row) {
+        try {
+          const packet = JSON.parse(row.state_json) as RoomStatePacket;
+          maxQueueDurationS = packet?.max_queue_duration_s ?? 0;
+        } catch {
+          // Unreadable state: no cap info available, allow the add.
+        }
+      }
+    }
+    if (
+      maxQueueDurationS > 0 &&
+      typeof durationS === "number" &&
+      Number.isFinite(durationS) &&
+      durationS > maxQueueDurationS
+    ) {
+      try {
+        ws.send(JSON.stringify({ type: "error", error: "queue_too_long" }));
+      } catch {
+        // Socket died between validation and reply.
+      }
+      return;
     }
 
     const count = this.ctx.storage.sql
@@ -1030,15 +1088,65 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
   }
 
   /**
-   * Host queue remove (v1.4): only an authenticated host socket may remove a
-   * queue item; the updated packet is broadcast to every socket in the room.
+   * Host queue remove (v1.4, extended v1.7): only an authenticated host socket
+   * may remove a queue item; matched by row `id` or by `video_id`. The updated
+   * packet is broadcast to every socket in the room.
    */
-  private handleQueueRemove(ws: WebSocketLike, id: unknown): void {
-    if (typeof id !== "string" || id.length === 0 || id.length > 64) return;
+  private handleQueueRemove(ws: WebSocketLike, id: unknown, videoId: unknown): void {
     const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
     if (!att || att.role !== "host") return; // host auth required
-    this.ctx.storage.sql.exec("DELETE FROM room_queue WHERE id = ?1", id);
+    const rowId = typeof id === "string" && id.length > 0 && id.length <= 64 ? id : null;
+    const vid = isValidVideoId(videoId) ? videoId : null;
+    if (rowId) {
+      this.ctx.storage.sql.exec("DELETE FROM room_queue WHERE id = ?1", rowId);
+    } else if (vid) {
+      this.ctx.storage.sql.exec("DELETE FROM room_queue WHERE video_id = ?1", vid);
+    }
     this.publishQueueUpdate(att.room);
+  }
+
+  /**
+   * v1.7: host-authenticated queue remove over HTTP, for hosts that cannot keep
+   * a WebSocket open. `Authorization: Bearer <relay_key>` must match the room's
+   * claim; body is `{ "id": "<queue row id>" }` or `{ "video_id": "<11-char id>" }`.
+   */
+  private async handleQueueRemoveHttp(request: Request, room: string): Promise<Response> {
+    const auth = request.headers.get("Authorization") ?? "";
+    const bearer = /^Bearer\s+(.+)$/i.exec(auth)?.[1]?.trim();
+    if (!bearer) return jsonResponse({ error: "missing_relay_key" }, 401);
+
+    const claim = this.getClaim(room);
+    if (!claim || claim.claim_expires_at <= Date.now()) return jsonResponse({ error: "room_not_claimed" }, 404);
+    const bearerHash = await sha256OfKey(bearer);
+    if (bearerHash !== claim.host_key_sha256) return jsonResponse({ error: "invalid_relay_key" }, 403);
+
+    let body: { id?: unknown; video_id?: unknown };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return jsonResponse({ error: "invalid_json" }, 400);
+    }
+    const rowId = typeof body.id === "string" && body.id.length > 0 && body.id.length <= 64 ? body.id : null;
+    const vid = isValidVideoId(body.video_id) ? body.video_id : null;
+    if (!rowId && !vid) return jsonResponse({ error: "id_or_video_id_required" }, 400);
+
+    if (rowId) {
+      this.ctx.storage.sql.exec("DELETE FROM room_queue WHERE id = ?1", rowId);
+    } else if (vid) {
+      this.ctx.storage.sql.exec("DELETE FROM room_queue WHERE video_id = ?1", vid);
+    }
+    this.publishQueueUpdate(room);
+
+    const row = this.getRoomRow(room);
+    let packet: RoomStatePacket | null = null;
+    if (row) {
+      try {
+        packet = JSON.parse(row.state_json) as RoomStatePacket;
+      } catch {
+        packet = null;
+      }
+    }
+    return jsonResponse(packet ?? { ok: true, room });
   }
 
   webSocketClose(_ws: WebSocketLike): void {

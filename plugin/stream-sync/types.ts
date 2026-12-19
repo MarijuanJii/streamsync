@@ -50,6 +50,8 @@ export interface StreamSyncConfig extends PluginConfig {
   allowSuggestions: boolean;
   /** Host opt-in: enable the collaborative Up-Next Queue with listener voting. */
   allowQueue: boolean;
+  /** v1.7 host setting: cap queued track length in seconds (0 = no limit). */
+  maxQueueDurationS: number;
   /** Host opt-in: auto-play the top queued track when the current one ends. */
   autoPlayQueue: boolean;
   /** Optional listener display name sent with track suggestions (max 24 chars). */
@@ -80,6 +82,7 @@ export const defaultConfig: StreamSyncConfig = {
   tag: 'variety',
   allowSuggestions: false,
   allowQueue: false,
+  maxQueueDurationS: 0,
   autoPlayQueue: false,
   displayName: '',
   syncHostVolume: false,
@@ -92,6 +95,16 @@ export const defaultConfig: StreamSyncConfig = {
 
 /** Allowed Duck Audio volume multipliers (v1.5). */
 export const DUCK_LEVELS = [0.1, 0.2, 0.3] as const;
+
+/** Allowed queue length caps in seconds (v1.7); 0 = no limit. */
+export const MAX_QUEUE_DURATIONS = [0, 300, 480, 720] as const;
+
+/** Normalize a stored queue cap to one of the allowed values. */
+export function normalizeMaxQueueDuration(value: unknown): number {
+  return typeof value === 'number' && (MAX_QUEUE_DURATIONS as readonly number[]).includes(value)
+    ? value
+    : defaultConfig.maxQueueDurationS;
+}
 
 /** Normalize a stored duck level to one of the allowed values. */
 export function normalizeDuckLevel(value: unknown): number {
@@ -143,6 +156,7 @@ export function normalizeConfig(
     tag,
     allowSuggestions: raw.allowSuggestions === true,
     allowQueue: raw.allowQueue === true,
+    maxQueueDurationS: normalizeMaxQueueDuration(raw.maxQueueDurationS),
     autoPlayQueue: raw.autoPlayQueue === true,
     displayName:
       typeof raw.displayName === 'string'
@@ -272,6 +286,8 @@ export interface EngineStatus {
   allowSuggestions: boolean;
   /** Host: whether the Up-Next Queue is enabled. Listener: whether the host allows it. */
   allowQueue: boolean;
+  /** v1.7: host cap on queued track length in seconds (0 = no limit). */
+  maxQueueDurationS: number;
   /** Live Up-Next Queue from the room state (both modes; newest packet wins). */
   queue: import('./protocol').QueueItem[];
   /** Pending listener suggestions (host mode only, newest last, capped at 10). */
@@ -333,6 +349,41 @@ export function buildInviteLink(room: string, relay: string): string {
     params.set('relay', normalizedRelay);
   }
   return `https://marijuanjii.github.io/streamsync/?${params.toString()}`;
+}
+
+/** v1.7: public PWA origin used for share links (Discord message, OBS overlay). */
+const PWA_ORIGIN = 'https://marijuanjii.github.io/streamsync';
+
+/**
+ * v1.7: PWA room URL with the community-relay rule applied — `&relay=` is only
+ * appended when the configured relay differs from the default origin (the page
+ * falls back to the community relay on its own otherwise). Empty when the room
+ * id is invalid; an invalid relay is ignored like a missing one.
+ */
+function buildPwaRoomUrl(room: string, relay: string, path = ''): string {
+  const normalizedRoom = validRoomId(room);
+  if (!normalizedRoom) return '';
+  let url = `${PWA_ORIGIN}${path}?room=${encodeURIComponent(normalizedRoom)}`;
+  const trimmedRelay = relay.trim();
+  if (trimmedRelay.length > 0) {
+    const normalizedRelay = validateRelayOrigin(trimmedRelay);
+    if (normalizedRelay && normalizedRelay !== DEFAULT_RELAY_ORIGIN) {
+      url += `&relay=${encodeURIComponent(normalizedRelay)}`;
+    }
+  }
+  return url;
+}
+
+/** v1.7: exact "Copy for Discord" message for a room (empty when room invalid). */
+export function buildDiscordMessage(room: string, relay: string): string {
+  const url = buildPwaRoomUrl(room, relay);
+  if (!url) return '';
+  return `🎧 **StreamSync — Room: ${validRoomId(room)}** — Listen in sync (iOS / Android / Web / Desktop): ${url}`;
+}
+
+/** v1.7: OBS transparent browser-source overlay URL for a room. */
+export function buildOverlayUrl(room: string, relay: string): string {
+  return buildPwaRoomUrl(room, relay, '/overlay.html');
 }
 
 /** Display labels for directory tags: clean text with a subtle icon. */
