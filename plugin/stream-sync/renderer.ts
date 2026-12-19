@@ -2018,6 +2018,7 @@ function createPanel(): void {
           <button type="button" class="ss-button ss-small" data-el="vodChapters" style="display:none" title="Copy YouTube chapter timestamps for the recorded tracks">Copy YT Chapters</button>
         </div>
         <div class="ss-hint" data-el="vodStatus"></div>
+        <div class="ss-hint">Start recording when your stream begins to log exact track timestamps. Afterward, click <strong>Copy YT Chapters</strong> and paste the tracklist into your YouTube VOD description, or click <strong>Export VOD Setlist</strong> so viewers can replay muted Twitch/YouTube VODs in sync at <code>streamsync-web.streamsync-app.workers.dev/vod.html</code>.</div>
       </div>
 
       <div class="ss-section">
