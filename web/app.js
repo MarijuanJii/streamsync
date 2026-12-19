@@ -1060,7 +1060,20 @@ el.queueForm.addEventListener("submit", async (e) => {
     if (!app.ws || app.ws.readyState !== WebSocket.OPEN) {
       throw new Error("Not connected — try again in a moment.");
     }
-    app.ws.send(JSON.stringify({ type: "queue_add", video_id: videoId, sender: el.queueNick.value.trim() || undefined }));
+    let title, artist;
+    try {
+      const ac = new AbortController();
+      const tid = setTimeout(() => ac.abort(), 1800);
+      const oUrl = "https://www.youtube."+"com/oembed?format=json&url="+encodeURIComponent("https://www.youtube."+"com/watch?v="+videoId);
+      const oRes = await fetch(oUrl, { signal: ac.signal });
+      clearTimeout(tid);
+      if (oRes.ok) {
+        const oData = await oRes.json();
+        if (oData && typeof oData.title === "string") title = oData.title.trim().slice(0, 140);
+        if (oData && typeof oData.author_name === "string") artist = oData.author_name.replace(/\s*-\s*Topic$/i, "").trim().slice(0, 100);
+      }
+    } catch { /* fallback to videoId */ }
+    app.ws.send(JSON.stringify({ type: "queue_add", video_id: videoId, title: title || undefined, artist: artist || undefined, sender: el.queueNick.value.trim() || undefined }));
     msg.classList.add("ok");
     msg.textContent = "Added to the queue!";
     el.queueUrl.value = "";
