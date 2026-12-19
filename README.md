@@ -7,8 +7,10 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Host** — publishes playback state (track changes, play/pause, seeks) to a relay room.
 - **Listener** — subscribes to the room and mirrors the host's state, correcting clock drift.
 - **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
-- **Collaborative Up-Next Queue** — host-toggleable democratic queue (up to 25 tracks) with live listener upvoting and optional host auto-advance.
+- **Collaborative Up-Next Queue** — host-toggleable democratic queue (up to 25 tracks) with live listener upvoting, optional host auto-advance, max song length caps (`5`–`12` min), and 1-click host removal.
 - **Live Emoji Reactions** — real-time floating reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`) broadcast across desktop and mobile listeners.
+- **OBS Browser Source Overlay** — zero-audio transparent broadcast widget (`overlay.html`) showing live cover art, progress, Up-Next track, and floating viewer reactions inside OBS.
+- **1-Click Discord Invites & Live Alerts** — copy formatted Discord markdown room invites and get browser **Notify when live** alerts when a room goes live.
 - **Live Stream & Chat Embeds** — watch Twitch, YouTube Live, or Kick streams (with toggleable chat) right alongside synced music, plus 1-tap **Random room** channel surfing.
 - **Opt-In Host Volume & Keybind Ducking** — hosts can sync volume or hit a configurable hotkey (`Ctrl+Shift+D`) to smoothly duck music while talking.
 - **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
@@ -21,7 +23,7 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 - **Open the Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
 - **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
 - **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
-- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, and **VOD Soundtrack Replay** (`vod.html`).
+- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, and **VOD Soundtrack Replay** (`vod.html`).
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
