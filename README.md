@@ -9,6 +9,8 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
 - **Collaborative Up-Next Queue** — host-toggleable democratic queue (up to 25 tracks) with live listener upvoting and optional host auto-advance.
 - **Live Emoji Reactions** — real-time floating reactions (`🔥 ❤️ 🙌 😂 🎶`) broadcast across desktop and mobile listeners.
+- **Live Stream & Chat Embeds** — watch Twitch, YouTube Live, or Kick streams (with toggleable chat) right alongside synced music, plus 1-tap **Random room** channel surfing.
+- **Opt-In Host Volume & Keybind Ducking** — hosts can sync volume or hit a configurable hotkey (`Ctrl+Shift+D`) to smoothly duck music while talking.
 - **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
 - **Web & Mobile PWA** — iOS, Android, and desktop browser listeners can join any room with zero setup at [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev).
 
