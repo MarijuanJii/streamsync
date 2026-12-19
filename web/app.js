@@ -1356,7 +1356,7 @@ el.btnCopyDiscord.addEventListener("click", () => {
   copyWithFeedback(el.btnCopyDiscord, "📋 Discord", buildDiscordMessage(app.room, app.relayOrigin), "Failed");
 });
 
-el.btnCopyOverlay.addEventListener("click", () => {
+el.btnCopyOverlay?.addEventListener("click", () => {
   if (!app.room) return;
   copyWithFeedback(el.btnCopyOverlay, "🎥 OBS URL", buildOverlayUrl(app.room, app.relayOrigin), "Failed");
 });
