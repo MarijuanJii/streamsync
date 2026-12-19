@@ -696,8 +696,9 @@ function onTrackChange(p) {
   app.currentVideoId = p.video_id;
   el.embedWarning.hidden = true;
   if (!app.player || !app.ytReady) return;
+  const startAt = Math.max(0, Math.floor(targetPosFor(p) ?? 0));
   try {
-    app.player.loadVideoById({ videoId: p.video_id, startSeconds: 0 });
+    app.player.loadVideoById({ videoId: p.video_id, startSeconds: startAt });
   } catch { /* player busy */ }
   // Sync immediately against the packet so we don't start from zero.
   syncToPacket(p, true);
@@ -1167,7 +1168,7 @@ function enterRoom(room, relayOrigin) {
   setConn("connecting", "Connecting…");
   if (!app.player) {
     loadYouTubeApi().then(createPlayer).then(() => {
-      if (app.lastPacket && app.room) applyStatePacket(app.lastPacket);
+      if (app.lastPacket && app.room) { app.currentVideoId = null; applyStatePacket(app.lastPacket); }
     }).catch((err) => { el.driftStatus.textContent = err.message; });
   }
   fetchStateJson().then(applyStatePacket).catch(() => { /* WS/poll will retry */ });
@@ -1265,7 +1266,14 @@ el.btnShare.addEventListener("click", async () => {
   } catch { /* user cancelled */ }
 });
 
-el.btnSnap.addEventListener("click", () => { app.snapRequested = true; });
+el.btnSnap.addEventListener("click", () => {
+  app.snapRequested = true;
+  if (app.lastPacket && app.player && app.ytReady) {
+    const t = targetPosFor(app.lastPacket);
+    if (t !== null) { try { app.player.seekTo(t, true); } catch {} }
+    syncToPacket(app.lastPacket, true);
+  }
+});
 
 el.btnMute.addEventListener("click", () => {
   if (!app.player || !app.ytReady) return;
