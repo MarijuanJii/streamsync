@@ -75,7 +75,10 @@
       <div id="stream-card" class="card stream-card" hidden>
         <div class="stream-card-head">
           <h3>Watch Live Stream Alongside Music</h3>
-          <button id="btn-stream-collapse" class="btn btn-ghost btn-small" type="button" aria-expanded="true" aria-controls="stream-body">Hide</button>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button id="btn-stream-theater" class="btn btn-ghost btn-small" type="button" aria-pressed="false" title="Expand video and chat side-by-side">⛶ Theater</button>
+            <button id="btn-stream-collapse" class="btn btn-ghost btn-small" type="button" aria-expanded="true" aria-controls="stream-body">Hide</button>
+          </div>
         </div>
         <div id="stream-body">
           <form id="stream-form">

@@ -914,6 +914,18 @@ details .relay-body { padding: 2px 12px 12px; }
   gap: 10px;
   margin-top: 10px;
 }
+@media (min-width: 900px) {
+  body.theater-mode main { max-width: 1380px; }
+  body.theater-mode .stream-embed-wrap:has(.stream-chat-wrap:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: stretch;
+  }
+  body.theater-mode .stream-chat-wrap {
+    aspect-ratio: auto;
+    min-height: 100%;
+  }
+}
+#btn-stream-theater.active { border-color: var(--accent); color: var(--accent-strong); }
 
 .stream-video-shell,
 .stream-chat-wrap {

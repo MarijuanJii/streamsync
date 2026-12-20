@@ -267,6 +267,7 @@ const el = {
   reactionBar: $("reaction-bar"),
   streamCard: $("stream-card"),
   btnStreamOpen: $("btn-stream-open"),
+  btnStreamTheater: $("btn-stream-theater"),
   btnStreamCollapse: $("btn-stream-collapse"),
   streamBody: $("stream-body"),
   streamForm: $("stream-form"),
@@ -961,6 +962,8 @@ function resetStreamUI() {
   app.appliedStreamUrl = null;
   app.streamOverride = false;
   el.streamCard.hidden = true;
+  document.body.classList.remove("theater-mode");
+  if (el.btnStreamTheater) { el.btnStreamTheater.classList.remove("active"); el.btnStreamTheater.setAttribute("aria-pressed", "false"); }
   updateJumpButtons();
   el.streamVideo.src = "about:blank";
   el.streamChat.src = "about:blank";
@@ -1562,6 +1565,17 @@ el.btnLeave.addEventListener("click", leaveRoom);
 el.btnStreamOpen.addEventListener("click", () => {
   el.streamCard.hidden = false;
   setStreamBodyVisible(true);
+});
+
+el.btnStreamTheater.addEventListener("click", () => {
+  const on = !document.body.classList.contains("theater-mode");
+  document.body.classList.toggle("theater-mode", on);
+  el.btnStreamTheater.classList.toggle("active", on);
+  el.btnStreamTheater.setAttribute("aria-pressed", on ? "true" : "false");
+  if (on && !el.streamChatRow.hidden && !el.chkStreamChat.checked) {
+    el.chkStreamChat.checked = true;
+    setStreamChatVisible(true);
+  }
 });
 
 el.btnStreamCollapse.addEventListener("click", () => {
