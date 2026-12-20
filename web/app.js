@@ -583,8 +583,13 @@ function applyStatePacket(p) {
   el.roomStatusPill.textContent = status.replace("_", " ");
   el.roomStatusPill.className = "pill pill-" + status;
 
-  // v1.7: fire the live notification on an idle -> live transition.
+  // v1.7 + v2.2.1: handle idle <-> live host transitions cleanly so rejoining hosts snap into sync without a refresh.
+  const becameLive = app.prevRoomStatus !== "live" && status === "live";
   if (app.prevRoomStatus === "idle" && status === "live") maybeNotifyLive(p);
+  if (status === "idle") {
+    app.currentVideoId = null;
+    app.lastSeekAt = 0;
+  }
   app.prevRoomStatus = status;
 
   if (typeof p.listeners === "number") updateListenerBadge(p.listeners);
@@ -627,7 +632,8 @@ function applyStatePacket(p) {
   applyHostVolume(p);
 
   // Player sync.
-  if (p.video_id && p.video_id !== app.currentVideoId) {
+  if (p.video_id && (p.video_id !== app.currentVideoId || becameLive)) {
+    app.lastSeekAt = 0;
     onTrackChange(p);
     loadLyricsFor(p); // v2.0: fetch synced lyrics for the new track
   } else if (app.player && app.ytReady) {
