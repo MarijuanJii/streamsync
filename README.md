@@ -22,6 +22,7 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Opt-In Host Volume & Keybind Ducking** — hosts can sync volume or hit a configurable hotkey (`Ctrl+Shift+D`) to smoothly duck music while talking.
 - **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
 - **3-State `? Hints` & Click-to-Seek Bar** — cycle `? Hints` between **On** (inline descriptions + button tooltips), **Hover** (compact hover tooltips), and **Off**, and click or hover anywhere along the Now Playing progress bar with a live cursor timestamp preview.
+- **3-State `? Hints` & Click-to-Seek Bar** — cycle `? Hints` between **On** (inline descriptions + button tooltips), **Hover** (compact hover tooltips), and **Off**, and click or hover anywhere along the Now Playing progress bar with a live cursor timestamp preview.
 - **Mini/Compact Gaming View** — one tap in the plugin panel header hides secondary sections (config, directory, VOD recorder, status) and keeps only Now Playing, reactions, queue, and incoming suggestions on screen while you're live.
 - **Session Track History** — the web app records every track played during your visit (deduped, up to 100) in a compact card with clickable YouTube Music links and a one-tap **Copy Tracklist** button.
 - **Open in Pear Desktop ↗** — room pages include a deep-link button (`pear://join?room=…`) that hands the room straight off to the desktop app, plus an audio-health pill that offers **🔇 Tap to Resume Audio** if iOS/browser autoplay policy pauses playback mid-stream.
@@ -34,7 +35,7 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 
 - **Open the Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
 - **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
-- **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
+- **Install on Android (Chrome / Firefox):** Open the link above, tap **⋮**, and choose **Install app** (or **More → Add app to Home screen** on Firefox).
 - **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, **Session Track History** with copyable tracklist, **Open in Pear Desktop ↗** deep link, audio-health resume pill, **VOD Soundtrack Replay** (`vod.html`), and the v2.0 extras below.
 
 ## v2.2 Highlights
