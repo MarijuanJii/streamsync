@@ -1643,9 +1643,7 @@ el.chkStreamChat.addEventListener("change", () => {
 });
 
 el.btnShare.addEventListener("click", async () => {
-  const shareUrl = new URL(location.href);
-  shareUrl.searchParams.set("room", app.room || "");
-  if (app.relayOrigin !== DEFAULT_RELAY_ORIGIN) shareUrl.searchParams.set("relay", app.relayOrigin);
+  const shareUrl = new URL(buildRoomUrl(app.room || "", app.relayOrigin));
   try {
     if (navigator.share) {
       await navigator.share({ title: "StreamSync room " + app.room, url: shareUrl.toString() });
