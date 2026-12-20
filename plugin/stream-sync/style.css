@@ -907,9 +907,10 @@
   text-align: left;
   pointer-events: none;
 }
-.stream-sync-panel.ss-hover-hints .ss-header [data-hint]:hover::after,
-.stream-sync-panel.ss-hover-hints .ss-row [data-hint]:last-child:hover::after,
-.stream-sync-panel.ss-hover-hints .ss-reaction-row [data-hint]:nth-child(n+5):hover::after {
+.stream-sync-panel.ss-hover-hints [data-hint][data-hint-align="right"]:hover::after {
   left: auto;
   right: 0;
+}
+.stream-sync-panel.ss-hover-hints [data-hint]:has([data-hint]:hover)::after {
+  display: none;
 }

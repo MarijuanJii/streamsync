@@ -2693,6 +2693,14 @@ function createPanel(): void {
   ui.hintsToggle.addEventListener('click', () => {
     applyHintMode(hintMode === 'on' ? 'hover' : hintMode === 'hover' ? 'off' : 'on');
   });
+  root.addEventListener('mouseover', (e) => {
+    if (hintMode !== 'hover') return;
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-hint]');
+    if (!target) return;
+    const panelRect = root.getBoundingClientRect();
+    const elRect = target.getBoundingClientRect();
+    target.dataset.hintAlign = elRect.left - panelRect.left > panelRect.width * 0.45 ? 'right' : 'left';
+  });
 
   syncConfigUI();
   renderStatus();
