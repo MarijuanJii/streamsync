@@ -2131,6 +2131,7 @@ function createPanel(): void {
       <div class="ss-section ss-compact-hide">
         <div class="ss-section-head">
           <div class="ss-label">Public Directory</div>
+        <div class="ss-hint">Discover and join live public rooms listed on the active Directory relay — click any room card to connect as a listener, or filter by genre.</div>
           <div class="ss-row">
             <button type="button" class="ss-button ss-small" data-el="joinRandom" title="Join a random live room matching the current genre filter">Join Random Room</button>
             <button type="button" class="ss-button ss-small" data-el="refreshDirectory">Refresh</button>
