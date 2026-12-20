@@ -7,8 +7,7 @@
   max-height: calc(100vh - 100px);
   display: flex;
   flex-direction: column;
-  overflow: visible;
-  position: relative;
+  overflow: hidden;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(20, 20, 26, 0.96);
@@ -444,6 +443,8 @@
 }
 
 .stream-sync-panel .ss-now-progress {
+  overflow: visible;
+  position: relative;
   cursor: pointer;
   padding: 5px 0;
   background-clip: content-box;
