@@ -15,6 +15,10 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Room Discord Invite Links** — hosts can publish an optional `discord.gg` invite link that shows up as a **Join Discord ↗** button in the web app's room actions.
 - **Opt-In Host Volume & Keybind Ducking** — hosts can sync volume or hit a configurable hotkey (`Ctrl+Shift+D`) to smoothly duck music while talking.
 - **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
+- **Mini/Compact Gaming View** — one tap in the plugin panel header hides secondary sections (config, directory, VOD recorder, status) and keeps only Now Playing, reactions, queue, and incoming suggestions on screen while you're live.
+- **Session Track History** — the web app records every track played during your visit (deduped, up to 100) in a compact card with clickable YouTube Music links and a one-tap **Copy Tracklist** button.
+- **Open in Pear Desktop ↗** — room pages include a deep-link button (`pear://join?room=…`) that hands the room straight off to the desktop app, plus an audio-health pill that offers **🔇 Tap to Resume Audio** if iOS/browser autoplay policy pauses playback mid-stream.
+- **30s Disconnect Grace Period** — if the host's connection drops, the relay keeps the room live for 30 seconds so brief network hiccups (or a quick reload) don't bounce everyone back to idle; reconnecting within the window cancels the transition.
 - **Web & Mobile PWA** — iOS, Android, and desktop browser listeners can join any room with zero setup at [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev).
 
 ## Web & Mobile PWA Companion (iOS, Android, & Web)
@@ -24,7 +28,7 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 - **Open the Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
 - **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
 - **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
-- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, and **VOD Soundtrack Replay** (`vod.html`).
+- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, **Session Track History** with copyable tracklist, **Open in Pear Desktop ↗** deep link, audio-health resume pill, and **VOD Soundtrack Replay** (`vod.html`).
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 

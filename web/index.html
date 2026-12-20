@@ -39,6 +39,8 @@
           <h2 id="room-name">Room</h2>
           <div class="room-meta">
             <span id="room-status-pill" class="pill pill-idle">idle</span>
+            <!-- v1.9: audio health — tap when the browser unexpectedly paused playback -->
+            <button id="audio-pill" class="pill pill-audio" type="button" hidden title="Tap to resume audio and snap back to the host"></button>
             <span id="listener-badge" class="pill">0 listening</span>
           </div>
         </div>
@@ -50,6 +52,8 @@
           <a id="btn-watch-kick" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch on Kick ↗</a>
           <!-- v1.8: shown when the host publishes a Discord invite link -->
           <a id="btn-join-discord" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Join Discord ↗</a>
+          <!-- v1.9: deep link into Pear Desktop (pear://join?room=…&relay=…) -->
+          <a id="btn-open-desktop" class="btn btn-ghost" href="#" title="Open this room in Pear Desktop">Open in Desktop ↗</a>
           <button id="btn-room-random" class="btn btn-ghost" type="button">Random room</button>
           <button id="btn-copy-discord" class="btn btn-ghost" type="button" title="Copy a ready-to-paste Discord message for this room">📋 Discord</button>
           <label class="notify-toggle" title="Get a browser notification when this room goes live (saved per room)">
@@ -89,6 +93,8 @@
           </label>
           <a id="stream-kick-chat" class="stream-kick-chat" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Kick Chat ↗</a>
           <p id="stream-msg" class="hint" role="status"></p>
+          <!-- v1.9: shown only for Twitch embeds (Twitch pauses off-screen players) -->
+          <p id="stream-twitch-tip" class="hint stream-twitch-tip" hidden>Tip: Twitch pauses embeds when scrolled off-screen — use Picture-in-Picture or Watch on Twitch ↗ to keep video playing while scrolling.</p>
         </div>
       </div>
 
@@ -171,6 +177,15 @@
         <button class="btn btn-primary" type="submit">Add to queue</button>
         <p id="queue-msg" class="hint" role="status"></p>
       </form>
+    </div>
+
+    <!-- v1.9: per-session track history (hidden until the first track plays) -->
+    <div id="session-history-card" class="card session-history-card" hidden>
+      <div class="session-history-head">
+        <h3>Session History</h3>
+        <button id="btn-copy-tracklist" class="btn btn-ghost btn-small" type="button">Copy Tracklist</button>
+      </div>
+      <ul id="session-history-list" class="session-history-list"></ul>
     </div>
   </section>
 

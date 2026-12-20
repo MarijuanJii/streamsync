@@ -272,6 +272,13 @@ const el = {
   chkStreamChat: $("chk-stream-chat"),
   streamKickChat: $("stream-kick-chat"),
   streamMsg: $("stream-msg"),
+  // v1.9
+  streamTwitchTip: $("stream-twitch-tip"),
+  audioPill: $("audio-pill"),
+  btnOpenDesktop: $("btn-open-desktop"),
+  sessionHistoryCard: $("session-history-card"),
+  sessionHistoryList: $("session-history-list"),
+  btnCopyTracklist: $("btn-copy-tracklist"),
 };
 
 const app = {
@@ -303,6 +310,7 @@ const app = {
   streamParsed: null,      // v1.6 parsed host stream ({ kind, value }) currently embedded
   appliedStreamUrl: null,  // last stream_url seen in a state packet (avoids reload churn)
   streamOverride: false,   // listener pasted/overrode the URL; don't auto-teardown on clear
+  sessionHistory: [],      // v1.9 per-session track history (newest first, max 100)
 };
 
 /* --------------------------------------------------------- quota banner */
@@ -529,6 +537,10 @@ function applyStatePacket(p) {
   if (!p || typeof p !== "object" || p.v !== 1) return;
   app.lastPacket = p;
 
+  // v1.9: record this track in the per-session history (dedup + metadata
+  // backfill happen inside — safe to call on every packet).
+  recordSessionTrack(p);
+
   // Status pill.
   const status = p.status === "live" || p.status === "ad_break" ? p.status : "idle";
   el.roomStatusPill.textContent = status.replace("_", " ");
@@ -579,6 +591,7 @@ function applyStatePacket(p) {
   }
 
   updateMediaSession(p, title, artist);
+  updateAudioPill(); // v1.9
 }
 
 /** Render the collaborative Up-Next Queue card (v1.4). */
@@ -627,6 +640,108 @@ function renderQueue(p) {
     el.queueList.appendChild(li);
   }
 }
+
+/* ------------------------------------------ session history (v1.9) */
+
+const SESSION_HISTORY_CAP = 100;
+
+/**
+ * v1.9: record a played track in the per-session history. Called on every
+ * state packet — consecutive duplicates of the same video_id are skipped,
+ * and a stored entry with missing metadata is backfilled once it arrives.
+ */
+function recordSessionTrack(p) {
+  const videoId = p && p.video_id;
+  if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return;
+  const head = app.sessionHistory[0];
+  if (head && head.video_id === videoId) {
+    // Backfill metadata if the first packet for this track lacked it.
+    if (!head.title && p.title) head.title = p.title;
+    if (!head.artist && p.artist) head.artist = p.artist;
+    return;
+  }
+  app.sessionHistory.unshift({
+    video_id: videoId,
+    title: p.title || "",
+    artist: p.artist || "",
+    played_at: Date.now(),
+  });
+  if (app.sessionHistory.length > SESSION_HISTORY_CAP) {
+    app.sessionHistory.length = SESSION_HISTORY_CAP;
+  }
+  renderSessionHistory();
+}
+
+/** v1.9: render the Session History card (hidden until the first track). */
+function renderSessionHistory() {
+  const items = app.sessionHistory;
+  el.sessionHistoryCard.hidden = items.length === 0;
+  el.sessionHistoryList.textContent = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = "https://music.youtube.com/watch?v=" + encodeURIComponent(item.video_id);
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    const title = item.title || item.video_id;
+    a.textContent = item.artist ? item.artist + " — " + title : title;
+    li.appendChild(a);
+    el.sessionHistoryList.appendChild(li);
+  }
+}
+
+el.btnCopyTracklist.addEventListener("click", () => {
+  if (app.sessionHistory.length === 0) return;
+  // Chronological order (oldest first) — the list itself is newest-first.
+  const lines = app.sessionHistory.slice().reverse().map((item) => {
+    const title = item.title || item.video_id;
+    return item.artist ? item.artist + " - " + title : title;
+  });
+  copyWithFeedback(el.btnCopyTracklist, "Copy Tracklist", lines.join("\n"), "Failed");
+});
+
+/* --------------------------------------------- audio health pill (v1.9) */
+
+/**
+ * v1.9: show audio health next to the room status pill. While the host is
+ * live, "🔊 Audio Live" when the YT player is PLAYING; if the browser (iOS
+ * Safari especially) unexpectedly paused our player while the host reports
+ * is_playing, offer "🔇 Tap to Resume Audio" which resumes + snaps to host.
+ */
+function updateAudioPill() {
+  const p = app.lastPacket;
+  const shouldPlay = !!p && p.is_playing !== false && p.status === "live" && !!p.video_id;
+  if (!app.room || !shouldPlay) {
+    el.audioPill.hidden = true;
+    return;
+  }
+  let playerState = null;
+  try {
+    if (app.player && app.ytReady && app.player.getPlayerState) {
+      playerState = app.player.getPlayerState();
+    }
+  } catch { /* player busy */ }
+  const playing = playerState === (window.YT?.PlayerState?.PLAYING ?? 1);
+  const paused = playerState === (window.YT?.PlayerState?.PAUSED ?? 2);
+  if (!playing && !paused) {
+    el.audioPill.hidden = true; // buffering / not started yet — nothing to report
+    return;
+  }
+  el.audioPill.hidden = false;
+  el.audioPill.textContent = playing ? "🔊 Audio Live" : "🔇 Tap to Resume Audio";
+  el.audioPill.classList.toggle("pill-audio-live", playing);
+  el.audioPill.classList.toggle("pill-audio-paused", !playing);
+}
+
+el.audioPill.addEventListener("click", () => {
+  // Resume local playback and hard-snap to the host's live position.
+  app.snapRequested = true;
+  if (app.player && app.ytReady) {
+    try { app.player.playVideo(); } catch { /* ignore */ }
+    if (app.lastPacket) syncToPacket(app.lastPacket, true);
+  }
+  updateAudioPill();
+});
 
 /* --------------------------------------------- live stream embed (v1.6) */
 
@@ -690,6 +805,8 @@ function updateJumpButtons() {
     el.btnWatchYoutube.href = "#";
     el.btnWatchKick.href = "#";
   }
+  // v1.9: Twitch-specific off-screen pause tip (only for Twitch embeds).
+  el.streamTwitchTip.hidden = kind !== "twitch";
 }
 
 /** Parse a supported https stream URL into { kind, value } or null. */
@@ -1040,6 +1157,7 @@ function createPlayer() {
           resolve(player);
         },
         onError: (e) => handleYouTubeError(e && e.data),
+        onStateChange: () => updateAudioPill(), // v1.9: keep the audio pill fresh
       },
     });
     // Safety net in case onReady never fires.
@@ -1306,6 +1424,13 @@ function enterRoom(room, relayOrigin) {
   el.queueMsg.textContent = "";
   resetStreamUI();
   el.btnJoinDiscord.hidden = true; // v1.8: re-shown by applyDiscordUrl on the first packet
+  app.sessionHistory = []; // v1.9: fresh history for every room entry
+  renderSessionHistory();
+  el.audioPill.hidden = true; // v1.9
+  // v1.9: Pear Desktop deep link — include the relay only when non-default.
+  let desktopHref = "pear://join?room=" + encodeURIComponent(room);
+  if (origin !== DEFAULT_RELAY_ORIGIN) desktopHref += "&relay=" + encodeURIComponent(origin);
+  el.btnOpenDesktop.href = desktopHref;
   el.chkNotifyLive.checked = notifyEnabledFor(room); // v1.7 per-room toggle state
 
   const url = new URL(location.href);
@@ -1336,6 +1461,10 @@ function leaveRoom() {
   stopVolumeRamp();
   resetStreamUI();
   el.btnJoinDiscord.hidden = true; // v1.8
+  app.sessionHistory = []; // v1.9: clear track history when leaving
+  renderSessionHistory();
+  el.audioPill.hidden = true; // v1.9
+  el.btnOpenDesktop.href = "#"; // v1.9
   el.duckBadge.hidden = true;
   if (app.player && app.ytReady) {
     try { app.player.stopVideo(); } catch { /* ignore */ }

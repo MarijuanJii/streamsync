@@ -869,3 +869,13 @@
   color: #93c5fd;
   text-decoration: underline;
 }
+
+/* ---------------------------------------------------------------------------
+   v1.9: Mini/Compact gaming view — hides secondary sections (config, directory,
+   VOD recorder, status, debug footer) while keeping Now Playing, reactions,
+   queue and incoming suggestions visible.
+--------------------------------------------------------------------------- */
+
+.stream-sync-panel.ss-compact .ss-compact-hide {
+  display: none;
+}

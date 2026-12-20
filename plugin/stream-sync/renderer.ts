@@ -143,10 +143,18 @@ let followBaseVolume: number | null = null;
 let lastFollowTarget: number | null = null;
 let volumeRampTimer: ReturnType<typeof setInterval> | null = null;
 
+// ---------------------------------------------------------------------------
+// Mini/Compact gaming view (v1.9)
+// ---------------------------------------------------------------------------
+
+/** localStorage key for the compact-mode toggle (persisted across sessions). */
+const COMPACT_STORAGE_KEY = 'streamsync-compact-mode';
+
 interface PanelUI {
   root: HTMLElement;
   body: HTMLElement;
   collapse: HTMLButtonElement;
+  compactToggle: HTMLButtonElement;
   dot: HTMLElement;
   modeButtons: HTMLButtonElement[];
   nowCard: HTMLElement;
@@ -1848,6 +1856,7 @@ function createPanel(): void {
           <div class="ss-summary" data-el="statusSummary">Initializing…</div>
         </div>
       </div>
+      <button type="button" class="ss-icon-button" data-el="compactToggle" aria-label="Toggle compact gaming view" aria-pressed="false" title="Compact gaming view — hide extra sections while keeping Now Playing, reactions, queue and suggestions">▫</button>
       <button type="button" class="ss-icon-button" data-el="collapse" aria-label="Collapse StreamSync panel" title="Collapse panel">−</button>
     </div>
     <div class="ss-body" data-el="body">
@@ -1890,7 +1899,7 @@ function createPanel(): void {
         <div class="ss-suggestions-list" data-el="suggestionsList"></div>
       </div>
 
-      <div class="ss-section ss-suggest-card" data-el="suggestCard" style="display:none">
+      <div class="ss-section ss-compact-hide ss-suggest-card" data-el="suggestCard" style="display:none">
         <div class="ss-label">Suggest a Track</div>
         <div class="ss-row">
           <input type="text" data-el="suggestInput" placeholder="YouTube Music link or video ID" spellcheck="false" autocomplete="off" maxlength="300" />
@@ -1906,7 +1915,7 @@ function createPanel(): void {
         <div class="ss-queue-list" data-el="queueList"></div>
       </div>
 
-      <div class="ss-section">
+      <div class="ss-section ss-compact-hide">
         <div class="ss-label">Mode</div>
         <div class="ss-segmented" role="group" aria-label="StreamSync mode">
           <button type="button" class="ss-mode" data-mode="off" aria-pressed="false">Off</button>
@@ -1915,7 +1924,7 @@ function createPanel(): void {
         </div>
       </div>
 
-      <div class="ss-section">
+      <div class="ss-section ss-compact-hide">
         <label class="ss-field"><span>Relay origin</span>
           <input type="url" data-el="relayInput" placeholder="https://relay.example.com" spellcheck="false" autocomplete="off" />
           <span class="ss-hint">Shared free relay by default · <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-free-or-paid" target="_blank" rel="noopener noreferrer">Self-host your own free/paid relay</a> for large streams</span>
@@ -1943,7 +1952,7 @@ function createPanel(): void {
         </label>
       </div>
 
-      <div class="ss-section">
+      <div class="ss-section ss-compact-hide">
         <label class="ss-check">
           <input type="checkbox" data-el="streamMode" />
           <span><strong>Stream Mode</strong> (-2.5s offset)</span>
@@ -2009,7 +2018,7 @@ function createPanel(): void {
         </div>
       </div>
 
-      <div class="ss-section ss-listener-options" data-el="listenerOptions" style="display:none">
+      <div class="ss-section ss-compact-hide ss-listener-options" data-el="listenerOptions" style="display:none">
         <label class="ss-check">
           <input type="checkbox" data-el="followHostVolume" />
           <span>Follow Host Volume / Ducking</span>
@@ -2017,7 +2026,7 @@ function createPanel(): void {
         <div class="ss-hint ss-duck-badge" data-el="duckBadge" style="display:none">🎙 Host speaking (ducked)</div>
       </div>
 
-      <div class="ss-section" data-el="vodSection" style="display:none">
+      <div class="ss-section ss-compact-hide" data-el="vodSection" style="display:none">
         <div class="ss-label">VOD Setlist Recorder</div>
         <div class="ss-row">
           <button type="button" class="ss-button ss-small" data-el="vodToggle" title="Record every host track change with VOD timestamps so the soundtrack can be replayed later">● Record VOD Setlist</button>
@@ -2028,7 +2037,7 @@ function createPanel(): void {
         <div class="ss-hint">Start recording when your stream begins to log exact track timestamps. Afterward, click <strong>Copy YT Chapters</strong> and paste the tracklist into your YouTube VOD description, or click <strong>Export VOD Setlist</strong> so viewers can replay muted Twitch/YouTube VODs in sync at <code>streamsync-web.streamsync-app.workers.dev/vod.html</code>.</div>
       </div>
 
-      <div class="ss-section">
+      <div class="ss-section ss-compact-hide">
         <div class="ss-section-head">
           <div class="ss-label">Public Directory</div>
           <div class="ss-row">
@@ -2047,13 +2056,13 @@ function createPanel(): void {
         <div class="ss-directory-list" data-el="directoryList"></div>
       </div>
 
-      <div class="ss-section">
+      <div class="ss-section ss-compact-hide">
         <div class="ss-label">Status</div>
         <div class="ss-details" data-el="statusDetails"></div>
         <div class="ss-error" data-el="errorLine" style="display:none"></div>
       </div>
 
-      <div class="ss-footer">
+      <div class="ss-footer ss-compact-hide">
         <button type="button" class="ss-button ss-small" data-el="copyDebug">Copy Debug Info</button>
         <span class="ss-feedback" data-el="feedback"></span>
       </div>
@@ -2075,6 +2084,7 @@ function createPanel(): void {
     root,
     body: requireEl<HTMLElement>(root, '[data-el="body"]'),
     collapse: requireEl<HTMLButtonElement>(root, '[data-el="collapse"]'),
+    compactToggle: requireEl<HTMLButtonElement>(root, '[data-el="compactToggle"]'),
     dot: requireEl<HTMLElement>(root, '[data-el="dot"]'),
     modeButtons,
     nowCard: requireEl<HTMLElement>(root, '[data-el="nowCard"]'),
@@ -2456,6 +2466,26 @@ function createPanel(): void {
       'aria-label',
       collapsed ? 'Expand StreamSync panel' : 'Collapse StreamSync panel',
     );
+  });
+
+  // v1.9: Mini/Compact gaming view — hides secondary config/directory/VOD/
+  // debug sections while keeping Now Playing, reactions, queue and incoming
+  // suggestions visible. Persisted in localStorage (best-effort).
+  const applyCompact = (on: boolean): void => {
+    root.classList.toggle('ss-compact', on);
+    ui!.compactToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+    ui!.compactToggle.textContent = on ? '◾' : '▫';
+    try {
+      localStorage.setItem(COMPACT_STORAGE_KEY, on ? '1' : '0');
+    } catch { /* storage blocked — compact mode is session-only */ }
+  };
+  let compactStored = false;
+  try {
+    compactStored = localStorage.getItem(COMPACT_STORAGE_KEY) === '1';
+  } catch { /* storage blocked — default to expanded view */ }
+  applyCompact(compactStored);
+  ui.compactToggle.addEventListener('click', () => {
+    applyCompact(!root.classList.contains('ss-compact'));
   });
 
   syncConfigUI();

@@ -53,6 +53,10 @@ const SUGGEST_MIN_INTERVAL_MS = 15_000; // max one listener suggestion per socke
 const REACTION_MIN_INTERVAL_MS = 1_500; // max one live emoji reaction per socket per 1.5s
 const QUEUE_ADD_MIN_INTERVAL_MS = 5_000; // max one Up-Next Queue add per socket per 5s
 const QUEUE_VOTE_MIN_INTERVAL_MS = 500; // max one Up-Next Queue vote per socket per 500ms
+// v1.9: when the active host socket closes without an explicit idle publish,
+// keep the room live for this long before transitioning it to "idle" — a host
+// that reconnects (claim/publish/host hello) within the window cancels it.
+const HOST_DISCONNECT_GRACE_MS = 30_000;
 
 // Minimal structural types for the DO APIs we use (avoids a hard dependency
 // on @cloudflare/workers-types for `tsc --noEmit` in a bare checkout).
@@ -62,6 +66,9 @@ export interface SqlStorage {
 export interface DurableObjectStateLike {
   storage: {
     sql: SqlStorage;
+    get<T = unknown>(name: string): Promise<T | undefined>;
+    put(name: string, value: unknown): Promise<void>;
+    delete(name: string): Promise<boolean>;
     getAlarm(): Promise<number | null>;
     setAlarm(scheduledTime: number | number | Date): Promise<void>;
     deleteAlarm(): Promise<void>;
@@ -299,6 +306,19 @@ export class RoomDurableObject {
   async alarm(): Promise<void> {
     const now = Date.now();
     const sql = this.ctx.storage.sql;
+    // v1.9: host disconnect grace period. The deadline lives in DO storage so
+    // it survives hibernation; when it elapses with no host reconnected, the
+    // room transitions to "idle" (mirroring an explicit idle publish).
+    const graceDeadline = await this.ctx.storage.get<number>("host_grace_deadline");
+    let pendingGrace: number | null = null;
+    if (typeof graceDeadline === "number") {
+      if (graceDeadline <= now) {
+        await this.ctx.storage.delete("host_grace_deadline");
+        await this.transitionIdleAfterGrace(now);
+      } else {
+        pendingGrace = graceDeadline;
+      }
+    }
     sql.exec("DELETE FROM rooms WHERE live_expires_at <= ?1", now);
     // An expired room also clears its Up-Next Queue (v1.4).
     const stillLive = sql
@@ -310,12 +330,80 @@ export class RoomDurableObject {
     const nextRoom = sql.exec<{ ts: number }>("SELECT MIN(live_expires_at) AS ts FROM rooms").toArray()[0];
     const nextClaim = sql.exec<{ ts: number }>("SELECT MIN(claim_expires_at) AS ts FROM claims").toArray()[0];
     const nextPoll = sql.exec<{ ts: number }>("SELECT MIN(expires_at) AS ts FROM poll_listeners").toArray()[0];
-    const deadlines = [nextRoom?.ts, nextClaim?.ts, nextPoll?.ts].filter(
+    const deadlines = [nextRoom?.ts, nextClaim?.ts, nextPoll?.ts, pendingGrace].filter(
       (v): v is number => typeof v === "number",
     );
     if (deadlines.length > 0) {
       await this.scheduleAlarm(Math.min(...deadlines));
     }
+  }
+
+  /**
+   * v1.9: cancel a pending host disconnect grace period. Called whenever the
+   * host proves it is back: a successful claim, state publish, or authenticated
+   * host hello on a WebSocket.
+   */
+  private async cancelHostGrace(): Promise<void> {
+    await this.ctx.storage.delete("host_grace_deadline");
+  }
+
+  /**
+   * v1.9: start (or restart) the grace window after the last authenticated
+   * host socket closed. No-op when another host socket is still connected.
+   */
+  private async handleHostDisconnect(ws: WebSocketLike): Promise<void> {
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (!att || att.role !== "host") return; // listeners closing need no grace
+    const otherHost = this.ctx.getWebSockets().some((candidate) => {
+      if (candidate === ws) return false; // the closing socket itself
+      const candidateAtt = candidate.deserializeAttachment() as RoomSocketAttachment | null;
+      return candidateAtt?.role === "host";
+    });
+    if (otherHost) return; // a host is still connected — stay live
+    await this.ctx.storage.put("host_grace_deadline", Date.now() + HOST_DISCONNECT_GRACE_MS);
+    await this.scheduleAlarm(Date.now() + HOST_DISCONNECT_GRACE_MS);
+  }
+
+  /**
+   * v1.9: grace period elapsed with no host reconnected — transition the live
+   * room to "idle" exactly like an explicit idle publish would: clear the
+   * Up-Next Queue, persist + broadcast an idle packet, and delist from the
+   * directory. No-op when the room row is already gone or expired.
+   */
+  private async transitionIdleAfterGrace(now: number): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const row = sql
+      .exec<RoomRow>("SELECT * FROM rooms WHERE live_expires_at > ?1 LIMIT 1", now)
+      .toArray()[0];
+    if (!row) return; // room already expired; alarm() pruning removes it
+    let prev: RoomStatePacket | null = null;
+    try {
+      prev = JSON.parse(row.state_json) as RoomStatePacket;
+    } catch {
+      prev = null;
+    }
+    // Derive the poll origin from the stored packet (same as publishQueueUpdate).
+    let origin = "";
+    if (prev && typeof prev.poll_url === "string") {
+      try {
+        origin = new URL(prev.poll_url).origin;
+      } catch {
+        origin = "";
+      }
+    }
+    const seq = row.seq + 1;
+    const packet = this.idlePacket(row.room, origin, seq);
+    sql.exec("DELETE FROM room_queue");
+    sql.exec(
+      "UPDATE rooms SET seq = ?2, state_json = ?3, started_at = ?4, live_expires_at = ?5 WHERE room = ?1",
+      row.room,
+      seq,
+      JSON.stringify(packet),
+      packet.started_at,
+      now + LIVE_TTL_MS,
+    );
+    this.broadcast(packet);
+    await this.syncDirectory("remove", { room: row.room, relay_url: origin });
   }
 
   private getClaim(room: string): ClaimRow | undefined {
@@ -581,6 +669,8 @@ export class RoomDurableObject {
     }
     const claim = this.getClaim(room)!;
     await this.scheduleAlarm(claim.claim_expires_at);
+    // v1.9: a fresh claim means the host is back — cancel any disconnect grace.
+    await this.cancelHostGrace();
     return jsonResponse({ v: 1, room, claim_expires_at: claim.claim_expires_at, created_at: claim.created_at });
   }
 
@@ -593,6 +683,10 @@ export class RoomDurableObject {
     if (!claim || claim.claim_expires_at <= Date.now()) return jsonResponse({ error: "room_not_claimed" }, 404);
     const bearerHash = await sha256OfKey(bearer);
     if (bearerHash !== claim.host_key_sha256) return jsonResponse({ error: "invalid_relay_key" }, 403);
+
+    // v1.9: an authenticated publish means the host is back — cancel any
+    // disconnect grace so the room does not flip to idle mid-session.
+    await this.cancelHostGrace();
 
     let body: HostStatePublish;
     try {
@@ -875,6 +969,8 @@ export class RoomDurableObject {
     if (keyHash !== claim.host_key_sha256) return; // impostor: stay a listener, no reply
     att.role = "host";
     ws.serializeAttachment(att);
+    // v1.9: the host reconnected over WebSocket — cancel any disconnect grace.
+    await this.cancelHostGrace();
     try {
       ws.send(JSON.stringify({ type: "hello_ok", listeners: this.totalListeners(Date.now()) }));
     } catch {
@@ -1158,12 +1254,19 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
     return jsonResponse(packet ?? { ok: true, room });
   }
 
-  webSocketClose(_ws: WebSocketLike): void {
-    // Per-socket state lives in the attachment; nothing else to clean up.
+  webSocketClose(ws: WebSocketLike): void {
+    // v1.9: if this was the last authenticated host socket, start the
+    // disconnect grace window (best-effort; expiry is re-checked on alarm).
+    void this.handleHostDisconnect(ws).catch(() => {
+      // Grace scheduling failed — the 60s live TTL still prunes the room.
+    });
   }
 
-  webSocketError(_ws: WebSocketLike): void {
-    // Socket will be closed by the runtime; attachment is discarded with it.
+  webSocketError(ws: WebSocketLike): void {
+    // Socket will be closed by the runtime; treat like a close for grace purposes.
+    void this.handleHostDisconnect(ws).catch(() => {
+      // Grace scheduling failed — the 60s live TTL still prunes the room.
+    });
   }
 }
 
