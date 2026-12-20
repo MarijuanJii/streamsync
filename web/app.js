@@ -251,6 +251,10 @@ const el = {
   sortNew: $("sort-new"),
   roomList: $("room-list"),
   directoryMsg: $("directory-msg"),
+  installBanner: $("install-banner"),
+  installBannerText: $("install-banner-text"),
+  btnInstallPwa: $("btn-install-pwa"),
+  installBannerDismiss: $("install-banner-dismiss"),
   quotaWarning: $("quota-warning"),
   quotaDismiss: $("quota-dismiss"),
   btnRoomRandom: $("btn-room-random"),
@@ -2095,3 +2099,47 @@ async function boot() {
 }
 
 boot();
+
+/* ----------------------------------------- mobile PWA install banner */
+(function initMobileInstallBanner() {
+  if (!el.installBanner) return;
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  if (isStandalone) return;
+  try { if (localStorage.getItem("streamsync-install-dismissed") === "1") return; } catch {}
+  const ua = navigator.userAgent || "";
+  const ios = isIosDevice();
+  const android = /Android/i.test(ua);
+  if (!ios && !android) return;
+  let deferredInstall = null;
+  if (ios) {
+    el.installBannerText.textContent = "Install StreamSync as an app: tap Share (↑) at the bottom of Safari, then Add to Home Screen.";
+    el.installBanner.hidden = false;
+  } else if (/Firefox/i.test(ua)) {
+    el.installBannerText.textContent = "Install StreamSync as an app: tap Menu (⋮) → More → Add app to Home screen.";
+    el.installBanner.hidden = false;
+  } else {
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstall = e;
+      el.installBannerText.textContent = "Install StreamSync on your Home Screen for 1-tap launch and background audio.";
+      el.btnInstallPwa.hidden = false;
+      el.installBanner.hidden = false;
+    });
+  }
+  if (el.btnInstallPwa) {
+    el.btnInstallPwa.addEventListener("click", async () => {
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch {}
+      deferredInstall = null;
+      el.installBanner.hidden = true;
+    });
+  }
+  if (el.installBannerDismiss) {
+    el.installBannerDismiss.addEventListener("click", () => {
+      el.installBanner.hidden = true;
+      try { localStorage.setItem("streamsync-install-dismissed", "1"); } catch {}
+    });
+  }
+  window.addEventListener("appinstalled", () => { el.installBanner.hidden = true; });
+})();
