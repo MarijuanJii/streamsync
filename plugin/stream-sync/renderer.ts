@@ -1143,9 +1143,11 @@ function updateNowProgress(): void {
   ui.npProgressFill.style.width = duration
     ? `${Math.min(100, Math.max(0, (pos / duration) * 100)).toFixed(2)}%`
     : '0%';
-  ui.npTime.textContent = duration
-    ? `${formatClock(pos)} / ${formatClock(duration)}`
-    : formatClock(pos);
+  if (!hoveringProgress) {
+    ui.npTime.textContent = duration
+      ? `${formatClock(pos)} / ${formatClock(duration)}`
+      : formatClock(pos);
+  }
   ui.npPlayPause.textContent = isPaused() ? '▶ Play' : '⏸ Pause';
   ui.npMute.textContent = isMuted() ? '🔇 Unmute' : '🔊 Mute';
 }
@@ -2390,7 +2392,12 @@ function createPanel(): void {
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     return { ratio, target: ratio * duration, duration };
   };
+  let hoveringProgress = false;
+  ui.npProgressBar.addEventListener('mouseenter', () => {
+    hoveringProgress = true;
+  });
   ui.npProgressBar.addEventListener('mousemove', (e) => {
+    hoveringProgress = true;
     const res = calcSeekTarget(e.clientX);
     if (!res || !ui) return;
     const rect = ui.npProgressBar.getBoundingClientRect();
@@ -2401,6 +2408,7 @@ function createPanel(): void {
     ui.npTime.textContent = `${formatClock(nowPlayingPos(status?.nowPlaying ?? null))} / ${formatClock(res.duration)}  →  ${formatClock(res.target)}`;
   });
   ui.npProgressBar.addEventListener('mouseleave', () => {
+    hoveringProgress = false;
     if (!ui) return;
     ui.npSeekTip.style.opacity = '0';
     updateNowProgress();
