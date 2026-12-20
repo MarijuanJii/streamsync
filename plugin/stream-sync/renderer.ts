@@ -2013,6 +2013,7 @@ function createPanel(): void {
             <input type="password" data-el="secretInput" placeholder="local host secret" spellcheck="false" autocomplete="off" />
             <button type="button" class="ss-button ss-small" data-el="generateSecret">Generate</button>
           </div>
+          <span class="ss-hint">Your private host key — click Generate once and it stays saved on this device so nobody else can claim your room. Never share it with listeners (use Copy Invite Link instead).</span>
         </label>
       </div>
 
