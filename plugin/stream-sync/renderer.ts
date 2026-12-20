@@ -1989,6 +1989,7 @@ function createPanel(): void {
           <button type="button" class="ss-mode" data-mode="host" aria-pressed="false">Host</button>
           <button type="button" class="ss-mode" data-mode="listener" aria-pressed="false">Listener</button>
         </div>
+        <div class="ss-hint">Off: inactive · Host: broadcast your playback to a room · Listener: follow a host's room in sync.</div>
       </div>
 
       <div class="ss-section ss-compact-hide">
