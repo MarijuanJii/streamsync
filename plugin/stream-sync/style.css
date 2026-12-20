@@ -881,3 +881,5 @@
 .stream-sync-panel.ss-compact .ss-compact-hide {
   display: none;
 }
+
+.stream-sync-panel.ss-hide-hints .ss-hint { display: none !important; }

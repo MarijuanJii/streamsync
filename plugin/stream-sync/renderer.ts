@@ -153,12 +153,14 @@ let volumeRampTimer: ReturnType<typeof setInterval> | null = null;
 
 /** localStorage key for the compact-mode toggle (persisted across sessions). */
 const COMPACT_STORAGE_KEY = 'streamsync-compact-mode';
+const HINTS_STORAGE_KEY = 'streamsync-show-hints';
 
 interface PanelUI {
   root: HTMLElement;
   body: HTMLElement;
   collapse: HTMLButtonElement;
   compactToggle: HTMLButtonElement;
+  hintsToggle: HTMLButtonElement;
   dot: HTMLElement;
   modeButtons: HTMLButtonElement[];
   nowCard: HTMLElement;
@@ -1920,7 +1922,8 @@ function createPanel(): void {
           <div class="ss-summary" data-el="statusSummary">Initializing…</div>
         </div>
       </div>
-      <button type="button" class="ss-icon-button" data-el="compactToggle" aria-label="Toggle compact gaming view" aria-pressed="false" title="Compact gaming view — hide extra sections while keeping Now Playing, reactions, queue and suggestions">▫</button>
+      <button type="button" class="ss-button ss-small" data-el="hintsToggle" aria-label="Toggle helper descriptions" aria-pressed="true" title="Show or hide helper descriptions">? Hints</button>
+      <button type="button" class="ss-button ss-small" data-el="compactToggle" aria-label="Toggle compact gaming view" aria-pressed="false" title="Compact gaming view — hide extra sections while keeping Now Playing, reactions, queue and suggestions">▫ Compact</button>
       <button type="button" class="ss-icon-button" data-el="collapse" aria-label="Collapse StreamSync panel" title="Collapse panel">−</button>
     </div>
     <div class="ss-body" data-el="body">
@@ -2170,6 +2173,7 @@ function createPanel(): void {
     body: requireEl<HTMLElement>(root, '[data-el="body"]'),
     collapse: requireEl<HTMLButtonElement>(root, '[data-el="collapse"]'),
     compactToggle: requireEl<HTMLButtonElement>(root, '[data-el="compactToggle"]'),
+    hintsToggle: requireEl<HTMLButtonElement>(root, '[data-el="hintsToggle"]'),
     dot: requireEl<HTMLElement>(root, '[data-el="dot"]'),
     modeButtons,
     nowCard: requireEl<HTMLElement>(root, '[data-el="nowCard"]'),
@@ -2609,7 +2613,8 @@ function createPanel(): void {
   const applyCompact = (on: boolean): void => {
     root.classList.toggle('ss-compact', on);
     ui!.compactToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
-    ui!.compactToggle.textContent = on ? '◾' : '▫';
+    ui!.compactToggle.textContent = on ? '◾ Full' : '▫ Compact';
+    ui!.compactToggle.classList.toggle('ss-primary', on);
     try {
       localStorage.setItem(COMPACT_STORAGE_KEY, on ? '1' : '0');
     } catch { /* storage blocked — compact mode is session-only */ }
@@ -2621,6 +2626,23 @@ function createPanel(): void {
   applyCompact(compactStored);
   ui.compactToggle.addEventListener('click', () => {
     applyCompact(!root.classList.contains('ss-compact'));
+  });
+
+  const applyHints = (show: boolean): void => {
+    root.classList.toggle('ss-hide-hints', !show);
+    ui!.hintsToggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+    ui!.hintsToggle.classList.toggle('ss-primary', show);
+    try {
+      localStorage.setItem(HINTS_STORAGE_KEY, show ? '1' : '0');
+    } catch { /* storage blocked */ }
+  };
+  let hintsStored = true;
+  try {
+    hintsStored = localStorage.getItem(HINTS_STORAGE_KEY) !== '0';
+  } catch { /* default to showing hints */ }
+  applyHints(hintsStored);
+  ui.hintsToggle.addEventListener('click', () => {
+    applyHints(root.classList.contains('ss-hide-hints'));
   });
 
   syncConfigUI();
