@@ -173,6 +173,8 @@ passed with `--pear-token` or the `PEAR_API_TOKEN` / `PEAR_TOKEN` environment va
 - **Stream Mode** — hosts apply a −2.5 s offset so listeners trail 2.5 s behind the host,
   aligning audio with Discord/Twitch stream delay.
 
+- **iOS Dual-Audio Protection** — stream embeds auto-mute on iPhone/iPad so iOS Safari keeps synced soundtrack audio playing uninterrupted (use **Join Discord ↗** for simultaneous voice + music on mobile).
+
 ## Security & Privacy
 
 - **Zero-Exposure Room Keys** — room secrets never travel over the network; the client derives a per-room SHA-256 token (`sha256(master_secret + ":relay")`) before authenticating with the relay.

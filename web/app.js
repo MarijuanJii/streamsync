@@ -816,7 +816,7 @@ function applyDiscordUrl(p) {
 /** v1.8: canonical "watch on <platform>" URL for the currently embedded stream. */
 function jumpUrlFor(parsed) {
   if (!parsed) return null;
-  if (parsed.kind === "twitch") return "https://twitch.tv/" + encodeURIComponent(parsed.value);
+  if (parsed.kind === "twitch") return "https://twitch.tv/" + encodeURIComponent(parsed.value) + (isIosDevice() ? "?muted=true" : "");
   if (parsed.kind === "youtube") return "https://www.youtube.com/watch?v=" + encodeURIComponent(parsed.value);
   if (parsed.kind === "kick") return "https://kick.com/" + encodeURIComponent(parsed.value);
   return null;
@@ -881,6 +881,10 @@ function setStreamBodyVisible(visible) {
   el.btnStreamCollapse.textContent = visible ? "Hide" : "Show";
 }
 
+function isIosDevice() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 /** Show the embed card and load a stream URL. Returns true on success. */
 function loadStream(raw, override) {
   const parsed = parseStreamUrl(raw);
@@ -900,10 +904,10 @@ function loadStream(raw, override) {
   el.streamKickChat.hidden = true;
 
   if (parsed.kind === "twitch") {
-    videoSrc = "https://player.twitch.tv/?channel=" + encodeURIComponent(parsed.value) + "&parent=" + parent;
+    videoSrc = "https://player.twitch.tv/?channel=" + encodeURIComponent(parsed.value) + "&parent=" + parent + (isIosDevice() ? "&muted=true" : "");
     el.streamChatRow.hidden = false; // Twitch + YouTube get the chat toggle
   } else if (parsed.kind === "youtube") {
-    videoSrc = "https://www.youtube-nocookie.com/embed/" + parsed.value + "?autoplay=1&playsinline=1";
+    videoSrc = "https://www.youtube-nocookie.com/embed/" + parsed.value + "?autoplay=1&playsinline=1" + (isIosDevice() ? "&mute=1" : "");
     el.streamChatRow.hidden = false;
   } else {
     videoSrc = "https://player.kick.com/" + encodeURIComponent(parsed.value);
@@ -943,8 +947,8 @@ function setStreamChatVisible(visible) {
 function maybeShowMobileBanner() {
   const ua = navigator.userAgent || "";
   let msg = null;
-  if (/iPhone|iPad|iPod/i.test(ua)) {
-    msg = "iOS browsers only play one unmuted audio stream at a time — mute the stream video above to hear synced music, or use desktop for dual audio.";
+  if (isIosDevice()) {
+    msg = "iPhone/iPad browsers play one audio stream at a time — video started muted so your synced music keeps playing. For voice + music together on mobile, join the host's Discord voice channel or watch the stream on another screen.";
   } else if (/Android/i.test(ua) && !/Firefox/i.test(ua)) {
     msg = "Chrome on Android only plays one audio source at a time — open this page in Firefox for simultaneous stream + music audio, or mute the stream video.";
   }
