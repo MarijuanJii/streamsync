@@ -384,6 +384,7 @@ export const STREAM_URL_HOSTS = [
   "youtu.be",
   "kick.com",
   "www.kick.com",
+  "https://kick.com",
 ] as const;
 
 /** Max length of a `stream_url` value. */
