@@ -153,7 +153,7 @@ let volumeRampTimer: ReturnType<typeof setInterval> | null = null;
 
 /** localStorage key for the compact-mode toggle (persisted across sessions). */
 const COMPACT_STORAGE_KEY = 'streamsync-compact-mode';
-const HINTS_STORAGE_KEY = 'streamsync-show-hints';
+const HINTS_STORAGE_KEY = 'streamsync-hint-mode-v2';
 
 interface PanelUI {
   root: HTMLElement;
@@ -2686,7 +2686,8 @@ function createPanel(): void {
     root.classList.toggle('ss-hide-hints', mode !== 'on');
     root.classList.toggle('ss-hover-hints', mode !== 'off');
     hintHosts.forEach(({ el, text }) => {
-      if (mode === 'hover' || (mode === 'on' && el.tagName === 'BUTTON')) el.dataset.hint = text;
+      const isNowOrReactBtn = el.tagName === 'BUTTON' && Boolean(el.closest('.ss-now-card, .ss-reaction-row'));
+      if (mode === 'hover' || (mode === 'on' && isNowOrReactBtn)) el.dataset.hint = text;
       else delete el.dataset.hint;
     });
     ui!.hintsToggle.textContent = mode === 'on' ? '? Hints: On' : mode === 'hover' ? '? Hints: Hover' : '? Hints: Off';
