@@ -1989,7 +1989,7 @@ function createPanel(): void {
           <button type="button" class="ss-mode" data-mode="host" aria-pressed="false">Host</button>
           <button type="button" class="ss-mode" data-mode="listener" aria-pressed="false">Listener</button>
         </div>
-        <div class="ss-hint">Off: inactive · Host: broadcast your playback to a room · Listener: follow a host's room in sync.</div>
+        <div class="ss-hint">Off: inactive · Host: broadcast your playback to a room · Listener: follow a host\x27s room in sync.</div>
       </div>
 
       <div class="ss-section ss-compact-hide">
@@ -2638,7 +2638,7 @@ function createPanel(): void {
     if (hintEl.dataset.el) return;
     const text = (hintEl.textContent || '').trim();
     const prev = hintEl.previousElementSibling as HTMLElement | null;
-    const directField = hintEl.closest<HTMLElement>('.ss-field, .ss-check');
+    const directField = hintEl.closest<HTMLElement>('.ss-field, .ss-check, .ss-bulk-import');
     const sec = hintEl.closest<HTMLElement>('.ss-section');
     const target = directField || (prev && prev.matches('.ss-field, .ss-check') ? prev : null) || (sec && !sec.querySelector('.ss-field, .ss-check') ? sec : null);
     addHint(target, text);
@@ -2651,7 +2651,7 @@ function createPanel(): void {
   const extraHints: Array<[string, string]> = [
     ['[data-mode="off"]', 'Off: disconnect and leave StreamSync idle.'],
     ['[data-mode="host"]', 'Host: broadcast your playback to a room.'],
-    ['[data-mode="listener"]', 'Listener: follow a host's room in sync.'],
+    ['[data-mode="listener"]', 'Listener: follow a host\x27s room in sync.'],
     ['[data-el="copyInvite"]', 'Copy the shareable invite link for friends and mobile listeners.'],
     ['[data-el="streamMode"]', 'Delay synced audio by 2.5 seconds so music aligns with Twitch/YouTube stream latency.'],
     ['[data-el="listed"]', 'Show this room in the public directory so others can discover and join it.'],
@@ -2663,7 +2663,7 @@ function createPanel(): void {
     ['[data-el="duckLevelSelect"]', 'Target volume percentage when Duck Audio is active.'],
     ['[data-el="globalDuckShortcut"]', 'Trigger the Duck shortcut even while gaming in another window.'],
     ['[data-el="tagSelect"]', 'Genre badge shown next to your room in the Public Directory.'],
-    ['[data-el="followHostVolume"]', 'Automatically mirror the host's volume adjustments and voice ducking.'],
+    ['[data-el="followHostVolume"]', 'Automatically mirror the host\x27s volume adjustments and voice ducking.'],
   ];
   extraHints.forEach(([sel, text]) => {
     const el = root.querySelector<HTMLElement>(sel);
