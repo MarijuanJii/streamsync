@@ -1004,11 +1004,10 @@ function onTrackChange(p) {
   el.embedWarning.hidden = true;
   if (!app.player || !app.ytReady) return;
   const startAt = Math.max(0, Math.floor(targetPosFor(p) ?? 0));
+  app.lastSeekAt = Date.now();
   try {
     app.player.loadVideoById({ videoId: p.video_id, startSeconds: startAt });
   } catch { /* player busy */ }
-  // Sync immediately against the packet so we don't start from zero.
-  syncToPacket(p, true);
 }
 
 /** Estimated host position right now (seconds). */
@@ -1041,9 +1040,13 @@ function syncToPacket(p, forceSeek) {
     el.driftStatus.textContent = p.status === "ad_break" ? "Host on ad break" : "Host paused";
     return;
   }
-  try {
-    if (app.player.getPlayerState && app.player.getPlayerState() !== (window.YT?.PlayerState?.PLAYING ?? 1)) app.player.playVideo();
-  } catch {}
+  const st = app.player.getPlayerState ? app.player.getPlayerState() : -1;
+  const YT_PLAYING = window.YT?.PlayerState?.PLAYING ?? 1;
+  const YT_BUFFERING = window.YT?.PlayerState?.BUFFERING ?? 3;
+  if (st !== YT_PLAYING && st !== YT_BUFFERING && st !== -1) {
+    try { app.player.playVideo(); } catch {}
+  }
+  if (st === YT_BUFFERING && !forceSeek) return;
 
   let current;
   try { current = app.player.getCurrentTime(); } catch { return; }
@@ -1056,7 +1059,9 @@ function syncToPacket(p, forceSeek) {
     ? "In sync (" + (drift >= 0 ? "+" : "") + drift.toFixed(2) + "s)"
     : "";
 
-  if (forceSeek || abs > DRIFT_SEEK_S) {
+  const now = Date.now();
+  if (forceSeek || (abs > DRIFT_SEEK_S && now - (app.lastSeekAt || 0) > 3500)) {
+    app.lastSeekAt = now;
     try { app.player.seekTo(target, true); } catch { /* ignore */ }
     el.driftStatus.textContent = "Resynced to host (" + (drift >= 0 ? "+" : "") + drift.toFixed(2) + "s)";
     return;
