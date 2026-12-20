@@ -2121,7 +2121,7 @@ boot();
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredInstall = e;
-      el.installBannerText.textContent = "Install StreamSync on your Home Screen for 1-tap launch and background audio.";
+      el.installBannerText.textContent = "Install StreamSync on your Home Screen (tip: use Firefox on Android for simultaneous stream + music audio).";
       el.btnInstallPwa.hidden = false;
       el.installBanner.hidden = false;
     });
