@@ -996,7 +996,10 @@ details .relay-body { padding: 2px 12px 12px; }
 #room-view.focus-mode #suggest-card,
 #room-view.focus-mode #stream-card,
 #room-view.focus-mode #session-history-card,
-#room-view.focus-mode .volume-follow { display: none; }
+#room-view.focus-mode #lyrics-card,
+#room-view.focus-mode #reaction-bar,
+#room-view.focus-mode .volume-follow,
+#room-view.focus-mode .room-actions > :not(#btn-focus) { display: none !important; }
 
 #btn-focus.active { border-color: var(--accent); color: var(--accent-strong); }
 
