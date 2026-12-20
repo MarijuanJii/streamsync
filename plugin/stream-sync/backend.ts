@@ -827,6 +827,10 @@ class SyncEngine {
         this.mode === 'host'
           ? this.config.allowQueue
           : this.lastPacket?.allow_queue === true,
+      allowSpicyEmotes:
+        this.mode === 'host'
+          ? this.config.allowSpicyEmotes
+          : this.lastPacket?.allow_spicy_emotes === true,
       maxQueueDurationS:
         this.mode === 'host'
           ? this.config.maxQueueDurationS
@@ -1515,6 +1519,8 @@ class SyncEngine {
       tag: this.config.tag,
       allow_suggestions: this.config.allowSuggestions,
       allow_queue: this.config.allowQueue,
+      // v2.1: spicy-tier reactions for Web/OBS clients (host opt-in).
+      allow_spicy_emotes: this.config.allowSpicyEmotes,
       // v1.7: host queue length cap in seconds (0 = no limit).
       max_queue_duration_s: this.config.maxQueueDurationS,
       // v1.5: ducking flag always travels so followers can show the badge;
@@ -2900,6 +2906,7 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     tag: config.tag,
     allowSuggestions: config.mode === 'host' ? config.allowSuggestions : false,
     allowQueue: config.mode === 'host' ? config.allowQueue : false,
+    allowSpicyEmotes: config.mode === 'host' ? config.allowSpicyEmotes : false,
     maxQueueDurationS: config.mode === 'host' ? config.maxQueueDurationS : 0,
     queue: [] as QueueItem[],
     suggestions: [],
@@ -2987,6 +2994,7 @@ function configsEqual(a: StreamSyncConfig, b: StreamSyncConfig): boolean {
     a.tag === b.tag &&
     a.allowSuggestions === b.allowSuggestions &&
     a.allowQueue === b.allowQueue &&
+    a.allowSpicyEmotes === b.allowSpicyEmotes &&
     a.maxQueueDurationS === b.maxQueueDurationS &&
     a.syncHostVolume === b.syncHostVolume &&
     a.duckLevel === b.duckLevel &&

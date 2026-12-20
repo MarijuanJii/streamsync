@@ -94,6 +94,12 @@ export interface RoomStatePacket {
   allow_suggestions?: boolean;
   /** True when the host allows the collaborative Up-Next Queue (default false). */
   allow_queue?: boolean;
+  /**
+   * v2.1: when true, Web/OBS clients may send the spicy tier (🍆🍑💦) and
+   * render them on overlays. The plugin never offers these. Omitted/false
+   * means spicy reactions are rejected by the relay.
+   */
+  allow_spicy_emotes?: boolean;
   /** Host cap on queued track length in seconds (0 = no limit, default 0). */
   max_queue_duration_s?: number;
   /** Collaborative Up-Next Queue, sorted by votes desc then added_at asc. */
@@ -126,6 +132,8 @@ export interface HostStatePublish {
   allow_suggestions?: boolean;
   /** Opt-in: allow the collaborative Up-Next Queue (default false). */
   allow_queue?: boolean;
+  /** v2.1: opt-in: allow spicy-tier reactions (🍆🍑💦) for Web/OBS clients. */
+  allow_spicy_emotes?: boolean;
   /** Host cap on queued track length in seconds (0 = no limit, default 0). */
   max_queue_duration_s?: number;
   /** Host player volume in [0, 1] (default 1); already scaled by duck level while ducking. */
@@ -176,8 +184,32 @@ export interface SuggestionForward {
 // Live emoji reactions (v1.3): broadcast to every socket in the room
 // ---------------------------------------------------------------------------
 
-/** The only emojis clients may send as live reactions. */
-export const ALLOWED_REACTIONS = ["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"] as const;
+/**
+ * Emoji tiers (v2.1). Shared by the plugin (send side) and the web app /
+ * overlay (render side). The relay enforces these tiers on every reaction:
+ * desktop-exclusive emotes only pass for the host, spicy emotes only when
+ * the room packet carries `allow_spicy_emotes`.
+ */
+
+/** Core reactions anyone in a session may send. Canonical render order. */
+export const CORE_REACTIONS = ["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"] as const;
+
+/** Host DJ desk emotes: the plugin renders these for hosts only. */
+export const DESKTOP_EXCLUSIVE_REACTIONS = ["🎧", "💿", "⚡"] as const;
+
+/** Meme reactions: the Web PWA meme drawer (never shown in the plugin). */
+export const PWA_MEME_REACTIONS = ["🐸", "🤡", "🗿", "👀", "🧢", "🗑️", "🐐"] as const;
+
+/** Spicy reactions: Web PWA only, gated on `allow_spicy_emotes` in the room. */
+export const PWA_SPICY_REACTIONS = ["🍆", "🍑", "💦"] as const;
+
+/** The only emojis clients may send as live reactions (union of all tiers). */
+export const ALLOWED_REACTIONS = [
+  ...CORE_REACTIONS,
+  ...DESKTOP_EXCLUSIVE_REACTIONS,
+  ...PWA_MEME_REACTIONS,
+  ...PWA_SPICY_REACTIONS,
+] as const;
 
 export type AllowedReaction = (typeof ALLOWED_REACTIONS)[number];
 

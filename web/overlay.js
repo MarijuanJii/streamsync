@@ -14,8 +14,16 @@
 
 const DEFAULT_RELAY_ORIGIN = "https://streamsync-relay.streamsync-app.workers.dev";
 const ROOM_ID_RE = /^[a-z0-9_-]{3,32}$/;
-// Mirrors ALLOWED_REACTIONS in shared/protocol.ts.
-const ALLOWED_REACTIONS = ["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"];
+// Mirrors the tier constants + ALLOWED_REACTIONS in shared/protocol.ts (v2.1).
+const DESKTOP_EXCLUSIVE_REACTIONS = ["🎧", "💿", "⚡"];
+const PWA_MEME_REACTIONS = ["🐸", "🤡", "🗿", "👀", "🧢", "🗑️", "🐐"];
+const PWA_SPICY_REACTIONS = ["🍆", "🍑", "💦"];
+const ALLOWED_REACTIONS = [
+  ...["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"],
+  ...DESKTOP_EXCLUSIVE_REACTIONS,
+  ...PWA_MEME_REACTIONS,
+  ...PWA_SPICY_REACTIONS,
+];
 // v2.0: mirrors ACCENT_COLOR_RE in shared/protocol.ts + LRCLIB lyrics source.
 const ACCENT_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const LRCLIB_ORIGIN = "https://lrclib.net";
@@ -368,6 +376,8 @@ function handleWsMessage(event) {
   if (!msg || typeof msg !== "object") return;
   if (msg.type === "reaction") {
     const emoji = typeof msg.emoji === "string" ? msg.emoji : "";
+    // v2.1: spicy-tier reactions only render when the host opted in.
+    if (PWA_SPICY_REACTIONS.includes(emoji) && ov.lastPacket?.allow_spicy_emotes !== true) return;
     if (ALLOWED_REACTIONS.includes(emoji)) spawnFloatingEmoji(emoji);
     return;
   }

@@ -574,6 +574,19 @@
   transform: scale(0.9);
 }
 
+/* v2.1: host-only DJ emote drawer (🎧💿⚡), toggled by the + button. */
+.stream-sync-panel .ss-dj-toggle {
+  font-weight: 700;
+}
+
+.stream-sync-panel .ss-reaction-drawer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 0 2px;
+}
+
 .stream-sync-panel .ss-reaction-overlay {
   position: absolute;
   inset: 0;

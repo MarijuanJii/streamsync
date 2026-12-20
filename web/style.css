@@ -662,6 +662,23 @@ details .relay-body { padding: 2px 12px 12px; }
 .reaction-btn:hover { background: rgba(124, 108, 255, 0.16); }
 .reaction-btn:active { transform: scale(0.92); }
 
+/* v2.1: meme drawer behind the + toggle. Spicy buttons only un-hide when the
+   host enables allow_spicy_emotes (app.js toggles the hidden attribute). */
+.reaction-more-btn { font-weight: 700; }
+
+.reaction-drawer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.reaction-drawer[hidden] { display: none; }
+
+.reaction-drawer .reaction-btn {
+  flex: 1 1 calc(20% - 8px);
+}
+
 /* Floating emoji overlay: sits above the player iframe, ignores pointer
    events so it never blocks playback controls. */
 .reaction-overlay {

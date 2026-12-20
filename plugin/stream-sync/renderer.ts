@@ -165,6 +165,8 @@ interface PanelUI {
   modeButtons: HTMLButtonElement[];
   nowCard: HTMLElement;
   reactionBar: HTMLElement;
+  djToggle: HTMLButtonElement;
+  djDrawer: HTMLElement;
   reactionOverlay: HTMLElement;
   npThumb: HTMLImageElement;
   npTitle: HTMLElement;
@@ -195,6 +197,7 @@ interface PanelUI {
   listed: HTMLInputElement;
   allowSuggestions: HTMLInputElement;
   allowQueue: HTMLInputElement;
+  allowSpicyEmotes: HTMLInputElement;
   maxQueueDurationSelect: HTMLSelectElement;
   autoPlayQueue: HTMLInputElement;
   syncHostVolume: HTMLInputElement;
@@ -1053,6 +1056,7 @@ function syncConfigUI(): void {
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
   ui.allowQueue.checked = config.allowQueue;
+  ui.allowSpicyEmotes.checked = config.allowSpicyEmotes;
   ui.maxQueueDurationSelect.value = String(config.maxQueueDurationS);
   ui.autoPlayQueue.checked = config.autoPlayQueue;
   ui.syncHostVolume.checked = config.syncHostVolume;
@@ -1482,6 +1486,11 @@ function renderNowPlaying(s: EngineStatus | null): void {
   const live = s !== null && s.running && s.mode !== 'off';
   ui.nowCard.style.display = live ? '' : 'none';
   ui.reactionBar.style.display = live ? '' : 'none';
+  // v2.1: the host DJ emote drawer (+ / 🎧💿⚡) is host-only; listeners and
+  // idle sessions never see it, and it collapses whenever it should hide.
+  const isHost = live && s !== null && s.mode === 'host';
+  ui.djToggle.style.display = isHost ? '' : 'none';
+  if (!isHost) ui.djDrawer.style.display = 'none';
   if (!live) return;
   ensureNowPlayingTimer();
 
@@ -1959,6 +1968,12 @@ function createPanel(): void {
         <button type="button" class="ss-reaction-btn" data-emoji="🤯" title="Send 🤯" aria-label="Send mind-blown reaction">🤯</button>
         <button type="button" class="ss-reaction-btn" data-emoji="💃" title="Send 💃" aria-label="Send dancer reaction">💃</button>
         <button type="button" class="ss-reaction-btn" data-emoji="🎶" title="Send 🎶" aria-label="Send music notes reaction">🎶</button>
+        <button type="button" class="ss-reaction-btn ss-dj-toggle" data-el="djToggle" title="Host DJ emotes" aria-label="Show host DJ emotes" style="display:none">+</button>
+        <div class="ss-reaction-drawer" data-el="djDrawer" style="display:none">
+          <button type="button" class="ss-reaction-btn" data-emoji="🎧" title="Send 🎧" aria-label="Send headphones reaction">🎧</button>
+          <button type="button" class="ss-reaction-btn" data-emoji="💿" title="Send 💿" aria-label="Send disc reaction">💿</button>
+          <button type="button" class="ss-reaction-btn" data-emoji="⚡" title="Send ⚡" aria-label="Send lightning reaction">⚡</button>
+        </div>
       </div>
 
       <div class="ss-section ss-suggestions-card" data-el="suggestionsCard" style="display:none">
@@ -2040,6 +2055,10 @@ function createPanel(): void {
           <label class="ss-check">
             <input type="checkbox" data-el="allowQueue" />
             <span>Allow Up-Next Queue (Listener Voting)</span>
+          </label>
+          <label class="ss-check">
+            <input type="checkbox" data-el="allowSpicyEmotes" />
+            <span>Allow Spicy Emotes (Web &amp; OBS)</span>
           </label>
           <label class="ss-field ss-inline-field"><span>Max queue song length</span>
             <select data-el="maxQueueDurationSelect">
@@ -2222,6 +2241,10 @@ function createPanel(): void {
       '[data-el="allowSuggestions"]',
     ),
     allowQueue: requireEl<HTMLInputElement>(root, '[data-el="allowQueue"]'),
+    allowSpicyEmotes: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="allowSpicyEmotes"]',
+    ),
     maxQueueDurationSelect: requireEl<HTMLSelectElement>(
       root,
       '[data-el="maxQueueDurationSelect"]',
@@ -2307,6 +2330,8 @@ function createPanel(): void {
     ),
     suggestCard: requireEl<HTMLElement>(root, '[data-el="suggestCard"]'),
     reactionBar: requireEl<HTMLElement>(root, '[data-el="reactionBar"]'),
+    djToggle: requireEl<HTMLButtonElement>(root, '[data-el="djToggle"]'),
+    djDrawer: requireEl<HTMLElement>(root, '[data-el="djDrawer"]'),
     reactionOverlay: requireEl<HTMLElement>(
       root,
       '[data-el="reactionOverlay"]',
@@ -2375,6 +2400,11 @@ function createPanel(): void {
       if (emoji) sendReaction(emoji);
     });
   }
+  ui.djToggle.addEventListener('click', () => {
+    if (!ui) return;
+    const open = ui.djDrawer.style.display !== 'none';
+    ui.djDrawer.style.display = open ? 'none' : '';
+  });
   ui.relayInput.addEventListener('change', () => {
     updateConfig({ relay: ui?.relayInput.value.trim() ?? '' });
   });
@@ -2471,6 +2501,9 @@ function createPanel(): void {
   });
   ui.allowQueue.addEventListener('change', () => {
     updateConfig({ allowQueue: ui?.allowQueue.checked ?? false });
+  });
+  ui.allowSpicyEmotes.addEventListener('change', () => {
+    updateConfig({ allowSpicyEmotes: ui?.allowSpicyEmotes.checked ?? false });
   });
   ui.maxQueueDurationSelect.addEventListener('change', () => {
     const cap = Number(ui?.maxQueueDurationSelect.value ?? '0');
@@ -2665,6 +2698,8 @@ function createPanel(): void {
     ['[data-el="listed"]', 'Show this room in the public directory so others can discover and join it.'],
     ['[data-el="allowSuggestions"]', 'Let listeners pitch tracks one-by-one for you to accept into the queue.'],
     ['[data-el="allowQueue"]', 'Enable the collaborative Up-Next Queue where listeners add and upvote songs.'],
+    ['[data-el="allowSpicyEmotes"]', 'Lets Web and OBS overlay viewers send 🍆🍑💦 reactions. Keep off for family-friendly or sponsor-safe streams — the plugin itself never shows them.'],
+    ['[data-el="djToggle"]', 'Host-only DJ emotes (🎧💿⚡). The relay rejects these from anyone but the host.'],
     ['[data-el="maxQueueDurationSelect"]', 'Cap the maximum track length listeners can add to the Up-Next Queue.'],
     ['[data-el="autoPlayQueue"]', 'Automatically play the highest-voted track from the Up-Next Queue when a song ends.'],
     ['[data-el="syncHostVolume"]', 'Broadcast your volume level and voice-ducking fades to listeners.'],

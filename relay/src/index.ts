@@ -12,8 +12,10 @@
  * No plugin UI or MediaSession helper here.
  */
 import {
+  DESKTOP_EXCLUSIVE_REACTIONS,
   MIN_PLUGIN_VERSION,
   PROTOCOL_VERSION,
+  PWA_SPICY_REACTIONS,
   QUEUE_MAX_ITEMS,
   RELAY_VERSION,
   deriveRelayKey,
@@ -492,6 +494,8 @@ export class RoomDurableObject {
       server_stamp: now,
       allow_suggestions: host.allow_suggestions ?? prev?.allow_suggestions ?? false,
       allow_queue: host.allow_queue ?? prev?.allow_queue ?? false,
+      // v2.1: spicy-tier reactions for Web/OBS clients (host opt-in, default off).
+      allow_spicy_emotes: host.allow_spicy_emotes ?? prev?.allow_spicy_emotes ?? false,
       // v1.7: host cap on queued track length in seconds (0 = no limit).
       max_queue_duration_s: clampMaxQueueDuration(
         host.max_queue_duration_s ?? prev?.max_queue_duration_s ?? 0,
@@ -607,6 +611,7 @@ export class RoomDurableObject {
       server_stamp: now,
       allow_suggestions: false,
       allow_queue: false,
+      allow_spicy_emotes: false,
       max_queue_duration_s: 0,
       queue: [],
       host_volume: 1,
@@ -716,6 +721,9 @@ export class RoomDurableObject {
     }
     if (body.allow_queue !== undefined && typeof body.allow_queue !== "boolean") {
       return jsonResponse({ error: "invalid_allow_queue" }, 400);
+    }
+    if (body.allow_spicy_emotes !== undefined && typeof body.allow_spicy_emotes !== "boolean") {
+      return jsonResponse({ error: "invalid_allow_spicy_emotes" }, 400);
     }
     if (
       body.max_queue_duration_s !== undefined &&
@@ -1049,12 +1057,36 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
    * Live emoji reaction (v1.3): validate the emoji against ALLOWED_REACTIONS,
    * rate-limit (1 per 1.5s per socket — bursts are silently ignored), then
    * broadcast to every socket in the room (host and listeners alike).
+   * v2.1 tier enforcement: desktop-exclusive emotes (🎧💿⚡) only pass for an
+   * authenticated host socket, and spicy emotes (🍆🍑💦) only when the stored
+   * room packet carries `allow_spicy_emotes === true`. Rejections are silent.
    * Never persisted; reactions do not require a live host or opt-in.
    */
   private handleReact(ws: WebSocketLike, emoji: unknown, sender: unknown): void {
     if (!isValidReaction(emoji)) return;
     const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
     if (!att) return;
+
+    // v2.1: host DJ desk emotes are host-only.
+    if (
+      (DESKTOP_EXCLUSIVE_REACTIONS as readonly string[]).includes(emoji) &&
+      att.role !== "host"
+    ) {
+      return;
+    }
+    // v2.1: spicy tier requires the room's `allow_spicy_emotes` opt-in.
+    if ((PWA_SPICY_REACTIONS as readonly string[]).includes(emoji)) {
+      let packet: RoomStatePacket | null = null;
+      const row = this.getRoomRow(att.room);
+      if (row) {
+        try {
+          packet = JSON.parse(row.state_json) as RoomStatePacket;
+        } catch {
+          packet = null;
+        }
+      }
+      if (packet?.allow_spicy_emotes !== true) return; // room has not opted in
+    }
 
     const now = Date.now();
     if (now - (att.last_react_at ?? 0) < REACTION_MIN_INTERVAL_MS) return; // rate limited

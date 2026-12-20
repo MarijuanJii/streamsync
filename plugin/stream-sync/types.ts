@@ -50,6 +50,8 @@ export interface StreamSyncConfig extends PluginConfig {
   allowSuggestions: boolean;
   /** Host opt-in: enable the collaborative Up-Next Queue with listener voting. */
   allowQueue: boolean;
+  /** v2.1 host opt-in: let Web/OBS clients send spicy-tier reactions (🍆🍑💦). */
+  allowSpicyEmotes: boolean;
   /** v1.7 host setting: cap queued track length in seconds (0 = no limit). */
   maxQueueDurationS: number;
   /** Host opt-in: auto-play the top queued track when the current one ends. */
@@ -86,6 +88,7 @@ export const defaultConfig: StreamSyncConfig = {
   tag: 'variety',
   allowSuggestions: false,
   allowQueue: false,
+  allowSpicyEmotes: false,
   maxQueueDurationS: 0,
   autoPlayQueue: false,
   displayName: '',
@@ -162,6 +165,7 @@ export function normalizeConfig(
     tag,
     allowSuggestions: raw.allowSuggestions === true,
     allowQueue: raw.allowQueue === true,
+    allowSpicyEmotes: raw.allowSpicyEmotes === true,
     maxQueueDurationS: normalizeMaxQueueDuration(raw.maxQueueDurationS),
     autoPlayQueue: raw.autoPlayQueue === true,
     displayName:
@@ -302,6 +306,8 @@ export interface EngineStatus {
   allowSuggestions: boolean;
   /** Host: whether the Up-Next Queue is enabled. Listener: whether the host allows it. */
   allowQueue: boolean;
+  /** v2.1: whether Web/OBS clients may send spicy-tier reactions (host opt-in). */
+  allowSpicyEmotes: boolean;
   /** v1.7: host cap on queued track length in seconds (0 = no limit). */
   maxQueueDurationS: number;
   /** Live Up-Next Queue from the room state (both modes; newest packet wins). */

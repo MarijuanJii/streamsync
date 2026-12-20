@@ -77,8 +77,17 @@ function isPlatformDailyLimit429(status, bodyText) {
   return true;
 }
 
-// Mirrors ALLOWED_REACTIONS in shared/protocol.ts.
-const ALLOWED_REACTIONS = ["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"];
+// Mirrors the tier constants + ALLOWED_REACTIONS in shared/protocol.ts (v2.1).
+const CORE_REACTIONS = ["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"];
+const DESKTOP_EXCLUSIVE_REACTIONS = ["🎧", "💿", "⚡"];
+const PWA_MEME_REACTIONS = ["🐸", "🤡", "🗿", "👀", "🧢", "🗑️", "🐐"];
+const PWA_SPICY_REACTIONS = ["🍆", "🍑", "💦"];
+const ALLOWED_REACTIONS = [
+  ...CORE_REACTIONS,
+  ...DESKTOP_EXCLUSIVE_REACTIONS,
+  ...PWA_MEME_REACTIONS,
+  ...PWA_SPICY_REACTIONS,
+];
 const REACTION_MIN_INTERVAL_MS = 1500;  // local send cooldown (relay enforces its own)
 
 // v2.0: optional room accent color — mirrors ACCENT_COLOR_RE in shared/protocol.ts.
@@ -269,6 +278,8 @@ const el = {
   btnLeave: $("btn-leave"),
   reactionOverlay: $("reaction-overlay"),
   reactionBar: $("reaction-bar"),
+  memeToggle: $("reaction-meme-toggle"),
+  memeDrawer: $("reaction-meme-drawer"),
   streamCard: $("stream-card"),
   btnStreamOpen: $("btn-stream-open"),
   btnStreamTheater: $("btn-stream-theater"),
@@ -590,6 +601,9 @@ function applyStatePacket(p) {
 
   // Up-Next Queue card (v1.4): visible when the host enabled it or items exist.
   renderQueue(p);
+
+  // v2.1: spicy-tier buttons only appear when the host opted in.
+  applySpicyEmoteGate(p);
 
   // v1.5: ducking badge + opt-in host-volume following.
   el.duckBadge.hidden = p.ducking !== true;
@@ -1160,6 +1174,22 @@ function spawnFloatingEmoji(emoji) {
 el.reactionBar.querySelectorAll(".reaction-btn").forEach((btn) => {
   btn.addEventListener("click", () => sendReaction(btn.dataset.emoji));
 });
+
+// v2.1: the + toggle reveals the meme drawer (7 memes; spicy buttons stay
+// hidden unless the host enabled allow_spicy_emotes).
+el.memeToggle.addEventListener("click", () => {
+  const open = el.memeDrawer.hidden;
+  el.memeDrawer.hidden = !open;
+  el.memeToggle.setAttribute("aria-expanded", String(open));
+});
+
+/** Show/hide the spicy-tier buttons based on the host's allow_spicy_emotes. */
+function applySpicyEmoteGate(p) {
+  const allowed = p && p.allow_spicy_emotes === true;
+  for (const btn of el.reactionBar.querySelectorAll(".spicy-reaction")) {
+    btn.hidden = !allowed;
+  }
+}
 
 /* ------------------------------------------------------ YouTube IFrame */
 
