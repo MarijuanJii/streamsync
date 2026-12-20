@@ -914,6 +914,25 @@ details .relay-body { padding: 2px 12px 12px; }
   gap: 10px;
   margin-top: 10px;
 }
+@media (max-width: 899px) {
+  .stream-chat-wrap { aspect-ratio: auto; height: 420px; }
+  body.theater-mode #stream-card {
+    position: fixed; inset: 0; z-index: 9999; margin: 0; border-radius: 0;
+    height: 100dvh; display: flex; flex-direction: column; padding: 8px; background: #0b0d12;
+  }
+  body.theater-mode #stream-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  body.theater-mode #stream-form, body.theater-mode #stream-twitch-tip, body.theater-mode #stream-mobile-banner { display: none !important; }
+  body.theater-mode .stream-embed-wrap { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); margin-top: 6px; }
+  body.theater-mode .stream-chat-wrap { height: 100%; min-height: 0; }
+}
+@media (max-width: 899px) and (orientation: landscape) {
+  body.theater-mode .stream-embed-wrap { position: relative; display: block; }
+  body.theater-mode .stream-video-shell { position: absolute; inset: 0; aspect-ratio: auto; width: 100%; height: 100%; }
+  body.theater-mode .stream-chat-wrap:not([hidden]) {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 300px; max-width: 45vw;
+    height: 100%; z-index: 5; opacity: 0.88; background: rgba(11, 13, 18, 0.78);
+  }
+}
 @media (min-width: 900px) {
   body.theater-mode main { max-width: 1380px; }
   body.theater-mode .stream-embed-wrap:has(.stream-chat-wrap:not([hidden])) {
