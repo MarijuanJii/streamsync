@@ -108,7 +108,7 @@ Wrangler automatically provisions the SQLite Durable Objects (`RoomDurableObject
 #### 5. Connect StreamSync
 Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Directory relay**) inside the StreamSync panel. Any invite link you copy will now automatically use your private relay!
 
-## v2.2 Highlights
+## Streamer Integrations (Discord, Chat Bots & Streamer.bot / SAMMI)
 
 ### Private Discord Webhooks
 
@@ -158,6 +158,12 @@ Content-Type: application/json
 ```
 
 The relay validates the video id, enforces the 25-item queue cap and the host's max track length setting (same rules as in-app queue adds), then rebroadcasts the updated queue to every listener. Invalid or missing keys are rejected with `401`/`403`.
+
+## v2.2 Highlights
+
+- **Private Discord Webhooks:** Hosts can add an optional Discord webhook URL in Host Settings (`type="password"`, SSRF-validated, stored privately on the relay) to post `🎵 Now Playing` embeds with album art and a `Listen in Sync` link on track changes (10s per-room cooldown, `@` mentions stripped).
+- **Chat-Bot Endpoint (`!song` / `!next`):** Public `GET /room/<room-id>/next` endpoint returning JSON or `?format=text` plain text for Nightbot, StreamElements, Fossabot, and Carl-bot.
+- **Host-Authenticated Queue API:** Bearer-authenticated `POST /room/<room-id>/queue` endpoint allowing Streamer.bot, SAMMI, and Twitch Channel Point rewards to queue tracks over plain HTTP.
 
 ## v2.0 Highlights
 
