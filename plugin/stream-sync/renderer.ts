@@ -2130,13 +2130,13 @@ function createPanel(): void {
 
       <div class="ss-section ss-compact-hide">
         <div class="ss-section-head">
-          <div class="ss-label">Public Directory</div>
-        <div class="ss-hint">Discover and join live public rooms listed on the active Directory relay — click any room card to connect as a listener, or filter by genre.</div>
+          <div class="ss-label" data-el="publicDirLabel">Public Directory</div>
           <div class="ss-row">
             <button type="button" class="ss-button ss-small" data-el="joinRandom" title="Join a random live room matching the current genre filter">Join Random Room</button>
             <button type="button" class="ss-button ss-small" data-el="refreshDirectory">Refresh</button>
           </div>
         </div>
+        <div class="ss-hint" data-hint-for="publicDirLabel">Discover and join live public rooms listed on the active Directory relay — click any room card to connect as a listener, or filter by genre.</div>
         <div class="ss-directory-origin" data-el="directoryOriginText"></div>
         <div class="ss-pills-row">
           <div class="ss-pills" role="group" aria-label="Directory sort">
@@ -2639,6 +2639,10 @@ function createPanel(): void {
   };
   root.querySelectorAll<HTMLElement>('.ss-hint').forEach((hintEl) => {
     if (hintEl.dataset.el) return;
+    if (hintEl.dataset.hintFor) {
+      addHint(root.querySelector<HTMLElement>(`[data-el="${hintEl.dataset.hintFor}"]`), hintEl.textContent || '');
+      return;
+    }
     const text = (hintEl.textContent || '').trim();
     const prev = hintEl.previousElementSibling as HTMLElement | null;
     const directField = hintEl.closest<HTMLElement>('.ss-field, .ss-check, .ss-bulk-import');
@@ -2668,7 +2672,7 @@ function createPanel(): void {
     ['[data-el="globalDuckShortcut"]', 'Trigger the Duck shortcut even while gaming in another window.'],
     ['[data-el="tagSelect"]', 'Genre badge shown next to your room in the Public Directory.'],
     ['[data-el="followHostVolume"]', 'Automatically mirror the host\x27s volume adjustments and voice ducking.'],
-    ['[data-el="dirRefresh"]', 'Fetch the latest live public rooms from the directory relay.'],
+    ['[data-el="refreshDirectory"]', 'Fetch the latest live public rooms from the directory relay.'],
     ['[data-el="queueList"]', 'Democratic Up-Next Queue — listeners add songs and upvote what plays next.'],
   ];
   extraHints.forEach(([sel, text]) => {
