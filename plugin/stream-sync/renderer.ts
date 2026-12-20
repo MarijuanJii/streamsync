@@ -2630,19 +2630,44 @@ function createPanel(): void {
   });
 
   const hintHosts: Array<{ el: HTMLElement; text: string }> = [];
+  const addHint = (el: HTMLElement | null, text: string): void => {
+    const t = text.trim();
+    if (el && t && !hintHosts.some((h) => h.el === el)) hintHosts.push({ el, text: t });
+  };
   root.querySelectorAll<HTMLElement>('.ss-hint').forEach((hintEl) => {
+    if (hintEl.dataset.el) return;
     const text = (hintEl.textContent || '').trim();
-    const host = hintEl.closest<HTMLElement>('.ss-field, .ss-check, .ss-section');
-    if (text && host && !hintHosts.some((h) => h.el === host)) {
-      hintHosts.push({ el: host, text });
-    }
+    const prev = hintEl.previousElementSibling as HTMLElement | null;
+    const directField = hintEl.closest<HTMLElement>('.ss-field, .ss-check');
+    const sec = hintEl.closest<HTMLElement>('.ss-section');
+    const target = directField || (prev && prev.matches('.ss-field, .ss-check') ? prev : null) || (sec && !sec.querySelector('.ss-field, .ss-check') ? sec : null);
+    addHint(target, text);
   });
   root.querySelectorAll<HTMLElement>('[title]').forEach((el) => {
     const text = (el.getAttribute('title') || '').trim();
     el.removeAttribute('title');
-    if (text && !hintHosts.some((h) => h.el === el)) {
-      hintHosts.push({ el, text });
-    }
+    addHint(el, text);
+  });
+  const extraHints: Array<[string, string]> = [
+    ['[data-mode="off"]', 'Off: disconnect and leave StreamSync idle.'],
+    ['[data-mode="host"]', 'Host: broadcast your playback to a room.'],
+    ['[data-mode="listener"]', 'Listener: follow a host's room in sync.'],
+    ['[data-el="copyInvite"]', 'Copy the shareable invite link for friends and mobile listeners.'],
+    ['[data-el="streamMode"]', 'Delay synced audio by 2.5 seconds so music aligns with Twitch/YouTube stream latency.'],
+    ['[data-el="listed"]', 'Show this room in the public directory so others can discover and join it.'],
+    ['[data-el="allowSuggestions"]', 'Let listeners pitch tracks one-by-one for you to accept into the queue.'],
+    ['[data-el="allowQueue"]', 'Enable the collaborative Up-Next Queue where listeners add and upvote songs.'],
+    ['[data-el="maxQueueDurationSelect"]', 'Cap the maximum track length listeners can add to the Up-Next Queue.'],
+    ['[data-el="autoPlayQueue"]', 'Automatically play the highest-voted track from the Up-Next Queue when a song ends.'],
+    ['[data-el="syncHostVolume"]', 'Broadcast your volume level and voice-ducking fades to listeners.'],
+    ['[data-el="duckLevelSelect"]', 'Target volume percentage when Duck Audio is active.'],
+    ['[data-el="globalDuckShortcut"]', 'Trigger the Duck shortcut even while gaming in another window.'],
+    ['[data-el="tagSelect"]', 'Genre badge shown next to your room in the Public Directory.'],
+    ['[data-el="followHostVolume"]', 'Automatically mirror the host's volume adjustments and voice ducking.'],
+  ];
+  extraHints.forEach(([sel, text]) => {
+    const el = root.querySelector<HTMLElement>(sel);
+    addHint(el ? (el.closest<HTMLElement>('.ss-field, .ss-check') || el) : null, text);
   });
   type HintMode = 'on' | 'hover' | 'off';
   let hintMode: HintMode = 'on';
