@@ -1419,7 +1419,7 @@ function renderQueue(s: EngineStatus | null): void {
   }
   if (queue.length === 0) {
     ui.queueList.innerHTML =
-      '<div class="ss-queue-empty">No tracks queued yet — the top voted track plays next.</div>';
+      '<div class=\"ss-queue-empty ss-hint\">No tracks queued yet — the top voted track plays next.</div>';
     return;
   }
   const isHost = s !== null && s.mode === 'host';
@@ -1999,12 +1999,14 @@ function createPanel(): void {
         </label>
         <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
           <input type="url" data-el="directoryInput" placeholder="https://directory.example.com" spellcheck="false" autocomplete="off" />
+          <span class="ss-hint">Relay used to list or browse public rooms — keep the shared community relay to stay discoverable even when hosting on your own private Relay origin, or point to a community relay to browse only its rooms.</span>
         </label>
-        <label class="ss-field"><span>Room ID <small style="opacity:.7">(3–32 lowercase: a-z, 0-9, _, -)</small></span>
+        <label class="ss-field"><span>Room ID</span>
           <div class="ss-row">
             <input type="text" data-el="roomInput" placeholder="chill-room" maxlength="32" spellcheck="false" autocomplete="off" />
             <button type="button" class="ss-button ss-small" data-el="generateRoom">Generate</button>
           </div>
+          <span class="ss-hint">Unique room name (3–32 lowercase characters: a-z, 0-9, _, -). Share this or Copy Invite Link so listeners can join.</span>
         </label>
         <div class="ss-invite-row">
           <button type="button" class="ss-button ss-small" data-el="copyInvite">Copy Invite Link</button>
@@ -2666,6 +2668,7 @@ function createPanel(): void {
     ['[data-el="tagSelect"]', 'Genre badge shown next to your room in the Public Directory.'],
     ['[data-el="followHostVolume"]', 'Automatically mirror the host\x27s volume adjustments and voice ducking.'],
     ['[data-el="dirRefresh"]', 'Fetch the latest live public rooms from the directory relay.'],
+    ['[data-el="queueList"]', 'Democratic Up-Next Queue — listeners add songs and upvote what plays next.'],
   ];
   extraHints.forEach(([sel, text]) => {
     const el = root.querySelector<HTMLElement>(sel);
