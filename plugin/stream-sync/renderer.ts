@@ -2078,7 +2078,7 @@ function createPanel(): void {
           <div class="ss-hint">Listeners get a "Join Discord" button in the web app. Must be a discord.gg or discord.com/invite link.</div>
           <label class="ss-field ss-inline-field"><span>Room accent color (optional)</span>
             <div class="ss-row">
-              <input type="color" data-el="accentColorSwatch" value="#6366f1" title="Pick a room accent color" aria-label="Room accent color picker" />
+              <input type="color" data-el="accentColorSwatch" value="#6366f1" aria-label="Room accent color picker" />
               <input type="text" data-el="accentColorInput" placeholder="#6366f1" spellcheck="false" autocomplete="off" maxlength="7" />
             </div>
           </label>
@@ -2646,7 +2646,8 @@ function createPanel(): void {
   root.querySelectorAll<HTMLElement>('[title]').forEach((el) => {
     const text = (el.getAttribute('title') || '').trim();
     el.removeAttribute('title');
-    addHint(el, text);
+    const host = el.matches('input, select, textarea') ? (el.closest<HTMLElement>('.ss-field, .ss-check') || el) : el;
+    addHint(host, text);
   });
   const extraHints: Array<[string, string]> = [
     ['[data-mode="off"]', 'Off: disconnect and leave StreamSync idle.'],
@@ -2664,6 +2665,7 @@ function createPanel(): void {
     ['[data-el="globalDuckShortcut"]', 'Trigger the Duck shortcut even while gaming in another window.'],
     ['[data-el="tagSelect"]', 'Genre badge shown next to your room in the Public Directory.'],
     ['[data-el="followHostVolume"]', 'Automatically mirror the host\x27s volume adjustments and voice ducking.'],
+    ['[data-el="dirRefresh"]', 'Fetch the latest live public rooms from the directory relay.'],
   ];
   extraHints.forEach(([sel, text]) => {
     const el = root.querySelector<HTMLElement>(sel);
@@ -2699,7 +2701,8 @@ function createPanel(): void {
     if (!target) return;
     const panelRect = root.getBoundingClientRect();
     const elRect = target.getBoundingClientRect();
-    target.dataset.hintAlign = elRect.left - panelRect.left > panelRect.width * 0.45 ? 'right' : 'left';
+    const centerRatio = (elRect.left + elRect.width / 2 - panelRect.left) / Math.max(1, panelRect.width);
+    target.dataset.hintAlign = centerRatio > 0.65 ? 'right' : centerRatio > 0.32 ? 'center' : 'left';
   });
 
   syncConfigUI();

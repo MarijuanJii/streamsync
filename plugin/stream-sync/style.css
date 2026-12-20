@@ -907,6 +907,10 @@
   text-align: left;
   pointer-events: none;
 }
+.stream-sync-panel.ss-hover-hints [data-hint][data-hint-align="center"]:hover::after {
+  left: 50%;
+  transform: translateX(-50%);
+}
 .stream-sync-panel.ss-hover-hints [data-hint][data-hint-align="right"]:hover::after {
   left: auto;
   right: 0;
