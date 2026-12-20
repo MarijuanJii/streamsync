@@ -2040,7 +2040,7 @@ function createPanel(): void {
           <span class="ss-hint ss-warn" data-el="localhostWarning" style="display:none">⚠️ Relay origin is set to localhost — only devices on this PC can join. Use a public <code>*.workers.dev</code> relay for remote listeners.</span>
         </label>
         <label class="ss-check"><input type="checkbox" data-el="saveRelay" /><span>Save custom relay across restarts</span></label>
-        <div class="ss-hint">When unchecked, Relay origin resets back to the shared community relay whenever Pear Desktop restarts.</div>
+        <div class="ss-hint">When unchecked, Relay origin and Directory relay reset back to the shared community relay whenever Pear Desktop restarts.</div>
         <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
           <input type="url" data-el="directoryInput" placeholder="https://directory.example.com" spellcheck="false" autocomplete="off" />
           <span class="ss-hint">Relay used to list or browse public rooms — keep the shared community relay to stay discoverable even when hosting on your own private Relay origin, or point to a community relay to browse only its rooms.</span>
