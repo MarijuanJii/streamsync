@@ -2628,6 +2628,11 @@ function createPanel(): void {
     applyCompact(!root.classList.contains('ss-compact'));
   });
 
+  const titledEls: Array<{ el: HTMLElement; orig: string }> = [];
+  root.querySelectorAll<HTMLElement>('[title]').forEach((el) => {
+    const orig = el.getAttribute('title') || '';
+    if (orig) titledEls.push({ el, orig });
+  });
   const hintHosts: Array<{ el: HTMLElement; text: string }> = [];
   root.querySelectorAll<HTMLElement>('.ss-hint').forEach((hintEl) => {
     const text = (hintEl.textContent || '').trim();
@@ -2642,9 +2647,13 @@ function createPanel(): void {
     hintMode = mode;
     root.classList.toggle('ss-hide-hints', mode !== 'on');
     root.classList.toggle('ss-hover-hints', mode === 'hover');
+    titledEls.forEach(({ el, orig }) => {
+      if (mode === 'off') el.removeAttribute('title');
+      else el.title = orig;
+    });
     hintHosts.forEach(({ el, text }) => {
       if (mode === 'hover') { el.dataset.hint = text; el.title = text; }
-      else { delete el.dataset.hint; el.removeAttribute('title'); }
+      else { delete el.dataset.hint; if (!titledEls.some((t) => t.el === el)) el.removeAttribute('title'); }
     });
     ui!.hintsToggle.textContent = mode === 'on' ? '? Hints: On' : mode === 'hover' ? '? Hints: Hover' : '? Hints: Off';
     ui!.hintsToggle.setAttribute('aria-pressed', mode !== 'off' ? 'true' : 'false');
