@@ -1133,6 +1133,8 @@ function ensureNowPlayingTimer(): void {
   }, 500);
 }
 
+let hoveringProgress = false;
+
 /** Refreshes only the ticking progress bar + time label. */
 function updateNowProgress(): void {
   if (!ui) return;
@@ -2392,7 +2394,6 @@ function createPanel(): void {
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     return { ratio, target: ratio * duration, duration };
   };
-  let hoveringProgress = false;
   ui.npProgressBar.addEventListener('mouseenter', () => {
     hoveringProgress = true;
   });
