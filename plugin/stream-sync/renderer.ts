@@ -1924,7 +1924,7 @@ function createPanel(): void {
   if (panel) panel.remove();
   panel = document.createElement('div');
   panel.id = 'stream-sync-panel';
-  panel.className = 'stream-sync-panel';
+  panel.className = 'stream-sync-panel ss-onboarding-active';
 
   const tagOptions = DIRECTORY_TAGS.map(
     (tag) => `<option value="${tag}">${escapeHtml(tagLabel(tag))}</option>`,
@@ -1949,6 +1949,17 @@ function createPanel(): void {
       <button type="button" class="ss-button ss-small" data-el="hintsToggle" aria-label="Toggle helper descriptions" aria-pressed="true" title="Show or hide helper descriptions">? Hints</button>
       <button type="button" class="ss-button ss-small" data-el="compactToggle" aria-label="Toggle compact gaming view" aria-pressed="false" title="Compact gaming view — hide extra sections while keeping Now Playing, reactions, queue and suggestions">▫ Compact</button>
       <button type="button" class="ss-icon-button" data-el="collapse" aria-label="Collapse StreamSync panel" title="Collapse panel">−</button>
+    </div>
+    <div class="ss-onboard-overlay" data-el="onboardOverlay" role="dialog" aria-modal="true" aria-labelledby="ss-onboard-title">
+      <div class="ss-onboard-card">
+        <div class="ss-onboard-title" id="ss-onboard-title">Quick Setup Before You Start</div>
+        <ol class="ss-onboard-steps">
+          <li><strong>Choose a Room ID</strong> — type any room name or click <em>Generate</em>.</li>
+          <li><strong>Generate a Master Secret once</strong> (if Hosting) — click <em>Generate</em> one time only; it stays saved on this device to protect your room.</li>
+          <li><strong>Pick your Relay</strong> — use the default global relay out of the box, or self-host your own free Cloudflare relay and paste its URL.</li>
+        </ol>
+        <button type="button" class="ss-button ss-primary ss-onboard-dismiss" data-el="onboardDismiss">Got it — Open StreamSync</button>
+      </div>
     </div>
     <div class="ss-body" data-el="body">
       <div class="ss-section ss-now-card" data-el="nowCard" style="display:none">
@@ -2734,6 +2745,10 @@ function createPanel(): void {
     copyText(chapters).then((ok) => {
       showFeedback(ok ? 'YouTube chapters copied.' : 'Could not copy chapters.');
     });
+  });
+  root.querySelector('[data-el="onboardDismiss"]')?.addEventListener('click', () => {
+    root.classList.remove('ss-onboarding-active');
+    root.querySelector<HTMLElement>('[data-el="onboardOverlay"]')?.remove();
   });
   ui.collapse.addEventListener('click', () => {
     const collapsed = root.classList.toggle('ss-collapsed');
