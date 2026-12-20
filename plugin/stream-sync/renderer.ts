@@ -185,6 +185,7 @@ interface PanelUI {
   statusDetails: HTMLElement;
   errorLine: HTMLElement;
   relayInput: HTMLInputElement;
+  localhostWarning: HTMLElement;
   directoryInput: HTMLInputElement;
   roomInput: HTMLInputElement;
   generateRoom: HTMLButtonElement;
@@ -1091,6 +1092,8 @@ function syncConfigUI(): void {
   ui.copyOverlay.disabled = buildOverlayUrl(config.room, config.relay).length === 0;
   ui.inviteText.title = invite;
   ui.root.classList.toggle('ss-mode-off', config.mode === 'off');
+  const isLocalRelay = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test((config.relay || '').trim());
+  ui.localhostWarning.style.display = config.mode === 'host' && isLocalRelay ? '' : 'none';
   if (!config.mode || config.mode === 'off') {
     // Keep the panel visible so the mode can be changed back.
   }
@@ -2020,7 +2023,8 @@ function createPanel(): void {
       <div class="ss-section ss-compact-hide">
         <label class="ss-field"><span>Relay origin</span>
           <input type="url" data-el="relayInput" placeholder="https://relay.example.com" spellcheck="false" autocomplete="off" />
-          <span class="ss-hint">Shared free relay by default · <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-free-or-paid" target="_blank" rel="noopener noreferrer">Self-host your own free/paid relay</a> for large streams</span>
+          <span class="ss-hint">Shared free relay by default · <a href="https://github.com" target="_blank" rel="noopener noreferrer">Self-host your own free/paid relay</a> for large streams</span>
+          <span class="ss-hint ss-warn" data-el="localhostWarning" style="display:none">⚠️ Relay origin is set to localhost — only devices on this PC can join. Use a public <code>*.workers.dev</code> relay for remote listeners.</span>
         </label>
         <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
           <input type="url" data-el="directoryInput" placeholder="https://directory.example.com" spellcheck="false" autocomplete="off" />
@@ -2230,6 +2234,7 @@ function createPanel(): void {
     statusDetails: requireEl<HTMLElement>(root, '[data-el="statusDetails"]'),
     errorLine: requireEl<HTMLElement>(root, '[data-el="errorLine"]'),
     relayInput: requireEl<HTMLInputElement>(root, '[data-el="relayInput"]'),
+    localhostWarning: requireEl<HTMLElement>(root, '[data-el="localhostWarning"]'),
     directoryInput: requireEl<HTMLInputElement>(
       root,
       '[data-el="directoryInput"]',
