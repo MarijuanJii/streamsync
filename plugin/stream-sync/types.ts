@@ -377,7 +377,9 @@ export function buildInviteLink(room: string, relay: string): string {
     // join page's community-relay fallback.
     const normalizedRelay = validateRelayOrigin(relay.trim());
     if (!normalizedRelay) return '';
-    params.set('relay', normalizedRelay);
+    if (normalizedRelay !== DEFAULT_RELAY_ORIGIN) {
+      params.set('relay', normalizedRelay);
+    }
   }
   return `https://marijuanjii.github.io/streamsync/?${params.toString()}`;
 }

@@ -166,11 +166,11 @@ function roomWsUrl(origin, room) {
  * `path` selects a sibling page, e.g. "/overlay.html" for the OBS overlay.
  */
 function buildRoomUrl(room, relayOrigin, path) {
-  let url = location.origin + (path || "") + "?room=" + encodeURIComponent(room);
-  if (relayOrigin && relayOrigin !== DEFAULT_RELAY_ORIGIN) {
-    url += "&relay=" + encodeURIComponent(relayOrigin);
+  const customRelay = relayOrigin && relayOrigin !== DEFAULT_RELAY_ORIGIN ? encodeURIComponent(relayOrigin) : "";
+  if (!path) {
+    return location.origin + "/r/" + encodeURIComponent(room) + (customRelay ? "?relay=" + customRelay : "");
   }
-  return url;
+  return location.origin + path + "?room=" + encodeURIComponent(room) + (customRelay ? "&relay=" + customRelay : "");
 }
 
 /** Exact "Copy for Discord" message, mirroring the plugin's buildDiscordMessage(). */
@@ -2097,7 +2097,7 @@ function toggleUserMute(name) {
 async function boot() {
   // Service worker for the offline shell.
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => { /* non-fatal */ });
+    navigator.serviceWorker.register("/sw.js").catch(() => { /* non-fatal */ });
   }
 
   renderTagChips();
@@ -2108,9 +2108,11 @@ async function boot() {
     if (localStorage.getItem(FOCUS_MODE_KEY) === "1") applyFocusMode(true);
   } catch { /* ignore */ }
 
-  // Parse ?room= / ?relay= deep links.
+  // Parse /r/<room> short path or ?room= / ?relay= deep links.
   const params = new URLSearchParams(location.search);
-  const roomParam = (params.get("room") || "").trim().toLowerCase();
+  const pathMatch = location.pathname.match(/^\/r\/([^/]+)\/?$/i);
+  const rawRoom = pathMatch ? decodeURIComponent(pathMatch[1]) : (params.get("room") || "");
+  const roomParam = rawRoom.trim().toLowerCase();
   const relayParam = params.get("relay");
 
   if (roomParam) {
