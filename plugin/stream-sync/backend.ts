@@ -3148,6 +3148,10 @@ export const backend = createBackend<object, StreamSyncConfig>({
   async start(ctx) {
     backendContext = ctx;
     activeConfig = normalizeConfig(await ctx.getConfig());
+    if (!activeConfig.saveRelay && activeConfig.relay !== defaultConfig.relay) {
+      activeConfig = { ...activeConfig, relay: defaultConfig.relay };
+      await ctx.setConfig(activeConfig);
+    }
 
     // Host mode persists a generated master secret so derived keys stay stable
     // across room restarts.

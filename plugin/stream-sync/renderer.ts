@@ -185,6 +185,7 @@ interface PanelUI {
   statusDetails: HTMLElement;
   errorLine: HTMLElement;
   relayInput: HTMLInputElement;
+  saveRelay: HTMLInputElement;
   localhostWarning: HTMLElement;
   directoryInput: HTMLInputElement;
   roomInput: HTMLInputElement;
@@ -1057,6 +1058,7 @@ function syncConfigUI(): void {
   ui.secretField.style.display = config.mode === 'host' ? '' : 'none';
   ui.vodSection.style.display = config.mode === 'host' ? '' : 'none';
   if (config.mode !== 'host' && vodRecording) stopVodRecording();
+  ui.saveRelay.checked = config.saveRelay;
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
@@ -2026,6 +2028,8 @@ function createPanel(): void {
           <span class="ss-hint">Shared free relay by default · <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-beginner-friendly-guide" target="_blank" rel="noopener noreferrer">Self-host your own free/paid relay</a> for large streams</span>
           <span class="ss-hint ss-warn" data-el="localhostWarning" style="display:none">⚠️ Relay origin is set to localhost — only devices on this PC can join. Use a public <code>*.workers.dev</code> relay for remote listeners.</span>
         </label>
+        <label class="ss-check"><input type="checkbox" data-el="saveRelay" /><span>Save custom relay across restarts</span></label>
+        <div class="ss-hint">When unchecked, Relay origin resets back to the shared community relay whenever Pear Desktop restarts.</div>
         <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
           <input type="url" data-el="directoryInput" placeholder="https://directory.example.com" spellcheck="false" autocomplete="off" />
           <span class="ss-hint">Relay used to list or browse public rooms — keep the shared community relay to stay discoverable even when hosting on your own private Relay origin, or point to a community relay to browse only its rooms.</span>
@@ -2234,6 +2238,7 @@ function createPanel(): void {
     statusDetails: requireEl<HTMLElement>(root, '[data-el="statusDetails"]'),
     errorLine: requireEl<HTMLElement>(root, '[data-el="errorLine"]'),
     relayInput: requireEl<HTMLInputElement>(root, '[data-el="relayInput"]'),
+    saveRelay: requireEl<HTMLInputElement>(root, '[data-el="saveRelay"]'),
     localhostWarning: requireEl<HTMLElement>(root, '[data-el="localhostWarning"]'),
     directoryInput: requireEl<HTMLInputElement>(
       root,
@@ -2474,7 +2479,7 @@ function createPanel(): void {
     if (relayEmptyTimer) { window.clearTimeout(relayEmptyTimer); relayEmptyTimer = null; }
     if (!ui) return;
     const raw = ui.relayInput.value.trim();
-    const next = raw.length === 0 ? defaultConfig().relay : raw;
+    const next = raw.length === 0 ? defaultConfig.relay : raw;
     ui.relayInput.value = next;
     if (config?.relay !== next) updateConfig({ relay: next });
   };
@@ -2486,6 +2491,9 @@ function createPanel(): void {
   });
   ui.relayInput.addEventListener('change', commitRelayInput);
   ui.relayInput.addEventListener('blur', commitRelayInput);
+  ui.saveRelay.addEventListener('change', () => {
+    updateConfig({ saveRelay: Boolean(ui?.saveRelay.checked) });
+  });
   ui.directoryInput.addEventListener('change', () => {
     updateConfig({ directoryRelay: ui?.directoryInput.value.trim() ?? '' });
   });

@@ -35,6 +35,7 @@ export interface StreamSyncConfig extends PluginConfig {
   room: string;
   /** Bare relay origin, e.g. https://relay.example.com */
   relay: string;
+  saveRelay: boolean;
   /**
    * Optional central/community directory origin. When set and different from
    * `relay`, host listings are also checked in there with `directory_key`.
@@ -103,6 +104,7 @@ export const defaultConfig: StreamSyncConfig = {
   discordUrl: '',
   accentColor: '',
   discordWebhookUrl: '',
+  saveRelay: false,
 };
 
 /** Allowed Duck Audio volume multipliers (v1.5). */
@@ -161,6 +163,7 @@ export function normalizeConfig(
         : defaultConfig.relay,
     directoryRelay:
       typeof raw.directoryRelay === 'string' ? raw.directoryRelay.trim() : '',
+    saveRelay: raw.saveRelay === true,
     masterSecret:
       typeof raw.masterSecret === 'string' ? raw.masterSecret.trim() : '',
     streamMode: raw.streamMode === true,
