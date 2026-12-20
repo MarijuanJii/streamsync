@@ -233,11 +233,26 @@ function parseLrc(raw) {
   return lines;
 }
 
+/* v2.0 audit fix: YouTube titles/artists are often cluttered ("Song (Official Video)",
+   "Artist - Topic"), which breaks LRCLIB exact-match lookups. Strip the common
+   noise before querying; fall back to the raw string if cleanup empties it. */
+function cleanTitleForLrclib(raw) {
+  const cleaned = String(raw || "")
+    .replace(/\s*[([][^)\]]*\b(?:official|video|audio|lyrics?|visuali[sz]er|mv|remaster(?:ed)?|explicit|hd|hq|4k|feat\.?|ft\.)\b[^)\]]*[)\]]/gi, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return cleaned || String(raw || "").trim();
+}
+
+function cleanArtistForLrclib(raw) {
+  return String(raw || "").replace(/\s*[-–—]\s*Topic\s*$/i, "").trim();
+}
+
 /** Fetch synced lyrics for a track from LRCLIB (exact get, then search). */
 async function fetchLyricsFromLrclib(p) {
-  const title = ((p && p.title) || "").trim();
+  const title = cleanTitleForLrclib(p && p.title);
   if (!title) return null;
-  const artist = ((p && p.artist) || "").trim();
+  const artist = cleanArtistForLrclib(p && p.artist);
   try {
     const getUrl = new URL(LRCLIB_ORIGIN + "/api/get");
     getUrl.searchParams.set("track_name", title);

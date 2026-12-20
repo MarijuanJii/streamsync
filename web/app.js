@@ -476,8 +476,11 @@ async function fetchStateJson() {
 }
 
 async function pollOnce() {
+  const room = app.room; // v2.0 audit fix: drop results if the room changed mid-request
+  if (!room) return;
   try {
     const packet = await fetchStateJson();
+    if (app.room !== room) return; // left/rejoined while this poll was in flight
     applyStatePacket(packet);
     hideQuotaWarning(); // relay answered again — the daily limit is not blocking us
     setConn(app.wsConnected ? "live" : "poll", app.wsConnected ? "Live · WebSocket" : "Polling");
@@ -497,6 +500,7 @@ async function pollOnce() {
       }
     } catch { /* non-fatal */ }
   } catch (err) {
+    if (app.room !== room) return; // left the room — don't flag errors on the lobby view
     setConn("error", "Cannot reach relay");
   }
 }
@@ -1441,6 +1445,10 @@ function enterRoom(room, relayOrigin) {
   app.clockOffsetMs = 0;
   stopVolumeRamp();
   el.duckBadge.hidden = true;
+  app.lyricsLines = []; // v2.0 audit fix: don't flash the previous room's lyrics
+  app.activeLyricsIdx = -1;
+  el.lyricsBody.textContent = "";
+  el.lyricsCard.hidden = true;
 
   el.lobbyView.hidden = true;
   el.roomView.hidden = false;
@@ -1479,7 +1487,7 @@ function enterRoom(room, relayOrigin) {
       if (app.lastPacket && app.room) { app.currentVideoId = null; applyStatePacket(app.lastPacket); }
     }).catch((err) => { el.driftStatus.textContent = err.message; });
   }
-  fetchStateJson().then(applyStatePacket).catch(() => { /* WS/poll will retry */ });
+  fetchStateJson().then((packet) => { if (app.room === room) applyStatePacket(packet); }).catch(() => { /* WS/poll will retry */ });
   connectWs();
   startPolling(); // immediate state + fallback until WS opens
   return true;
@@ -1500,6 +1508,10 @@ function leaveRoom() {
   el.audioPill.hidden = true; // v1.9
   el.btnOpenDesktop.href = "#"; // v1.9
   el.duckBadge.hidden = true;
+  app.lyricsLines = []; // v2.0 audit fix: clear lyrics UI when leaving
+  app.activeLyricsIdx = -1;
+  el.lyricsBody.textContent = "";
+  el.lyricsCard.hidden = true;
   if (app.player && app.ytReady) {
     try { app.player.stopVideo(); } catch { /* ignore */ }
   }
@@ -1845,11 +1857,26 @@ function parseLrc(raw) {
   return lines;
 }
 
+/* v2.0 audit fix: YouTube titles/artists are often cluttered ("Song (Official Video)",
+   "Artist - Topic"), which breaks LRCLIB exact-match lookups. Strip the common
+   noise before querying; fall back to the raw string if cleanup empties it. */
+function cleanTitleForLrclib(raw) {
+  const cleaned = String(raw || "")
+    .replace(/\s*[([][^)\]]*\b(?:official|video|audio|lyrics?|visuali[sz]er|mv|remaster(?:ed)?|explicit|hd|hq|4k|feat\.?|ft\.)\b[^)\]]*[)\]]/gi, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return cleaned || String(raw || "").trim();
+}
+
+function cleanArtistForLrclib(raw) {
+  return String(raw || "").replace(/\s*[-–—]\s*Topic\s*$/i, "").trim();
+}
+
 /** Fetch synced lyrics for a track from LRCLIB (exact get, then search). */
 async function fetchLyricsFromLrclib(p) {
-  const title = ((p && p.title) || "").trim();
+  const title = cleanTitleForLrclib(p && p.title);
   if (!title) return null;
-  const artist = ((p && p.artist) || "").trim();
+  const artist = cleanArtistForLrclib(p && p.artist);
   try {
     const getUrl = new URL(LRCLIB_ORIGIN + "/api/get");
     getUrl.searchParams.set("track_name", title);
