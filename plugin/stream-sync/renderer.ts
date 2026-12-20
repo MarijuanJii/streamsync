@@ -2628,23 +2628,37 @@ function createPanel(): void {
     applyCompact(!root.classList.contains('ss-compact'));
   });
 
-  const applyHints = (show: boolean): void => {
-    root.classList.toggle('ss-hide-hints', !show);
-    ui!.hintsToggle.setAttribute('aria-pressed', show ? 'true' : 'false');
-    ui!.hintsToggle.classList.toggle('ss-primary', show);
-    try {
-      localStorage.setItem(HINTS_STORAGE_KEY, show ? '1' : '0');
-    } catch { /* storage blocked */ }
+  const hintHosts: Array<{ el: HTMLElement; text: string }> = [];
+  root.querySelectorAll<HTMLElement>('.ss-hint').forEach((hintEl) => {
+    const text = (hintEl.textContent || '').trim();
+    const host = hintEl.closest<HTMLElement>('.ss-field, .ss-check, .ss-section');
+    if (text && host && !hintHosts.some((h) => h.el === host)) {
+      hintHosts.push({ el: host, text });
+    }
+  });
+  type HintMode = 'on' | 'hover' | 'off';
+  let hintMode: HintMode = 'on';
+  const applyHintMode = (mode: HintMode): void => {
+    hintMode = mode;
+    root.classList.toggle('ss-hide-hints', mode !== 'on');
+    root.classList.toggle('ss-hover-hints', mode === 'hover');
+    hintHosts.forEach(({ el, text }) => {
+      if (mode === 'hover') { el.dataset.hint = text; el.title = text; }
+      else { delete el.dataset.hint; el.removeAttribute('title'); }
+    });
+    ui!.hintsToggle.textContent = mode === 'on' ? '? Hints: On' : mode === 'hover' ? '? Hints: Hover' : '? Hints: Off';
+    ui!.hintsToggle.setAttribute('aria-pressed', mode !== 'off' ? 'true' : 'false');
+    ui!.hintsToggle.classList.toggle('ss-primary', mode !== 'off');
+    try { localStorage.setItem(HINTS_STORAGE_KEY, mode); } catch {}
   };
-  let hintsStored = true;
+  let storedHintMode: HintMode = 'on';
   try {
-    hintsStored = localStorage.getItem(HINTS_STORAGE_KEY) !== '0';
-  } catch { /* default to showing hints */ }
-  applyHints(hintsStored);
-  root.querySelectorAll<HTMLElement>('.ss-hint').forEach((hintEl) => { const text = (hintEl.textContent || '').trim(); const host = hintEl.closest<HTMLElement>('.ss-field, .ss-check, .ss-section'); if (text && host && !host.dataset.hint) { host.dataset.hint = text; host.title = text; } });
-
+    const raw = localStorage.getItem(HINTS_STORAGE_KEY);
+    if (raw === 'hover' || raw === 'off' || raw === '0') storedHintMode = raw === '0' ? 'hover' : raw;
+  } catch {}
+  applyHintMode(storedHintMode);
   ui.hintsToggle.addEventListener('click', () => {
-    applyHints(root.classList.contains('ss-hide-hints'));
+    applyHintMode(hintMode === 'on' ? 'hover' : hintMode === 'hover' ? 'off' : 'on');
   });
 
   syncConfigUI();
