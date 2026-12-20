@@ -2469,9 +2469,15 @@ function createPanel(): void {
     const open = ui.djDrawer.style.display !== 'none';
     ui.djDrawer.style.display = open ? 'none' : '';
   });
-  ui.relayInput.addEventListener('change', () => {
-    updateConfig({ relay: ui?.relayInput.value.trim() ?? '' });
-  });
+  const commitRelayInput = (): void => {
+    if (!ui) return;
+    const raw = ui.relayInput.value.trim();
+    const next = raw.length === 0 ? DEFAULT_RELAY_ORIGIN : raw;
+    ui.relayInput.value = next;
+    if (config?.relay !== next) updateConfig({ relay: next });
+  };
+  ui.relayInput.addEventListener('change', commitRelayInput);
+  ui.relayInput.addEventListener('blur', commitRelayInput);
   ui.directoryInput.addEventListener('change', () => {
     updateConfig({ directoryRelay: ui?.directoryInput.value.trim() ?? '' });
   });
