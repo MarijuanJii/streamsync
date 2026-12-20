@@ -175,6 +175,7 @@ interface PanelUI {
   npBadge: HTMLElement;
   npProgressBar: HTMLElement;
   npProgressFill: HTMLElement;
+  npSeekTip: HTMLElement;
   npTime: HTMLElement;
   npPlayPause: HTMLButtonElement;
   npMute: HTMLButtonElement;
@@ -1948,7 +1949,7 @@ function createPanel(): void {
           <div class="ss-now-meta">
             <div class="ss-now-title" data-el="npTitle"></div>
             <div class="ss-now-artist" data-el="npArtist"></div>
-            <div class="ss-now-progress" data-el="npProgressBar" title="Click anywhere on the bar to seek"><div class="ss-now-progress-fill" data-el="npProgressFill"></div></div>
+            <div class="ss-now-progress" data-el="npProgressBar"><div class="ss-now-progress-fill" data-el="npProgressFill"></div><span class="ss-seek-tip" data-el="npSeekTip">0:00</span></div>
             <div class="ss-now-time" data-el="npTime">0:00</div>
           </div>
         </div>
@@ -2215,6 +2216,7 @@ function createPanel(): void {
     npBadge: requireEl<HTMLElement>(root, '[data-el="npBadge"]'),
     npProgressBar: requireEl<HTMLElement>(root, '[data-el="npProgressBar"]'),
     npProgressFill: requireEl<HTMLElement>(root, '[data-el="npProgressFill"]'),
+    npSeekTip: requireEl<HTMLElement>(root, '[data-el="npSeekTip"]'),
     npTime: requireEl<HTMLElement>(root, '[data-el="npTime"]'),
     npPlayPause: requireEl<HTMLButtonElement>(root, '[data-el="npPlayPause"]'),
     npMute: requireEl<HTMLButtonElement>(root, '[data-el="npMute"]'),
@@ -2391,7 +2393,8 @@ function createPanel(): void {
   ui.npProgressBar.addEventListener('mousemove', (e) => {
     const res = calcSeekTarget(e.clientX);
     if (!res || !ui) return;
-    ui.npProgressBar.dataset.hint = `Seek to ${formatClock(res.target)}`;
+    ui.npSeekTip.textContent = formatClock(res.target);
+    ui.npSeekTip.style.left = `${(res.ratio * 100).toFixed(1)}%`;
   });
   ui.npProgressBar.addEventListener('click', (e) => {
     const res = calcSeekTarget(e.clientX);

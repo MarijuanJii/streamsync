@@ -7,7 +7,8 @@
   max-height: calc(100vh - 100px);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(20, 20, 26, 0.96);
@@ -938,4 +939,27 @@
 
 .stream-sync-panel .ss-now-progress:hover {
   height: 16px;
+}
+
+.stream-sync-panel .ss-now-progress-fill { border-radius: 999px; }
+.stream-sync-panel .ss-seek-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #181b24;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  color: #f2f2f5;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  z-index: 60;
+}
+.stream-sync-panel .ss-now-progress:hover .ss-seek-tip {
+  opacity: 1;
 }
