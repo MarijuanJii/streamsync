@@ -376,16 +376,7 @@ export function isValidDirectoryRelayUrl(relayUrl: unknown, allowLocalDev = fals
 }
 
 /** Hosts allowed in a room's `stream_url` (live stream embed). */
-export const STREAM_URL_HOSTS = [
-  "twitch.tv",
-  "www.twitch.tv",
-  "youtube.com",
-  "www.youtube.com",
-  "youtu.be",
-  "kick.com",
-  "www.kick.com",
-  "https://kick.com",
-] as const;
+export const STREAM_URL_HOSTS = ["twitch.tv","www.twitch.tv","m.twitch.tv","youtube.com","www.youtube.com","m.youtube.com","youtu.be","kick.com","www.kick.com","m.kick.com"] as const;
 
 /** Max length of a `stream_url` value. */
 export const STREAM_URL_MAX_LEN = 256;

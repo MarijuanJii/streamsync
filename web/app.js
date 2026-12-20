@@ -782,11 +782,7 @@ el.audioPill.addEventListener("click", () => {
 
 /* --------------------------------------------- live stream embed (v1.6) */
 
-const STREAM_HOSTS = new Set([
-  "twitch.tv", "www.twitch.tv",
-  "youtube.com", "www.youtube.com", "youtu.be",
-  "kick.com", "www.kick.com",
-]);
+const STREAM_HOSTS = new Set(["twitch.tv","www.twitch.tv","m.twitch.tv","youtube.com","www.youtube.com","m.youtube.com","youtu.be","kick.com","www.kick.com","m.kick.com"]);
 
 /** v1.8: validate a host-published Discord invite link (mirrors the relay). */
 function validateDiscordUrl(raw) {
@@ -850,11 +846,11 @@ function updateJumpButtons() {
 function parseStreamUrl(raw) {
   let u;
   try {
-    u = new URL(String(raw || "").trim());
+    const rawStr = String(raw || "").trim(); const extracted = (rawStr.match(/https:\/\/[^\s<>"'`]+/i) || [rawStr])[0]; u = new URL(extracted);
   } catch {
     return null;
   }
-  if (u.protocol !== "https:" || !STREAM_HOSTS.has(u.hostname)) return null;
+  if (u.protocol !== "https:" || !STREAM_HOSTS.has(u.hostname.toLowerCase())) return null;
   const segs = u.pathname.split("/").filter(Boolean);
 
   if (u.hostname.endsWith("twitch.tv")) {
