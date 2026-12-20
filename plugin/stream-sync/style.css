@@ -443,6 +443,10 @@
 }
 
 .stream-sync-panel .ss-now-progress {
+  cursor: pointer;
+  padding: 5px 0;
+  background-clip: content-box;
+  transition: height 0.12s ease;
   margin-top: 5px;
   height: 4px;
   border-radius: 999px;
@@ -930,4 +934,8 @@
 }
 .stream-sync-panel.ss-hover-hints [data-hint]:has([data-hint]:hover)::after {
   display: none;
+}
+
+.stream-sync-panel .ss-now-progress:hover {
+  height: 16px;
 }

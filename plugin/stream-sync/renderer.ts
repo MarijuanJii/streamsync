@@ -173,6 +173,7 @@ interface PanelUI {
   npTitle: HTMLElement;
   npArtist: HTMLElement;
   npBadge: HTMLElement;
+  npProgressBar: HTMLElement;
   npProgressFill: HTMLElement;
   npTime: HTMLElement;
   npPlayPause: HTMLButtonElement;
@@ -1947,7 +1948,7 @@ function createPanel(): void {
           <div class="ss-now-meta">
             <div class="ss-now-title" data-el="npTitle"></div>
             <div class="ss-now-artist" data-el="npArtist"></div>
-            <div class="ss-now-progress"><div class="ss-now-progress-fill" data-el="npProgressFill"></div></div>
+            <div class="ss-now-progress" data-el="npProgressBar" title="Click anywhere on the bar to seek"><div class="ss-now-progress-fill" data-el="npProgressFill"></div></div>
             <div class="ss-now-time" data-el="npTime">0:00</div>
           </div>
         </div>
@@ -2212,6 +2213,7 @@ function createPanel(): void {
     npTitle: requireEl<HTMLElement>(root, '[data-el="npTitle"]'),
     npArtist: requireEl<HTMLElement>(root, '[data-el="npArtist"]'),
     npBadge: requireEl<HTMLElement>(root, '[data-el="npBadge"]'),
+    npProgressBar: requireEl<HTMLElement>(root, '[data-el="npProgressBar"]'),
     npProgressFill: requireEl<HTMLElement>(root, '[data-el="npProgressFill"]'),
     npTime: requireEl<HTMLElement>(root, '[data-el="npTime"]'),
     npPlayPause: requireEl<HTMLButtonElement>(root, '[data-el="npPlayPause"]'),
@@ -2375,6 +2377,30 @@ function createPanel(): void {
   }
   ui.npThumb.addEventListener('error', () => {
     if (ui) ui.npThumb.style.visibility = 'hidden';
+  });
+  const calcSeekTarget = (clientX: number): { ratio: number; target: number; duration: number } | null => {
+    if (!ui) return null;
+    const np = status?.nowPlaying;
+    const duration = np && np.duration !== null && np.duration > 0 ? np.duration : getDuration();
+    if (!duration || duration <= 0) return null;
+    const rect = ui.npProgressBar.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    return { ratio, target: ratio * duration, duration };
+  };
+  ui.npProgressBar.addEventListener('mousemove', (e) => {
+    const res = calcSeekTarget(e.clientX);
+    if (!res || !ui) return;
+    ui.npProgressBar.dataset.hint = `Seek to ${formatClock(res.target)}`;
+  });
+  ui.npProgressBar.addEventListener('click', (e) => {
+    const res = calcSeekTarget(e.clientX);
+    if (!res || !ui) return;
+    if (!setCurrentTime(res.target)) {
+      playerApi?.seekTo?.(res.target);
+    }
+    ui.npProgressFill.style.width = `${(res.ratio * 100).toFixed(2)}%`;
+    ui.npTime.textContent = `${formatClock(res.target)} / ${formatClock(res.duration)}`;
   });
   ui.npPlayPause.addEventListener('click', () => {
     if (isPaused()) {
