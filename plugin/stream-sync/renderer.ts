@@ -2023,7 +2023,7 @@ function createPanel(): void {
       <div class="ss-section ss-compact-hide">
         <label class="ss-field"><span>Relay origin</span>
           <input type="url" data-el="relayInput" placeholder="https://relay.example.com" spellcheck="false" autocomplete="off" />
-          <span class="ss-hint">Shared free relay by default · <a href="https://github.com" target="_blank" rel="noopener noreferrer">Self-host your own free/paid relay</a> for large streams</span>
+          <span class="ss-hint">Shared free relay by default · <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-beginner-friendly-guide" target="_blank" rel="noopener noreferrer">Self-host your own free/paid relay</a> for large streams</span>
           <span class="ss-hint ss-warn" data-el="localhostWarning" style="display:none">⚠️ Relay origin is set to localhost — only devices on this PC can join. Use a public <code>*.workers.dev</code> relay for remote listeners.</span>
         </label>
         <label class="ss-field"><span>Directory relay <em>(optional)</em></span>
