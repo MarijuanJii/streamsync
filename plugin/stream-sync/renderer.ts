@@ -2469,13 +2469,21 @@ function createPanel(): void {
     const open = ui.djDrawer.style.display !== 'none';
     ui.djDrawer.style.display = open ? 'none' : '';
   });
+  let relayEmptyTimer: number | null = null;
   const commitRelayInput = (): void => {
+    if (relayEmptyTimer) { window.clearTimeout(relayEmptyTimer); relayEmptyTimer = null; }
     if (!ui) return;
     const raw = ui.relayInput.value.trim();
-    const next = raw.length === 0 ? DEFAULT_RELAY_ORIGIN : raw;
+    const next = raw.length === 0 ? defaultConfig().relay : raw;
     ui.relayInput.value = next;
     if (config?.relay !== next) updateConfig({ relay: next });
   };
+  ui.relayInput.addEventListener('input', () => {
+    if (relayEmptyTimer) { window.clearTimeout(relayEmptyTimer); relayEmptyTimer = null; }
+    if (ui && ui.relayInput.value.trim().length === 0) {
+      relayEmptyTimer = window.setTimeout(commitRelayInput, 400);
+    }
+  });
   ui.relayInput.addEventListener('change', commitRelayInput);
   ui.relayInput.addEventListener('blur', commitRelayInput);
   ui.directoryInput.addEventListener('change', () => {
