@@ -994,7 +994,7 @@ details .relay-body { padding: 2px 12px 12px; }
 /* Focus Mode — hide everything except the player + essentials. */
 #room-view.focus-mode #queue-card,
 #room-view.focus-mode #suggest-card,
-#room-view.focus-mode #stream-card,
+#room-view.focus-mode #stream-form,
 #room-view.focus-mode #session-history-card,
 #room-view.focus-mode #lyrics-card,
 #room-view.focus-mode #reaction-bar,
