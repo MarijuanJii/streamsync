@@ -950,7 +950,7 @@ function maybeShowMobileBanner() {
   const ua = navigator.userAgent || "";
   let msg = null;
   if (isIosDevice()) {
-    msg = "iPhone/iPad browsers play one audio stream at a time — video started muted so your synced music keeps playing. For voice + music together on mobile, join the host's Discord voice channel or watch the stream on another screen.";
+    msg = "iPhone/iPad browsers play one audio stream at a time — video started muted so your synced music keeps playing. To hear both, join the host's Discord voice channel on your phone, or play the stream audio on a PC/TV while listening to music here.";
   } else if (/Android/i.test(ua) && !/Firefox/i.test(ua)) {
     msg = "Chrome on Android only plays one audio source at a time — open this page in Firefox for simultaneous stream + music audio, or mute the stream video.";
   }
