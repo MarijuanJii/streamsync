@@ -273,6 +273,8 @@ const el = {
   streamForm: $("stream-form"),
   streamUrlInput: $("stream-url-input"),
   streamMobileBanner: $("stream-mobile-banner"),
+  streamMobileText: $("stream-mobile-text"),
+  streamMobileDismiss: $("stream-mobile-dismiss"),
   streamEmbedWrap: $("stream-embed-wrap"),
   streamVideo: $("stream-video"),
   streamChatWrap: $("stream-chat-wrap"),
@@ -953,7 +955,7 @@ function maybeShowMobileBanner() {
     msg = "Chrome on Android only plays one audio source at a time — open this page in Firefox for simultaneous stream + music audio, or mute the stream video.";
   }
   el.streamMobileBanner.hidden = !msg;
-  if (msg) el.streamMobileBanner.textContent = msg;
+  if (msg) (el.streamMobileText || el.streamMobileBanner).textContent = msg;
 }
 
 /** Clear the embed card back to its pristine state. */
@@ -1561,6 +1563,10 @@ el.joinForm.addEventListener("submit", (e) => {
 el.btnLeave.addEventListener("click", leaveRoom);
 
 /* ------------------------------------- live stream embed listeners (v1.6) */
+
+if (el.streamMobileDismiss) {
+  el.streamMobileDismiss.addEventListener("click", () => { el.streamMobileBanner.hidden = true; });
+}
 
 el.btnStreamOpen.addEventListener("click", () => {
   el.streamCard.hidden = false;

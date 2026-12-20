@@ -87,7 +87,7 @@
                    placeholder="https://www.twitch.tv/channel">
             <button class="btn btn-primary" type="submit">Load stream</button>
           </form>
-          <div id="stream-mobile-banner" class="banner banner-warn stream-mobile-banner" hidden></div>
+          <div id="stream-mobile-banner" class="banner banner-warn stream-mobile-banner" hidden><span id="stream-mobile-text"></span><button id="stream-mobile-dismiss" class="banner-dismiss" type="button" aria-label="Dismiss mobile stream tip">×</button></div>
           <div id="stream-embed-wrap" class="stream-embed-wrap" hidden>
             <div class="stream-video-shell"><iframe id="stream-video" title="Live stream video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
             <div id="stream-chat-wrap" class="stream-chat-wrap" hidden><iframe id="stream-chat" title="Live stream chat" allow="autoplay; fullscreen" loading="lazy"></iframe><div id="stream-chat-cookie-hint" class="stream-chat-cookie-hint">Embedded chat requires third-party cookies — if you appear logged out, tap the Watch on Twitch/YouTube/Kick button above.</div></div>
