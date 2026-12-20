@@ -2686,8 +2686,7 @@ function createPanel(): void {
     root.classList.toggle('ss-hide-hints', mode !== 'on');
     root.classList.toggle('ss-hover-hints', mode !== 'off');
     hintHosts.forEach(({ el, text }) => {
-      const hasInlineHint = Boolean(el.querySelector('.ss-hint') || (el.nextElementSibling && el.nextElementSibling.classList.contains('ss-hint')) || (el.dataset.el && root.querySelector(`.ss-hint[data-hint-for="${el.dataset.el}"]`)));
-      if (mode === 'hover' || (mode === 'on' && !hasInlineHint)) el.dataset.hint = text;
+      if (mode === 'hover' || (mode === 'on' && el.tagName === 'BUTTON')) el.dataset.hint = text;
       else delete el.dataset.hint;
     });
     ui!.hintsToggle.textContent = mode === 'on' ? '? Hints: On' : mode === 'hover' ? '? Hints: Hover' : '? Hints: Off';
