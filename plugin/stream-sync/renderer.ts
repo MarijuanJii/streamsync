@@ -2686,7 +2686,7 @@ function createPanel(): void {
     root.classList.toggle('ss-hide-hints', mode !== 'on');
     root.classList.toggle('ss-hover-hints', mode !== 'off');
     hintHosts.forEach(({ el, text }) => {
-      const isNowOrReactBtn = el.tagName === 'BUTTON' && Boolean(el.closest('.ss-now-card, .ss-reaction-row'));
+      const isNowOrReactBtn = el.tagName === 'BUTTON' && Boolean(el.dataset.reaction || el.closest('.ss-now-card'));
       if (mode === 'hover' || (mode === 'on' && isNowOrReactBtn)) el.dataset.hint = text;
       else delete el.dataset.hint;
     });
