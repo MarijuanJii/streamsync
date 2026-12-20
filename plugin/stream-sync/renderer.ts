@@ -2505,9 +2505,23 @@ function createPanel(): void {
   ui.saveRelay.addEventListener('change', () => {
     updateConfig({ saveRelay: Boolean(ui?.saveRelay.checked) });
   });
-  ui.directoryInput.addEventListener('change', () => {
-    updateConfig({ directoryRelay: ui?.directoryInput.value.trim() ?? '' });
+  let dirEmptyTimer: number | null = null;
+  const commitDirectoryInput = (): void => {
+    if (dirEmptyTimer) { window.clearTimeout(dirEmptyTimer); dirEmptyTimer = null; }
+    if (!ui) return;
+    const raw = ui.directoryInput.value.trim();
+    const next = raw.length === 0 ? defaultConfig.relay : raw;
+    ui.directoryInput.value = next;
+    if (config?.directoryRelay !== next) updateConfig({ directoryRelay: next });
+  };
+  ui.directoryInput.addEventListener('input', () => {
+    if (dirEmptyTimer) { window.clearTimeout(dirEmptyTimer); dirEmptyTimer = null; }
+    if (ui && ui.directoryInput.value.trim().length === 0) {
+      dirEmptyTimer = window.setTimeout(commitDirectoryInput, 400);
+    }
   });
+  ui.directoryInput.addEventListener('change', commitDirectoryInput);
+  ui.directoryInput.addEventListener('blur', commitDirectoryInput);
   ui.roomInput.addEventListener('change', () => {
     updateConfig({ room: (ui?.roomInput.value ?? '').trim().toLowerCase() });
   });

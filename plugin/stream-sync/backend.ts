@@ -3148,8 +3148,8 @@ export const backend = createBackend<object, StreamSyncConfig>({
   async start(ctx) {
     backendContext = ctx;
     activeConfig = normalizeConfig(await ctx.getConfig());
-    if (!activeConfig.saveRelay && activeConfig.relay !== defaultConfig.relay) {
-      activeConfig = { ...activeConfig, relay: defaultConfig.relay };
+    if (!activeConfig.saveRelay && (activeConfig.relay !== defaultConfig.relay || (activeConfig.directoryRelay && activeConfig.directoryRelay !== defaultConfig.relay))) {
+      activeConfig = { ...activeConfig, relay: defaultConfig.relay, directoryRelay: defaultConfig.relay };
       await ctx.setConfig(activeConfig);
     }
 
