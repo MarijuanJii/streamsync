@@ -81,6 +81,14 @@ function isPlatformDailyLimit429(status, bodyText) {
 const ALLOWED_REACTIONS = ["🔥", "❤️", "💀", "😭", "😂", "🫡", "🤯", "💃", "🎶"];
 const REACTION_MIN_INTERVAL_MS = 1500;  // local send cooldown (relay enforces its own)
 
+// v2.0: optional room accent color — mirrors ACCENT_COLOR_RE in shared/protocol.ts.
+const ACCENT_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+// v2.0: synced lyrics from LRCLIB (https://lrclib.net).
+const LRCLIB_ORIGIN = "https://lrclib.net";
+// v2.0: Focus Mode + per-user mute persistence keys.
+const FOCUS_MODE_KEY = "streamsync-focus-mode";
+const MUTED_USERS_KEY = "streamsync-muted-users";
+
 const POLL_INTERVAL_MS = 3000;          // relay-side POLL_INTERVAL_MS
 const PING_INTERVAL_MS = 20000;         // RTT clock-sync cadence
 const WS_RECONNECT_MIN_MS = 1000;
@@ -279,6 +287,10 @@ const el = {
   sessionHistoryCard: $("session-history-card"),
   sessionHistoryList: $("session-history-list"),
   btnCopyTracklist: $("btn-copy-tracklist"),
+  // v2.0
+  btnFocus: $("btn-focus"),
+  lyricsCard: $("lyrics-card"),
+  lyricsBody: $("lyrics-body"),
 };
 
 const app = {
@@ -311,6 +323,9 @@ const app = {
   appliedStreamUrl: null,  // last stream_url seen in a state packet (avoids reload churn)
   streamOverride: false,   // listener pasted/overrode the URL; don't auto-teardown on clear
   sessionHistory: [],      // v1.9 per-session track history (newest first, max 100)
+  lyricsLines: [],         // v2.0 parsed LRC lines for the current track ([{ t, text }])
+  lyricsCache: new Map(),  // v2.0 video_id -> [{ t, text }] | null (fetched once per track)
+  activeLyricsIdx: -1,     // v2.0 currently highlighted lyrics line index
 };
 
 /* --------------------------------------------------------- quota banner */
@@ -571,6 +586,9 @@ function applyStatePacket(p) {
   // v1.8: Discord invite link — show "Join Discord" only for valid links.
   applyDiscordUrl(p);
 
+  // v2.0: optional room accent color (CSS custom property --accent).
+  applyAccentColor(p);
+
   // v1.6: live stream embed — auto-show when the host publishes a URL.
   const streamUrl = typeof p.stream_url === "string" && p.stream_url ? p.stream_url : null;
   if (streamUrl !== app.appliedStreamUrl) {
@@ -586,6 +604,7 @@ function applyStatePacket(p) {
   // Player sync.
   if (p.video_id && p.video_id !== app.currentVideoId) {
     onTrackChange(p);
+    loadLyricsFor(p); // v2.0: fetch synced lyrics for the new track
   } else if (app.player && app.ytReady) {
     syncToPacket(p, false);
   }
@@ -612,14 +631,27 @@ function renderQueue(p) {
     titleEl.className = "queue-title";
     titleEl.textContent = item.title || item.video_id;
     meta.appendChild(titleEl);
-    const subParts = [];
-    if (item.artist) subParts.push(item.artist);
-    if (item.added_by) subParts.push("added by " + item.added_by);
-    if (subParts.length > 0) {
-      const subEl = document.createElement("span");
-      subEl.className = "queue-sub";
-      subEl.textContent = subParts.join(" · ");
-      meta.appendChild(subEl);
+    if (item.artist) {
+      const artistEl = document.createElement("span");
+      artistEl.className = "queue-sub";
+      artistEl.textContent = item.artist;
+      meta.appendChild(artistEl);
+    }
+    // v2.0: clickable sender badge — click to locally mute/unmute the nickname.
+    if (item.added_by) {
+      const muted = isUserMuted(item.added_by);
+      const senderBtn = document.createElement("button");
+      senderBtn.type = "button";
+      senderBtn.className = "queue-sender" + (muted ? " sender-muted" : "");
+      senderBtn.textContent = (muted ? "🔇 added by " : "added by ") + item.added_by;
+      senderBtn.title = muted
+        ? "Click to unmute " + item.added_by
+        : "Click to locally mute " + item.added_by;
+      senderBtn.addEventListener("click", () => {
+        toggleUserMute(item.added_by);
+        if (app.lastPacket) renderQueue(app.lastPacket); // re-render with new state
+      });
+      meta.appendChild(senderBtn);
     }
 
     const voteBtn = document.createElement("button");
@@ -1092,6 +1124,7 @@ function sendReaction(emoji) {
 function handleReaction(msg) {
   const emoji = typeof msg.emoji === "string" ? msg.emoji : "";
   if (!ALLOWED_REACTIONS.includes(emoji)) return;
+  if (isUserMuted(msg && msg.sender)) return; // v2.0: locally muted sender
   spawnFloatingEmoji(emoji);
 }
 
@@ -1193,6 +1226,7 @@ setInterval(() => {
   el.tsCurrent.textContent = fmtTime(pos);
   el.tsDuration.textContent = dur ? fmtTime(dur) : "--:--";
   el.progressFill.style.width = dur ? Math.min(100, (pos / dur) * 100) + "%" : "0%";
+  updateLyricHighlight(pos); // v2.0: keep the lyrics line in sync
 
   // Periodic drift check while the track is playing.
   if (app.player && app.ytReady) syncToPacket(p, app.snapRequested);
@@ -1767,6 +1801,205 @@ el.sortNew.addEventListener("click", () => {
   renderDirectory();
 });
 
+/* --------------------------------------------------- v2.0 features */
+
+/* ---- room accent color ---- */
+
+/** Apply the host's optional accent color as CSS variables on #room-view. */
+function applyAccentColor(p) {
+  const c = typeof p.accent_color === "string" && ACCENT_COLOR_RE.test(p.accent_color)
+    ? p.accent_color
+    : null;
+  if (c) {
+    el.roomView.style.setProperty("--accent", c);
+    el.roomView.style.setProperty("--accent-strong", c);
+    el.roomView.classList.add("room-accented");
+  } else {
+    el.roomView.style.removeProperty("--accent");
+    el.roomView.style.removeProperty("--accent-strong");
+    el.roomView.classList.remove("room-accented");
+  }
+}
+
+/* ---- synced lyrics (LRCLIB, v2.0) ---- */
+
+/** Parse LRC text into [{ t, text }] sorted by timestamp; null when empty. */
+function parseLrc(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const lines = [];
+  const timeRe = /\[(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\]/g;
+  for (const rawLine of raw.split(/\r?\n/)) {
+    timeRe.lastIndex = 0;
+    let m;
+    let lastT = null;
+    let textStart = -1;
+    while ((m = timeRe.exec(rawLine)) !== null) {
+      lastT = parseInt(m[1], 10) * 60 + parseFloat(m[2]);
+      textStart = m.index + m[0].length;
+    }
+    if (lastT === null) continue; // metadata tag like [ar:Artist] or plain text
+    lines.push({ t: lastT, text: rawLine.slice(textStart).trim() });
+  }
+  if (!lines.length) return null;
+  lines.sort((a, b) => a.t - b.t);
+  return lines;
+}
+
+/** Fetch synced lyrics for a track from LRCLIB (exact get, then search). */
+async function fetchLyricsFromLrclib(p) {
+  const title = ((p && p.title) || "").trim();
+  if (!title) return null;
+  const artist = ((p && p.artist) || "").trim();
+  try {
+    const getUrl = new URL(LRCLIB_ORIGIN + "/api/get");
+    getUrl.searchParams.set("track_name", title);
+    if (artist) getUrl.searchParams.set("artist_name", artist);
+    let res = await fetch(getUrl.toString());
+    if (res.ok) {
+      const data = await res.json();
+      const lines = parseLrc(data && data.syncedLyrics);
+      if (lines) return lines;
+    }
+    // Fallback: free-text search — take the first result with synced lyrics.
+    const searchUrl = new URL(LRCLIB_ORIGIN + "/api/search");
+    searchUrl.searchParams.set("q", artist ? artist + " " + title : title);
+    res = await fetch(searchUrl.toString());
+    if (!res.ok) return null;
+    const results = await res.json();
+    if (Array.isArray(results)) {
+      for (const r of results) {
+        const lines = parseLrc(r && r.syncedLyrics);
+        if (lines) return lines;
+      }
+    }
+  } catch { /* network or parse failure — this track just has no lyrics */ }
+  return null;
+}
+
+/** Load + render lyrics for the current track, cached in memory per video_id. */
+function loadLyricsFor(p) {
+  const videoId = p && p.video_id;
+  if (!videoId || !VIDEO_ID_RE.test(videoId)) return;
+  const cached = app.lyricsCache.get(videoId);
+  if (cached !== undefined) {
+    renderLyrics(cached); // cache hit — including a previous "no lyrics" miss
+    return;
+  }
+  app.lyricsCache.set(videoId, null); // placeholder while the fetch is in flight
+  fetchLyricsFromLrclib(p).then((lines) => {
+    app.lyricsCache.set(videoId, lines);
+    if (app.currentVideoId === videoId) renderLyrics(lines); // discard stale results
+  });
+}
+
+/** Render parsed lyrics into the collapsible card; hide it when empty. */
+function renderLyrics(lines) {
+  app.lyricsLines = Array.isArray(lines) ? lines : [];
+  app.activeLyricsIdx = -1;
+  el.lyricsBody.textContent = ""; // textContent-only rendering (no innerHTML)
+  if (!app.lyricsLines.length) {
+    el.lyricsCard.hidden = true;
+    return;
+  }
+  for (const line of app.lyricsLines) {
+    const div = document.createElement("div");
+    div.className = "lyric-line";
+    div.textContent = line.text || "\u00A0"; // keep height for instrumental gaps
+    el.lyricsBody.appendChild(div);
+  }
+  el.lyricsCard.hidden = false;
+}
+
+/** Highlight the lyrics line matching playback position `pos` (seconds). */
+function updateLyricHighlight(pos) {
+  const lines = app.lyricsLines;
+  if (!lines.length || typeof pos !== "number") return;
+  let idx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].t <= pos + 0.25) idx = i;
+    else break;
+  }
+  if (idx === app.activeLyricsIdx) return;
+  const kids = el.lyricsBody.children;
+  if (app.activeLyricsIdx >= 0 && kids[app.activeLyricsIdx]) {
+    kids[app.activeLyricsIdx].classList.remove("active");
+  }
+  app.activeLyricsIdx = idx;
+  if (idx < 0 || !kids[idx]) return;
+  const lineEl = kids[idx];
+  lineEl.classList.add("active");
+  // Keep the active line in view inside the scrollable lyrics body.
+  const body = el.lyricsBody;
+  const top = lineEl.offsetTop - body.offsetTop;
+  if (top < body.scrollTop || top > body.scrollTop + body.clientHeight - 28) {
+    body.scrollTop = Math.max(0, top - body.clientHeight / 2);
+  }
+}
+
+/* ---- Focus Mode (v2.0) ---- */
+
+/** Toggle Focus Mode: hides queue/suggestions/stream/history/volume controls. */
+function applyFocusMode(on) {
+  el.roomView.classList.toggle("focus-mode", on);
+  el.btnFocus.setAttribute("aria-pressed", on ? "true" : "false");
+  el.btnFocus.classList.toggle("active", on);
+  try { localStorage.setItem(FOCUS_MODE_KEY, on ? "1" : "0"); } catch { /* ignore */ }
+}
+
+el.btnFocus.addEventListener("click", () => {
+  applyFocusMode(!el.roomView.classList.contains("focus-mode"));
+});
+
+/* ---- keyboard shortcuts (v2.0) ---- */
+
+// M = Mute, S = Snap to Host, 1-9 = the nine emoji reactions. Ignored while
+// typing in a form field or when modifier keys are held.
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const ae = document.activeElement;
+  if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+  if (el.roomView.hidden) return; // shortcuts only apply inside a room
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (key === "m") {
+    el.btnMute.click();
+  } else if (key === "s") {
+    el.btnSnap.click();
+  } else if (key >= "1" && key <= "9") {
+    const idx = Number(key) - 1;
+    if (idx < ALLOWED_REACTIONS.length) sendReaction(ALLOWED_REACTIONS[idx]);
+  }
+});
+
+/* ---- per-user sender mute (v2.0) ---- */
+
+/** Load the locally-muted nicknames from localStorage. */
+function loadMutedUsers() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MUTED_USERS_KEY) || "[]");
+    return new Set(
+      Array.isArray(raw)
+        ? raw.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim().toLowerCase())
+        : []
+    );
+  } catch { return new Set(); }
+}
+
+app.mutedUsers = loadMutedUsers();
+
+/** True when `name` has been locally muted by this listener. */
+function isUserMuted(name) {
+  return typeof name === "string" && name.trim() !== "" && app.mutedUsers.has(name.trim().toLowerCase());
+}
+
+/** Mute/unmute a nickname locally and persist the list. */
+function toggleUserMute(name) {
+  if (typeof name !== "string" || !name.trim()) return;
+  const key = name.trim().toLowerCase();
+  if (app.mutedUsers.has(key)) app.mutedUsers.delete(key);
+  else app.mutedUsers.add(key);
+  try { localStorage.setItem(MUTED_USERS_KEY, JSON.stringify([...app.mutedUsers])); } catch { /* ignore */ }
+}
+
 /* --------------------------------------------------------------- boot */
 
 async function boot() {
@@ -1777,6 +2010,11 @@ async function boot() {
 
   renderTagChips();
   loadDirectory();
+
+  // v2.0: restore the Focus Mode preference.
+  try {
+    if (localStorage.getItem(FOCUS_MODE_KEY) === "1") applyFocusMode(true);
+  } catch { /* ignore */ }
 
   // Parse ?room= / ?relay= deep links.
   const params = new URLSearchParams(location.search);

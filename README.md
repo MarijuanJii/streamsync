@@ -9,7 +9,12 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Public directory** — rooms can be listed with a genre tag so others can discover and join them.
 - **Collaborative Up-Next Queue** — host-toggleable democratic queue (up to 25 tracks) with live listener upvoting, optional host auto-advance, max song length caps (`5`–`12` min), and 1-click host removal.
 - **Live Emoji Reactions** — real-time floating reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`) broadcast across desktop and mobile listeners.
-- **OBS Browser Source Overlay** — zero-audio transparent broadcast widget (`overlay.html`) showing live cover art, progress, Up-Next track, and floating viewer reactions inside OBS.
+- **OBS Browser Source Overlay** — zero-audio transparent broadcast widget (`overlay.html`) showing live cover art, progress, Up-Next track, and floating viewer reactions inside OBS. Add `&lyrics=1` to the overlay URL for synced lyrics on-stream.
+- **Synced Lyrics (LRCLIB)** — collapsible Lyrics card that fetches timestamped lyrics from [LRCLIB](https://lrclib.net) when the host changes tracks, highlights the active line in time with playback, and hides itself automatically when no lyrics are found. Cached per track for instant re-entry.
+- **Focus Mode & Keyboard Shortcuts** — a Focus toggle strips the room down to Now Playing + reactions; keyboard shortcuts: `M` mute/unmute, `S` snap to host, `1`–`9` fire the nine emoji reactions. Works with the PWA installed on your phone's home screen.
+- **Room Accent Color** — hosts can set an optional accent color (hex) that tints the room UI for every listener and the OBS overlay, so rooms get their own visual identity.
+- **Sender Mute** — tap a queue item's "added by" badge to locally mute that sender: their floating reactions stop appearing for you, without blocking them from the room.
+- **Bulk Queue Import (host)** — paste up to 25 YouTube / YouTube Music URLs or `Artist - Title` lines into the host's queue settings and StreamSync resolves and queues them in one shot. For Spotify playlists, convert first with a free tool like [TuneMyMusic](https://www.tunemymusic.com) or [Soundiiz](https://soundiiz.com), then paste the exported YouTube links.
 - **1-Click Discord Invites & Live Alerts** — copy formatted Discord markdown room invites and get browser **Notify when live** alerts when a room goes live.
 - **Live Stream & Chat Embeds** — watch Twitch, YouTube Live, or Kick streams (with toggleable chat) right alongside synced music, plus 1-tap **Random room** channel surfing. While a stream is embedded, web listeners also get one-tap **Watch on Twitch / YouTube / Kick** jump buttons and an inline cookie note for the embedded chat.
 - **Room Discord Invite Links** — hosts can publish an optional `discord.gg` invite link that shows up as a **Join Discord ↗** button in the web app's room actions.
@@ -28,7 +33,19 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 - **Open the Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
 - **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
 - **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
-- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, **Session Track History** with copyable tracklist, **Open in Pear Desktop ↗** deep link, audio-health resume pill, and **VOD Soundtrack Replay** (`vod.html`).
+- **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, **Session Track History** with copyable tracklist, **Open in Pear Desktop ↗** deep link, audio-health resume pill, **VOD Soundtrack Replay** (`vod.html`), and the v2.0 extras below.
+
+## v2.0 Highlights
+
+- **Synced Lyrics (LRCLIB):** when the host changes tracks, listeners fetch timestamped lyrics from [lrclib.net](https://lrclib.net) and a collapsible **Lyrics** card highlights the active line in time with playback. The card hides itself when a track has no lyrics; results are cached per track. OBS overlays can show the same thing by adding `&lyrics=1` to the overlay URL.
+- **Focus Mode:** the **Focus** button (in the room actions row) hides the queue, suggestions, stream embed, session history, and volume controls — leaving just Now Playing, status pills, Mute/Snap, and floating reactions. Your choice is remembered on the device.
+- **Keyboard Shortcuts** (listener side, ignored while typing in a field):
+  - `M` — mute/unmute playback
+  - `S` — snap back to the host's position
+  - `1`–`9` — send the nine emoji reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`, in order)
+- **Room Accent Color:** hosts can set an optional hex accent color (e.g. `#ff6b6b`) in queue settings; it tints the room UI for every listener and the OBS overlay. Clearing the field restores the default theme.
+- **Sender Mute:** click a queue item's "added by" badge to locally mute that sender — their floating reactions stop appearing for you (stored per-device, never broadcast).
+- **Bulk Queue Import (host):** in Host Queue Settings, open **Bulk import** and paste up to 25 YouTube / YouTube Music URLs or `Artist - Title` lines; each line is resolved and added to the queue. Spotify playlists can be converted to YouTube links first with free tools like [TuneMyMusic](https://www.tunemymusic.com) or [Soundiiz](https://soundiiz.com).
 
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 

@@ -15,6 +15,7 @@
       &theme=dark|light     card theme (default dark)
       &reactions=1          show floating emoji reactions
       &queue=1              show the "Up Next" top-voted pill
+      &lyrics=1             show synced lyrics from LRCLIB (v2.0)
   -->
   <style>
     :root {
@@ -176,6 +177,33 @@
       text-overflow: ellipsis;
     }
 
+    /* Synced lyrics card (lyrics=1, v2.0). */
+    .lyrics-card {
+      max-width: 100%;
+      max-height: 170px;
+      overflow: hidden; /* scrolled programmatically to the active line */
+      padding: 10px 14px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+    .lyrics-card[hidden] { display: none; }
+    .lyric-line {
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.2s ease;
+    }
+    .lyric-line.active {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
     /* Floating emoji reaction layer (reactions=1). */
     .reaction-layer {
       position: fixed;
@@ -213,6 +241,8 @@
       <span class="upnext-label">⏭ Up Next</span>
       <span class="upnext-title" id="upnext-title"></span>
     </div>
+
+    <div class="lyrics-card" id="lyrics-card" hidden></div>
 
     <div class="now-playing" id="now-playing">
       <img class="cover" id="cover" alt="" hidden>

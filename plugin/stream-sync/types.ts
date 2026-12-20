@@ -70,6 +70,8 @@ export interface StreamSyncConfig extends PluginConfig {
   streamUrl: string;
   /** v1.8 host setting: optional Discord invite link for the room's community. */
   discordUrl: string;
+  /** v2.0 host setting: optional room accent color as `#rrggbb` hex (empty = default theme). */
+  accentColor: string;
 }
 
 export const defaultConfig: StreamSyncConfig = {
@@ -94,6 +96,7 @@ export const defaultConfig: StreamSyncConfig = {
   followHostVolume: false,
   streamUrl: '',
   discordUrl: '',
+  accentColor: '',
 };
 
 /** Allowed Duck Audio volume multipliers (v1.5). */
@@ -176,6 +179,10 @@ export function normalizeConfig(
       typeof raw.discordUrl === 'string'
         ? raw.discordUrl.trim().slice(0, 120)
         : '',
+    accentColor:
+      typeof raw.accentColor === 'string'
+        ? raw.accentColor.trim().slice(0, 7)
+        : '',
   };
 }
 
@@ -249,6 +256,8 @@ export const IPC = {
   queueVote: 'stream-sync:queue-vote',
   queueRemove: 'stream-sync:queue-remove',
   queuePlay: 'stream-sync:queue-play',
+  /** v2.0: host bulk-imports a pasted tracklist into the Up-Next Queue. */
+  queueImportBulk: 'stream-sync:queue-import-bulk',
   /** v1.5: host toggles Duck Audio (fade local volume + publish state). */
   toggleDuck: 'stream-sync:toggle-duck',
   /** v1.5: renderer reports the applied ducked/volume change back to engine. */

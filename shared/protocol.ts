@@ -106,6 +106,8 @@ export interface RoomStatePacket {
   stream_url?: string | null;
   /** v1.8: optional Discord invite link (discord.gg / discord.com/invite/…) for the room's community. */
   discord_url?: string | null;
+  /** v2.0: optional room accent color as `#rrggbb` hex, used to theme listener UIs. */
+  accent_color?: string | null;
 }
 
 /** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
@@ -134,6 +136,8 @@ export interface HostStatePublish {
   stream_url?: string;
   /** v1.8: optional Discord invite link for the room's community. */
   discord_url?: string;
+  /** v2.0: optional room accent color as `#rrggbb` hex (empty string clears). */
+  accent_color?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -446,6 +450,24 @@ export function validateDiscordUrl(value: unknown): string | null {
 
 export function isValidDiscordUrl(value: unknown): boolean {
   return validateDiscordUrl(value) !== null;
+}
+
+/** Shape of a valid room accent color: `#` followed by six hex digits. */
+export const ACCENT_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * Validate an optional room `accent_color`: must be a 7-char `#rrggbb` hex
+ * string. Returns the trimmed value or null when invalid/empty.
+ */
+export function validateAccentColor(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!ACCENT_COLOR_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function isValidAccentColor(value: unknown): boolean {
+  return validateAccentColor(value) !== null;
 }
 
 /** `https://<host>` (the bare-origin base used as `poll_url` in packets). */

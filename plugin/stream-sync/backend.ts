@@ -18,6 +18,7 @@ import {
   isValidDirectoryTag,
   isValidReaction,
   isValidVideoId,
+  QUEUE_MAX_ITEMS,
   roomWsUrl,
   sha256OfKey,
   stateJsonUrl,
@@ -78,6 +79,10 @@ const WS_OPEN = 1;
 const MAX_PENDING_SUGGESTIONS = 10;
 /** Overall deadline for suggestTrack's optional oembed/watch metadata lookup. */
 const SUGGEST_META_TIMEOUT_MS = 6_000;
+/** Per-line YouTube search deadline used by the bulk tracklist importer. */
+const IMPORT_SEARCH_TIMEOUT_MS = 6_000;
+/** Maximum lines accepted per bulk tracklist import call (matches relay cap). */
+const BULK_IMPORT_MAX_LINES = 25;
 /** Local reaction send cooldown (the relay enforces its own 1.5s limit). */
 const REACTION_MIN_INTERVAL_MS = 1_500;
 
@@ -156,6 +161,96 @@ async function readResponseError(res: Response): Promise<string> {
     return formatResponseError(await res.text());
   } catch {
     return '';
+  }
+}
+
+/**
+ * Best-effort YouTube search used by the bulk tracklist importer (v2.0):
+ * scrapes the public results page and returns the first video hit. Returns
+ * null when nothing usable is found (offline, blocked, or no matches).
+ */
+async function searchYouTubeVideo(
+  query: string,
+): Promise<{ videoId: string; title?: string } | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), IMPORT_SEARCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+      { signal: controller.signal },
+    );
+    if (!res.ok) return null;
+    const html = await res.text();
+    // ytInitialData lists search hits as "videoRenderer":{"videoId":"...".
+    let videoId: string | null = null;
+    let segmentStart = -1;
+    const strict = /"videoRenderer":\{"videoId":"([\w-]{11})"/.exec(html);
+    if (strict) {
+      videoId = strict[1] ?? null;
+      segmentStart = strict.index ?? 0;
+    } else {
+      const marker = html.indexOf('"videoRenderer"');
+      const loose =
+        marker >= 0
+          ? /"videoId":"([\w-]{11})"/.exec(html.slice(marker, marker + 4000))
+          : null;
+      if (loose) {
+        videoId = loose[1] ?? null;
+        segmentStart = marker + (loose.index ?? 0);
+      }
+    }
+    if (!videoId) return null;
+    // The title runs live in the same renderer block shortly after the id.
+    const segment = html.slice(segmentStart, segmentStart + 3000);
+    const t = /"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/.exec(segment);
+    let title: string | undefined;
+    if (t?.[1]) {
+      try {
+        title = JSON.parse(`"${t[1]}"`) as string;
+      } catch {
+        title = t[1];
+      }
+      if (typeof title === 'string') title = title.trim().slice(0, 200) || undefined;
+    }
+    return { videoId, ...(title ? { title } : {}) };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fetches oembed title/author for a video id (same source suggestTrack uses).
+ * Best-effort: returns empty metadata when the lookup fails or times out.
+ */
+async function fetchOembedMeta(
+  videoId: string,
+): Promise<{ title?: string; artist?: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), IMPORT_SEARCH_TIMEOUT_MS);
+  try {
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const res = await fetch(
+      `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watchUrl)}`,
+      { signal: controller.signal },
+    );
+    if (!res.ok) return {};
+    const meta = (await res.json()) as { title?: unknown; author_name?: unknown };
+    const title =
+      typeof meta.title === 'string' && meta.title.trim().length > 0
+        ? meta.title.trim().slice(0, 200)
+        : undefined;
+    const artist =
+      typeof meta.author_name === 'string'
+        ? meta.author_name.replace(/\s*-\s*Topic$/i, '').trim().slice(0, 200) ||
+          undefined
+        : undefined;
+    return { ...(title ? { title } : {}), ...(artist ? { artist } : {}) };
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -1435,6 +1530,9 @@ class SyncEngine {
     // v1.8: always publish the Discord invite link (empty string clears it);
     // the relay sanitizes with validateDiscordUrl before storing.
     body.discord_url = this.config.discordUrl.trim().slice(0, 120);
+    // v2.0: always publish the room accent color (empty string clears it);
+    // the relay validates it as #rrggbb hex before storing.
+    body.accent_color = this.config.accentColor.trim().slice(0, 7);
     return body;
   }
 
@@ -2129,6 +2227,100 @@ class SyncEngine {
   }
 
   // -------------------------------------------------------------------------
+  // Bulk tracklist import (v2.0): host pastes up to 25 YouTube/YT Music links
+  // or "Artist - Title" lines; each line is resolved (direct id, oembed meta,
+  // or YouTube search) and forwarded to the relay as a queue_add on the host
+  // socket. The relay owns the queue and caps it at QUEUE_MAX_ITEMS.
+  // -------------------------------------------------------------------------
+
+  /** Resolves one pasted tracklist line into a queue_add payload. */
+  private async resolveImportLine(
+    line: string,
+  ): Promise<{ videoId: string; title?: string; artist?: string } | null> {
+    const direct = extractVideoId(line);
+    if (direct) {
+      const meta = await fetchOembedMeta(direct);
+      return { videoId: direct, ...meta };
+    }
+    // "Artist - Title" (or a bare title): search YouTube for the first hit.
+    const sep = line.indexOf(' - ');
+    const artistPart = sep > 0 ? line.slice(0, sep).trim() : '';
+    const titlePart = sep > 0 ? line.slice(sep + 3).trim() : line;
+    const query = [artistPart, titlePart].filter(Boolean).join(' ');
+    if (!query) return null;
+    const hit = await searchYouTubeVideo(query);
+    if (!hit) return null;
+    return {
+      videoId: hit.videoId,
+      ...(hit.title ? { title: hit.title } : titlePart ? { title: titlePart } : {}),
+      ...(artistPart ? { artist: artistPart } : {}),
+    };
+  }
+
+  /** Host bulk-imports a pasted tracklist into the Up-Next Queue. */
+  async queueImportBulk(
+    raw: unknown,
+  ): Promise<{ ok: boolean; added?: number; skipped?: number; error?: string }> {
+    if (!this.running || this.mode !== 'host') {
+      return { ok: false, error: 'Only the host can bulk-import tracks.' };
+    }
+    const ws = this.hostWs;
+    if (!ws || ws.readyState !== WS_OPEN) {
+      return { ok: false, error: 'Not connected to the relay yet.' };
+    }
+    const rawLines = isRecord(raw) && Array.isArray(raw.lines) ? raw.lines : [];
+    const lines = rawLines
+      .filter((line): line is string => typeof line === 'string')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .slice(0, BULK_IMPORT_MAX_LINES);
+    if (lines.length === 0) {
+      return { ok: false, error: 'Nothing to import.' };
+    }
+    // Never exceed the relay's queue cap: only forward as many lines as fit.
+    const currentCount = this.hostPacket?.queue?.length ?? 0;
+    const room = Math.max(0, QUEUE_MAX_ITEMS - currentCount);
+    if (room === 0) {
+      return { ok: false, error: 'The Up-Next Queue is already full.' };
+    }
+    const batch = lines.slice(0, room);
+    const sender = this.config.displayName.trim().slice(0, 24);
+    let added = 0;
+    let skipped = lines.length - batch.length;
+    for (const line of batch) {
+      // Bail out early if the engine stopped or the host socket was replaced.
+      if (!this.running || this.mode !== 'host' || this.hostWs !== ws) break;
+      if (ws.readyState !== WS_OPEN) break;
+      const resolved = await this.resolveImportLine(line);
+      if (!resolved || !isValidVideoId(resolved.videoId)) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        ws.send(
+          JSON.stringify({
+            type: 'queue_add',
+            video_id: resolved.videoId,
+            ...(resolved.title ? { title: resolved.title } : {}),
+            ...(resolved.artist ? { artist: resolved.artist } : {}),
+            ...(sender.length > 0 ? { sender } : {}),
+          }),
+        );
+        added += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+    if (added === 0) {
+      return {
+        ok: false,
+        error: 'Could not match any of those lines to a YouTube track.',
+      };
+    }
+    return { ok: true, added, skipped };
+  }
+
+  // -------------------------------------------------------------------------
   // Listener mode: WebSocket + 3s polling fallback, RTT sync, drift control
   // -------------------------------------------------------------------------
 
@@ -2799,7 +2991,8 @@ function configsEqual(a: StreamSyncConfig, b: StreamSyncConfig): boolean {
     a.syncHostVolume === b.syncHostVolume &&
     a.duckLevel === b.duckLevel &&
     a.streamUrl === b.streamUrl &&
-    a.discordUrl === b.discordUrl
+    a.discordUrl === b.discordUrl &&
+    a.accentColor === b.accentColor
   );
 }
 
@@ -3010,6 +3203,14 @@ export const backend = createBackend<object, StreamSyncConfig>({
           error: 'Engine is not running.',
         },
     );
+    ctx.ipc.handle(
+      IPC.queueImportBulk,
+      (raw: unknown) =>
+        engine?.queueImportBulk(raw) ?? Promise.resolve({
+          ok: false,
+          error: 'Engine is not running.',
+        }),
+    );
     ctx.ipc.handle(IPC.toggleDuck, () =>
       engine?.toggleDuck() ?? { ok: false, error: 'Engine is not running.' },
     );
@@ -3045,6 +3246,7 @@ export const backend = createBackend<object, StreamSyncConfig>({
     ctx.ipc.removeHandler(IPC.queueVote);
     ctx.ipc.removeHandler(IPC.queueRemove);
     ctx.ipc.removeHandler(IPC.queuePlay);
+    ctx.ipc.removeHandler(IPC.queueImportBulk);
     ctx.ipc.removeHandler(IPC.toggleDuck);
   },
 

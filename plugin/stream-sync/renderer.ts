@@ -6,6 +6,7 @@
 import { createRenderer } from '@/utils';
 
 import {
+  ACCENT_COLOR_RE,
   DIRECTORY_TAGS,
   SELF_HOST_GUIDE_URL,
   isValidReaction,
@@ -111,6 +112,9 @@ let nowPlayingTimer: number | null = null;
 /** Cap on simultaneously floating emojis over the Now Playing card. */
 const MAX_FLOATING_EMOJI = 24;
 
+/** Maximum lines accepted by the bulk tracklist importer (v2.0). */
+const BULK_IMPORT_MAX_LINES = 25;
+
 // ---------------------------------------------------------------------------
 // VOD setlist recorder (Host mode)
 // ---------------------------------------------------------------------------
@@ -194,6 +198,13 @@ interface PanelUI {
   syncHostVolume: HTMLInputElement;
   streamUrlInput: HTMLInputElement;
   discordUrlInput: HTMLInputElement;
+  accentColorSwatch: HTMLInputElement;
+  accentColorInput: HTMLInputElement;
+  bulkImportToggle: HTMLButtonElement;
+  bulkImportPanel: HTMLElement;
+  bulkImportInput: HTMLTextAreaElement;
+  bulkImportSend: HTMLButtonElement;
+  bulkImportStatus: HTMLElement;
   duckLevelSelect: HTMLSelectElement;
   duckShortcutInput: HTMLInputElement;
   globalDuckShortcut: HTMLInputElement;
@@ -1047,6 +1058,11 @@ function syncConfigUI(): void {
     ui.streamUrlInput.value = config.streamUrl;
   if (document.activeElement !== ui.discordUrlInput)
     ui.discordUrlInput.value = config.discordUrl;
+  if (document.activeElement !== ui.accentColorInput)
+    ui.accentColorInput.value = config.accentColor;
+  ui.accentColorSwatch.value = ACCENT_COLOR_RE.test(config.accentColor)
+    ? config.accentColor
+    : '#6366f1';
   ui.duckLevelSelect.value = String(config.duckLevel);
   if (document.activeElement !== ui.duckShortcutInput)
     ui.duckShortcutInput.value = config.duckShortcut;
@@ -1123,6 +1139,54 @@ function updateNowProgress(): void {
 }
 
 /** Listener: send the typed track (URL or video id) to the host via the backend. */
+/** Host: bulk-import a pasted tracklist into the Up-Next Queue (v2.0). */
+function bulkImportQueue(): void {
+  if (!ctx || !ui) return;
+  const lines = ui.bulkImportInput.value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) {
+    ui.bulkImportStatus.textContent = 'Paste at least one link or track.';
+    return;
+  }
+  const capped = lines.slice(0, BULK_IMPORT_MAX_LINES);
+  const truncated = lines.length > capped.length;
+  ui.bulkImportSend.disabled = true;
+  ui.bulkImportStatus.textContent = `Importing ${capped.length} track${capped.length === 1 ? '' : 's'}…`;
+  Promise.resolve(ctx.ipc.invoke(IPC.queueImportBulk, { lines: capped }))
+    .then((raw: unknown) => {
+      if (!ui) return;
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) {
+        const added = typeof result.added === 'number' ? result.added : 0;
+        const skipped = typeof result.skipped === 'number' ? result.skipped : 0;
+        let message = `Added ${added} track${added === 1 ? '' : 's'} to the queue.`;
+        if (skipped > 0) message += ` Skipped ${skipped} unmatched line${skipped === 1 ? '' : 's'}.`;
+        if (truncated) message += ` Only the first ${BULK_IMPORT_MAX_LINES} lines were used.`;
+        ui.bulkImportStatus.textContent = message;
+        showFeedback(message);
+        if (added > 0) ui.bulkImportInput.value = '';
+      } else {
+        const message =
+          typeof result?.error === 'string'
+            ? result.error
+            : 'Bulk import failed.';
+        ui.bulkImportStatus.textContent = message;
+        showFeedback(message);
+      }
+    })
+    .catch((err: unknown) => {
+      if (!ui) return;
+      const message = `Bulk import failed: ${err instanceof Error ? err.message : String(err)}`;
+      ui.bulkImportStatus.textContent = message;
+      showFeedback(message);
+    })
+    .finally(() => {
+      if (ui) ui.bulkImportSend.disabled = false;
+    });
+}
+
 function sendTrackSuggestion(): void {
   if (!ctx || !ui) return;
   const value = ui.suggestInput.value.trim();
@@ -1982,6 +2046,19 @@ function createPanel(): void {
             <input type="checkbox" data-el="autoPlayQueue" />
             <span>Auto-play Top Queued Track</span>
           </label>
+          <div class="ss-row">
+            <button type="button" class="ss-button ss-small" data-el="bulkImportToggle" title="Paste a tracklist to add up to 25 songs to the Up-Next Queue at once">📋 Bulk Import Tracklist…</button>
+          </div>
+          <div class="ss-bulk-import" data-el="bulkImportPanel" style="display:none">
+            <label class="ss-field"><span>Paste up to 25 lines — a YouTube / YT Music link or <code>Artist - Title</code></span>
+              <textarea data-el="bulkImportInput" rows="6" spellcheck="false" placeholder="https://music.youtube.com/watch?v=...&#10;Daft Punk - Around the World"></textarea>
+            </label>
+            <div class="ss-row">
+              <button type="button" class="ss-button ss-small" data-el="bulkImportSend">Add to Queue</button>
+              <span class="ss-hint" data-el="bulkImportStatus"></span>
+            </div>
+            <div class="ss-hint">Have a Spotify playlist? Convert it first with TuneMyMusic or Soundiiz, then paste the YouTube results here.</div>
+          </div>
           <label class="ss-check">
             <input type="checkbox" data-el="syncHostVolume" />
             <span>Sync Host Volume to Listeners</span>
@@ -1994,6 +2071,13 @@ function createPanel(): void {
             <input type="text" data-el="discordUrlInput" placeholder="https://discord.gg/..." spellcheck="false" autocomplete="off" maxlength="120" />
           </label>
           <div class="ss-hint">Listeners get a "Join Discord" button in the web app. Must be a discord.gg or discord.com/invite link.</div>
+          <label class="ss-field ss-inline-field"><span>Room accent color (optional)</span>
+            <div class="ss-row">
+              <input type="color" data-el="accentColorSwatch" value="#6366f1" title="Pick a room accent color" aria-label="Room accent color picker" />
+              <input type="text" data-el="accentColorInput" placeholder="#6366f1" spellcheck="false" autocomplete="off" maxlength="7" />
+            </div>
+          </label>
+          <div class="ss-hint">Hex color like #6366f1 applied to the room UI and OBS overlay. Leave empty for the default theme.</div>
           <label class="ss-field ss-inline-field"><span>Duck level</span>
             <select data-el="duckLevelSelect">
               <option value="0.1">10%</option>
@@ -2149,6 +2233,28 @@ function createPanel(): void {
       root,
       '[data-el="discordUrlInput"]',
     ),
+    accentColorSwatch: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="accentColorSwatch"]',
+    ),
+    accentColorInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="accentColorInput"]',
+    ),
+    bulkImportToggle: requireEl<HTMLButtonElement>(
+      root,
+      '[data-el="bulkImportToggle"]',
+    ),
+    bulkImportPanel: requireEl<HTMLElement>(root, '[data-el="bulkImportPanel"]'),
+    bulkImportInput: requireEl<HTMLTextAreaElement>(
+      root,
+      '[data-el="bulkImportInput"]',
+    ),
+    bulkImportSend: requireEl<HTMLButtonElement>(
+      root,
+      '[data-el="bulkImportSend"]',
+    ),
+    bulkImportStatus: requireEl<HTMLElement>(root, '[data-el="bulkImportStatus"]'),
     duckLevelSelect: requireEl<HTMLSelectElement>(
       root,
       '[data-el="duckLevelSelect"]',
@@ -2329,6 +2435,25 @@ function createPanel(): void {
   ui.discordUrlInput.addEventListener('change', () => {
     updateConfig({ discordUrl: ui?.discordUrlInput.value ?? '' });
   });
+  ui.accentColorSwatch.addEventListener('change', () => {
+    if (!ui) return;
+    ui.accentColorInput.value = ui.accentColorSwatch.value;
+    updateConfig({ accentColor: ui.accentColorSwatch.value });
+  });
+  ui.accentColorInput.addEventListener('change', () => {
+    if (!ui) return;
+    const raw = ui.accentColorInput.value.trim();
+    if (raw.length === 0) {
+      updateConfig({ accentColor: '' });
+      return;
+    }
+    if (!ACCENT_COLOR_RE.test(raw)) {
+      showFeedback('Accent color must be a hex value like #6366f1.');
+      ui.accentColorInput.value = config.accentColor;
+      return;
+    }
+    updateConfig({ accentColor: raw });
+  });
   ui.listed.addEventListener('change', () => {
     updateConfig({ listed: ui?.listed.checked ?? false });
   });
@@ -2344,6 +2469,15 @@ function createPanel(): void {
   });
   ui.autoPlayQueue.addEventListener('change', () => {
     updateConfig({ autoPlayQueue: ui?.autoPlayQueue.checked ?? false });
+  });
+  ui.bulkImportToggle.addEventListener('click', () => {
+    if (!ui) return;
+    const open = ui.bulkImportPanel.style.display !== 'none';
+    ui.bulkImportPanel.style.display = open ? 'none' : '';
+    if (!open) ui.bulkImportInput.focus();
+  });
+  ui.bulkImportSend.addEventListener('click', () => {
+    bulkImportQueue();
   });
   ui.syncHostVolume.addEventListener('change', () => {
     updateConfig({ syncHostVolume: ui?.syncHostVolume.checked ?? false });

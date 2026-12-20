@@ -55,6 +55,8 @@
           <!-- v1.9: deep link into Pear Desktop (pear://join?room=…&relay=…) -->
           <a id="btn-open-desktop" class="btn btn-ghost" href="#" title="Open this room in Pear Desktop">Open in Desktop ↗</a>
           <button id="btn-room-random" class="btn btn-ghost" type="button">Random room</button>
+          <!-- v2.0: Focus Mode hides queue/suggestions/stream/history/volume -->
+          <button id="btn-focus" class="btn btn-ghost" type="button" aria-pressed="false" title="Focus Mode — hide everything except the player">🎯 Focus</button>
           <button id="btn-copy-discord" class="btn btn-ghost" type="button" title="Copy a ready-to-paste Discord message for this room">📋 Discord</button>
           <label class="notify-toggle" title="Get a browser notification when this room goes live (saved per room)">
             <input type="checkbox" id="chk-notify-live"> 🔔 Notify when live
@@ -150,6 +152,12 @@
         </div>
       </div>
     </div>
+
+    <!-- v2.0: synced lyrics from LRCLIB (hidden until a track with lyrics plays) -->
+    <details id="lyrics-card" class="card lyrics-card" hidden>
+      <summary>Lyrics</summary>
+      <div id="lyrics-body" class="lyrics-body" aria-live="off"></div>
+    </details>
 
     <div id="suggest-card" class="card suggest-card" hidden>
       <h3>Suggest a track</h3>

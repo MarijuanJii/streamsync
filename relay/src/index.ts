@@ -17,12 +17,14 @@ import {
   QUEUE_MAX_ITEMS,
   RELAY_VERSION,
   deriveRelayKey,
+  isValidAccentColor,
   isValidDirectoryTag,
   isValidReaction,
   isValidVideoId,
   sha256OfKey,
   validDirectoryTag,
   validRoomId,
+  validateAccentColor,
   validateDirectoryRelayUrl,
   validateDiscordUrl,
   validateStreamUrl,
@@ -507,6 +509,11 @@ export class RoomDurableObject {
       discord_url: validateDiscordUrl(
         host.discord_url !== undefined ? host.discord_url : prev?.discord_url,
       ),
+      // v2.0: optional room accent color (#rrggbb); same sanitize-and-preserve
+      // rules so empty/invalid clears it while an omitted field keeps the old one.
+      accent_color: validateAccentColor(
+        host.accent_color !== undefined ? host.accent_color : prev?.accent_color,
+      ),
     };
   }
 
@@ -606,6 +613,7 @@ export class RoomDurableObject {
       ducking: false,
       stream_url: null,
       discord_url: null,
+      accent_color: null,
     };
   }
 
@@ -728,6 +736,16 @@ export class RoomDurableObject {
     }
     if (body.discord_url !== undefined && typeof body.discord_url !== "string") {
       return jsonResponse({ error: "invalid_discord_url" }, 400);
+    }
+    // v2.0: accent color must be `#rrggbb` hex; an empty string is the host's
+    // way of clearing it and stays allowed.
+    if (
+      body.accent_color !== undefined &&
+      typeof body.accent_color === "string" &&
+      body.accent_color.trim().length > 0 &&
+      !isValidAccentColor(body.accent_color)
+    ) {
+      return jsonResponse({ error: "invalid_accent_color" }, 400);
     }
 
     // An idle publish clears the collaborative Up-Next Queue (v1.4).
@@ -1079,7 +1097,11 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
     if (!att) return;
 
     const now = Date.now();
-    if (now - (att.last_queue_add_at ?? 0) < QUEUE_ADD_MIN_INTERVAL_MS) return; // rate limited
+    // Hosts are trusted room owners and may bulk-import a whole tracklist, so
+    // they skip the per-socket add interval; listeners stay rate limited.
+    if (att.role !== "host" && now - (att.last_queue_add_at ?? 0) < QUEUE_ADD_MIN_INTERVAL_MS) {
+      return; // rate limited
+    }
     att.last_queue_add_at = now;
     ws.serializeAttachment(att);
 
