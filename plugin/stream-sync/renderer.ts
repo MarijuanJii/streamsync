@@ -2641,6 +2641,8 @@ function createPanel(): void {
     hintsStored = localStorage.getItem(HINTS_STORAGE_KEY) !== '0';
   } catch { /* default to showing hints */ }
   applyHints(hintsStored);
+  root.querySelectorAll<HTMLElement>('.ss-hint').forEach((hintEl) => { const text = (hintEl.textContent || '').trim(); const host = hintEl.closest<HTMLElement>('.ss-field, .ss-check, .ss-section'); if (text && host && !host.dataset.hint) { host.dataset.hint = text; host.title = text; } });
+
   ui.hintsToggle.addEventListener('click', () => {
     applyHints(root.classList.contains('ss-hide-hints'));
   });
