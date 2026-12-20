@@ -2684,9 +2684,10 @@ function createPanel(): void {
   const applyHintMode = (mode: HintMode): void => {
     hintMode = mode;
     root.classList.toggle('ss-hide-hints', mode !== 'on');
-    root.classList.toggle('ss-hover-hints', mode === 'hover');
+    root.classList.toggle('ss-hover-hints', mode !== 'off');
     hintHosts.forEach(({ el, text }) => {
-      if (mode === 'hover') el.dataset.hint = text;
+      const hasInlineHint = Boolean(el.querySelector('.ss-hint') || (el.nextElementSibling && el.nextElementSibling.classList.contains('ss-hint')) || (el.dataset.el && root.querySelector(`.ss-hint[data-hint-for="${el.dataset.el}"]`)));
+      if (mode === 'hover' || (mode === 'on' && !hasInlineHint)) el.dataset.hint = text;
       else delete el.dataset.hint;
     });
     ui!.hintsToggle.textContent = mode === 'on' ? '? Hints: On' : mode === 'hover' ? '? Hints: Hover' : '? Hints: Off';
@@ -2704,7 +2705,7 @@ function createPanel(): void {
     applyHintMode(hintMode === 'on' ? 'hover' : hintMode === 'hover' ? 'off' : 'on');
   });
   root.addEventListener('mouseover', (e) => {
-    if (hintMode !== 'hover') return;
+    if (hintMode === 'off') return;
     const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-hint]');
     if (!target) return;
     const panelRect = root.getBoundingClientRect();
