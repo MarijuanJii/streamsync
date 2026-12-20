@@ -9,6 +9,9 @@
  *   POST /rooms/:room/ping        — polling-listener presence bucket
  *   POST /directory/checkin       — Community Relay directory heartbeat
  *   GET  /directory.json          — public directory payload (cached 15s)
+ * v2.2 chat-bot + queue API (singular /room/ paths on purpose):
+ *   GET  /room/:id/next           — public now-playing JSON or ?format=text line
+ *   POST /room/:id/queue          — host-authenticated queue add (Bearer <relay_key>)
  * No plugin UI or MediaSession helper here.
  */
 import {
@@ -21,6 +24,7 @@ import {
   deriveRelayKey,
   isValidAccentColor,
   isValidDirectoryTag,
+  isValidDiscordWebhookUrl,
   isValidReaction,
   isValidVideoId,
   sha256OfKey,
@@ -29,6 +33,7 @@ import {
   validateAccentColor,
   validateDirectoryRelayUrl,
   validateDiscordUrl,
+  validateDiscordWebhookUrl,
   validateStreamUrl,
   type DirectoryEntry,
   type DirectoryPayload,
@@ -61,6 +66,10 @@ const QUEUE_VOTE_MIN_INTERVAL_MS = 500; // max one Up-Next Queue vote per socket
 // keep the room live for this long before transitioning it to "idle" — a host
 // that reconnects (claim/publish/host hello) within the window cancels it.
 const HOST_DISCONNECT_GRACE_MS = 30_000;
+// v2.2: minimum gap between two Discord "Now Playing" webhook posts per room.
+const DISCORD_POST_COOLDOWN_MS = 10_000;
+// v2.2: public web app origin used for "Listen in Sync" links and join_url.
+const STREAMSYNC_WEB_ORIGIN = "https://streamsync-web.streamsync-app.workers.dev";
 
 // Minimal structural types for the DO APIs we use (avoids a hard dependency
 // on @cloudflare/workers-types for `tsc --noEmit` in a bare checkout).
@@ -78,6 +87,8 @@ export interface DurableObjectStateLike {
     deleteAlarm(): Promise<void>;
   };
   blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
+  /** v2.2 runtime API: keeps background work (Discord webhook posts) alive past the response. */
+  waitUntil?(promise: Promise<unknown>): void;
   acceptWebSocket(ws: unknown, sockets?: unknown[]): void;
   getWebSockets(): WebSocketLike[];
   setWebSocketAutoResponse?: (autoResponse: { request: string; response: string }) => void;
@@ -239,6 +250,26 @@ function sanitizeReactionSender(sender: unknown): string | null {
     .trim()
     .slice(0, 32);
   return cleaned.length > 0 ? cleaned : null;
+}
+
+/**
+ * v2.2: sanitize host-supplied track text for Discord webhook embeds and the
+ * `?format=text` chat-bot line: strip control characters (including newlines)
+ * and `@` symbols so a song title can never ping or mention anyone. Capped at
+ * 200 chars; returns "" when missing.
+ */
+function sanitizeForDiscordText(value: string | null | undefined): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/@/g, "")
+    .trim()
+    .slice(0, 200);
+}
+
+/** v2.2: collapse whitespace so chat-bot output is always a single line. */
+function toSingleLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
 }
 
 export class RoomDurableObject {
@@ -636,6 +667,16 @@ export class RoomDurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const origin = url.origin;
+    // v2.2: singular /room/... chat-bot + queue API (deliberately distinct from
+    // the plural /rooms/... protocol routes below).
+    const roomApi = /^\/room\/([^/]+)\/(next|queue)$/.exec(url.pathname);
+    if (roomApi) {
+      const apiRoom = validRoomId(decodeURIComponent(roomApi[1]!));
+      if (!apiRoom) return jsonResponse({ error: "invalid_room" }, 400);
+      if (roomApi[2] === "next" && request.method === "GET") return this.handleNextHttp(request, apiRoom);
+      if (roomApi[2] === "queue" && request.method === "POST") return this.handleQueueAddHttp(request, apiRoom);
+      return jsonResponse({ error: "method_not_allowed" }, 405);
+    }
     const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping|queue-remove)$/.exec(url.pathname);
     if (!match) return jsonResponse({ error: "not_found" }, 404);
     const room = validRoomId(decodeURIComponent(match[1]!));
@@ -652,7 +693,7 @@ export class RoomDurableObject {
   }
 
   private async handleClaim(request: Request, room: string): Promise<Response> {
-    let body: { host_key_sha256?: unknown; relay_key?: unknown };
+    let body: { host_key_sha256?: unknown; relay_key?: unknown; discord_webhook_url?: unknown };
     try {
       body = (await request.json()) as typeof body;
     } catch {
@@ -665,6 +706,24 @@ export class RoomDurableObject {
       hostKeyHash = await sha256OfKey(body.relay_key);
     }
     if (!hostKeyHash) return jsonResponse({ error: "host_key_sha256_or_relay_key_required" }, 400);
+
+    // v2.2: optional Discord webhook URL supplied at claim time. An empty
+    // string clears a stored URL; anything else must pass strict validation
+    // (SSRF prevention). Stored separately — never part of room state.
+    let webhookUrl: string | null = null;
+    let clearWebhook = false;
+    if (body.discord_webhook_url !== undefined) {
+      if (typeof body.discord_webhook_url !== "string") {
+        return jsonResponse({ error: "invalid_discord_webhook_url" }, 400);
+      }
+      const trimmed = body.discord_webhook_url.trim();
+      if (trimmed.length === 0) {
+        clearWebhook = true;
+      } else {
+        webhookUrl = validateDiscordWebhookUrl(trimmed);
+        if (!webhookUrl) return jsonResponse({ error: "invalid_discord_webhook_url" }, 400);
+      }
+    }
 
     const now = Date.now();
     const existing = this.getClaim(room);
@@ -684,6 +743,12 @@ export class RoomDurableObject {
     await this.scheduleAlarm(claim.claim_expires_at);
     // v1.9: a fresh claim means the host is back — cancel any disconnect grace.
     await this.cancelHostGrace();
+    // v2.2: persist (or clear) the webhook URL only after the claim succeeded.
+    if (clearWebhook) {
+      await this.ctx.storage.delete("webhook_url");
+    } else if (webhookUrl) {
+      await this.ctx.storage.put("webhook_url", webhookUrl);
+    }
     return jsonResponse({ v: 1, room, claim_expires_at: claim.claim_expires_at, created_at: claim.created_at });
   }
 
@@ -755,6 +820,23 @@ export class RoomDurableObject {
     ) {
       return jsonResponse({ error: "invalid_accent_color" }, 400);
     }
+    // v2.2: optional Discord webhook URL; an empty string clears it and stays
+    // allowed, anything else must be a strict discord.com/api/webhooks URL
+    // (SSRF prevention). Never echoed back — not in packets, state.json or WS.
+    let webhookUrl: string | null = null;
+    let clearWebhook = false;
+    if (body.discord_webhook_url !== undefined) {
+      if (typeof body.discord_webhook_url !== "string") {
+        return jsonResponse({ error: "invalid_discord_webhook_url" }, 400);
+      }
+      const trimmed = body.discord_webhook_url.trim();
+      if (trimmed.length === 0) {
+        clearWebhook = true;
+      } else {
+        webhookUrl = validateDiscordWebhookUrl(trimmed);
+        if (!webhookUrl) return jsonResponse({ error: "invalid_discord_webhook_url" }, 400);
+      }
+    }
 
     // An idle publish clears the collaborative Up-Next Queue (v1.4).
     if (body.status === "idle") {
@@ -795,6 +877,16 @@ export class RoomDurableObject {
     }
     await this.scheduleAlarm(now + LIVE_TTL_MS);
     this.broadcast(packet);
+
+    // v2.2: store the webhook URL in auxiliary DO storage (never in packets,
+    // state.json or WebSocket broadcasts) and fire a "Now Playing" embed when
+    // a live host changes tracks. Both are best-effort and non-blocking.
+    if (clearWebhook) {
+      await this.ctx.storage.delete("webhook_url");
+    } else if (webhookUrl) {
+      await this.ctx.storage.put("webhook_url", webhookUrl);
+    }
+    await this.maybePostDiscordEmbed(room, packet, prev);
 
     // Public directory: verified local rooms are upserted on publish/keepalive
     // with a 90s TTL; delist on listed:false or idle.
@@ -1050,7 +1142,10 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
       hostSocket.send(JSON.stringify(forward));
     } catch {
       // Host socket died between lookup and send; suggestion is dropped.
+      return;
     }
+    // v2.2: best-effort stat surfaced by GET /room/:id/next.
+    void this.bumpSuggestionCount();
   }
 
   /**
@@ -1294,6 +1389,242 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
     } else if (vid) {
       this.ctx.storage.sql.exec("DELETE FROM room_queue WHERE video_id = ?1", vid);
     }
+    this.publishQueueUpdate(room);
+
+    const row = this.getRoomRow(room);
+    let packet: RoomStatePacket | null = null;
+    if (row) {
+      try {
+        packet = JSON.parse(row.state_json) as RoomStatePacket;
+      } catch {
+        packet = null;
+      }
+    }
+    return jsonResponse(packet ?? { ok: true, room });
+  }
+
+  /** Keep background work alive past the HTTP response when the runtime supports it. */
+  private defer(promise: Promise<unknown>): void {
+    if (typeof this.ctx.waitUntil === "function") {
+      this.ctx.waitUntil(promise);
+      return;
+    }
+    void promise.catch(() => {});
+  }
+
+  /**
+   * v2.2: post a "Now Playing" embed to the room's Discord webhook when a live
+   * host changes tracks (10s per-room cooldown). Fully non-blocking and
+   * best-effort — a failed or slow webhook never affects the publish response,
+   * and `allowed_mentions.parse: []` plus `@`-stripped text mean song titles
+   * can never ping anyone.
+   */
+  private async maybePostDiscordEmbed(
+    room: string,
+    packet: RoomStatePacket,
+    prev: RoomStatePacket | null,
+  ): Promise<void> {
+    if (packet.status !== "live") return;
+    const videoId = packet.video_id;
+    if (!videoId || videoId === prev?.video_id) return; // only on track change
+
+    let webhookUrl: string | null = null;
+    try {
+      webhookUrl = (await this.ctx.storage.get<string>("webhook_url")) ?? null;
+    } catch {
+      return;
+    }
+    if (!webhookUrl || !isValidDiscordWebhookUrl(webhookUrl)) return;
+
+    const now = Date.now();
+    let lastPostAt = 0;
+    try {
+      lastPostAt = (await this.ctx.storage.get<number>("last_discord_post_at")) ?? 0;
+    } catch {
+      lastPostAt = 0;
+    }
+    if (now - lastPostAt < DISCORD_POST_COOLDOWN_MS) return; // per-room cooldown
+    try {
+      await this.ctx.storage.put("last_discord_post_at", now);
+    } catch {
+      // Cooldown bookkeeping failed; still attempt the post.
+    }
+
+    const title = sanitizeForDiscordText(packet.title) || "Unknown title";
+    const artist = sanitizeForDiscordText(packet.artist);
+    const joinUrl = `${STREAMSYNC_WEB_ORIGIN}/?room=${encodeURIComponent(room)}`;
+    const accentHex =
+      typeof packet.accent_color === "string" && /^#[0-9a-fA-F]{6}$/.test(packet.accent_color)
+        ? packet.accent_color
+        : null;
+    const payload = {
+      username: "StreamSync",
+      // Never parse mentions: track text cannot ping or role-mention anyone.
+      allowed_mentions: { parse: [] as string[] },
+      embeds: [
+        {
+          title: `🎵 Now Playing: ${title}`,
+          description: artist
+            ? `Artist: **${artist}**\n[Listen in Sync](${joinUrl})`
+            : `[Listen in Sync](${joinUrl})`,
+          color: accentHex ? parseInt(accentHex.slice(1), 16) : 0x5865f2,
+          thumbnail: { url: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` },
+        },
+      ],
+    };
+    const task = fetch(webhookUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+      .then((res) => {
+        if (!res.ok && res.body) void res.body.cancel().catch(() => {});
+      })
+      .catch(() => {
+        // Webhook delivery is best-effort; never surface errors to the host.
+      });
+    this.defer(task);
+  }
+
+  /** v2.2: best-effort suggestion stat surfaced by GET /room/:id/next. */
+  private async bumpSuggestionCount(): Promise<void> {
+    try {
+      const count = (await this.ctx.storage.get<number>("suggestion_count")) ?? 0;
+      await this.ctx.storage.put("suggestion_count", count + 1);
+    } catch {
+      // Stats are best-effort.
+    }
+  }
+
+  /**
+   * v2.2: public chat-bot endpoint (Nightbot/StreamElements/Fossabot/Carl-bot).
+   * `GET /room/:id/next` returns now-playing + up-next as JSON, or a single
+   * plain-text line with `?format=text`. Cached 3s at the edge; never exposes
+   * the webhook URL or any host credential.
+   */
+  private async handleNextHttp(request: Request, room: string): Promise<Response> {
+    const row = this.getRoomRow(room);
+    const now = Date.now();
+    let packet: RoomStatePacket | null = null;
+    if (row && row.live_expires_at > now) {
+      try {
+        packet = JSON.parse(row.state_json) as RoomStatePacket;
+      } catch {
+        packet = null;
+      }
+    }
+    const live = packet !== null && packet.status !== "idle";
+    const joinUrl = `${STREAMSYNC_WEB_ORIGIN}/?room=${encodeURIComponent(room)}`;
+    const nowPlaying =
+      live && packet
+        ? { video_id: packet.video_id ?? "", title: packet.title ?? null, artist: packet.artist ?? null }
+        : null;
+    const queue = packet?.queue ?? [];
+    const head = queue.length > 0 ? queue[0]! : null;
+    const upNext = head ? { video_id: head.video_id, title: head.title ?? null, artist: head.artist ?? null } : null;
+    let suggestionCount = 0;
+    try {
+      suggestionCount = (await this.ctx.storage.get<number>("suggestion_count")) ?? 0;
+    } catch {
+      suggestionCount = 0;
+    }
+
+    if (new URL(request.url).searchParams.get("format") === "text") {
+      let line: string;
+      if (live && nowPlaying) {
+        const title = sanitizeForDiscordText(nowPlaying.title) || "Unknown title";
+        const artist = sanitizeForDiscordText(nowPlaying.artist);
+        const nextTitle = upNext ? sanitizeForDiscordText(upNext.title) : "";
+        line = `Now Playing: ${title}${artist ? ` by ${artist}` : ""}${nextTitle ? ` | Up Next: ${nextTitle}` : ""} | Join: ${joinUrl}`;
+      } else {
+        line = `StreamSync room ${room} is offline.`;
+      }
+      return new Response(toSingleLine(line), {
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          ...CORS_HEADERS,
+          "cache-control": "public, max-age=3",
+        },
+      });
+    }
+
+    return jsonResponse(
+      {
+        live,
+        room,
+        now_playing: nowPlaying,
+        up_next: upNext,
+        queue_count: queue.length,
+        suggestion_count: suggestionCount,
+        join_url: joinUrl,
+      },
+      200,
+      { "cache-control": "public, max-age=3" },
+    );
+  }
+
+  /**
+   * v2.2: host-authenticated queue add over HTTP (Streamer.bot/SAMMI/chat-bot
+   * bridges that cannot hold a WebSocket). `Authorization: Bearer <relay_key>`
+   * must match the room's claim; body is `{ "video_id": "<11-char id>",
+   * "title"?: "...", "artist"?: "...", "duration_s"?: number }`. Enforces
+   * QUEUE_MAX_ITEMS and the host's max_queue_duration_s cap like the socket
+   * path (hosts bypass rate limits and allow_queue, matching handleQueueAdd).
+   */
+  private async handleQueueAddHttp(request: Request, room: string): Promise<Response> {
+    const auth = request.headers.get("Authorization") ?? "";
+    const bearer = /^Bearer\s+(.+)$/i.exec(auth)?.[1]?.trim();
+    if (!bearer) return jsonResponse({ error: "missing_relay_key" }, 401);
+
+    const claim = this.getClaim(room);
+    if (!claim || claim.claim_expires_at <= Date.now()) return jsonResponse({ error: "room_not_claimed" }, 404);
+    const bearerHash = await sha256OfKey(bearer);
+    if (bearerHash !== claim.host_key_sha256) return jsonResponse({ error: "invalid_relay_key" }, 403);
+
+    let body: { video_id?: unknown; title?: unknown; artist?: unknown; duration_s?: unknown };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return jsonResponse({ error: "invalid_json" }, 400);
+    }
+    if (!isValidVideoId(body.video_id)) return jsonResponse({ error: "invalid_video_id" }, 400);
+
+    // Hosts bypass allow_queue and rate limits, but the length cap still
+    // applies when a duration is supplied (same rule as handleQueueAdd).
+    let maxQueueDurationS = 0;
+    const stateRow = this.getRoomRow(room);
+    if (stateRow) {
+      try {
+        const statePacket = JSON.parse(stateRow.state_json) as RoomStatePacket;
+        maxQueueDurationS = statePacket?.max_queue_duration_s ?? 0;
+      } catch {
+        // Unreadable state: no cap info available, allow the add.
+      }
+    }
+    if (
+      maxQueueDurationS > 0 &&
+      typeof body.duration_s === "number" &&
+      Number.isFinite(body.duration_s) &&
+      body.duration_s > maxQueueDurationS
+    ) {
+      return jsonResponse({ error: "queue_too_long" }, 409);
+    }
+
+    const count = this.ctx.storage.sql
+      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM room_queue")
+      .toArray()[0];
+    if ((count?.count ?? 0) >= QUEUE_MAX_ITEMS) return jsonResponse({ error: "queue_full" }, 409);
+
+    const id = randomSuggestionId();
+    this.ctx.storage.sql.exec(
+      "INSERT INTO room_queue (id, video_id, title, artist, added_by, votes, added_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
+      id,
+      body.video_id,
+      typeof body.title === "string" && body.title.trim().length > 0 ? body.title.trim().slice(0, 200) : null,
+      typeof body.artist === "string" && body.artist.trim().length > 0 ? body.artist.trim().slice(0, 200) : null,
+      "host",
+      Date.now(),
+    );
     this.publishQueueUpdate(room);
 
     const row = this.getRoomRow(room);
@@ -1714,7 +2045,16 @@ export default {
       return res;
     }
 
-    const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping)$/.exec(url.pathname);
+    // v2.2: public chat-bot endpoint + host-authenticated queue API (singular
+    // /room/ paths, routed straight to the room DO).
+    const roomApi = /^\/room\/([^/]+)\/(next|queue)$/.exec(url.pathname);
+    if (roomApi) {
+      const room = validRoomId(decodeURIComponent(roomApi[1]!));
+      if (!room) return jsonResponse({ error: "invalid_room" }, 400);
+      return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
+    }
+
+    const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping|queue-remove)$/.exec(url.pathname);
     if (!match) return jsonResponse({ error: "not_found" }, 404);
     const room = validRoomId(decodeURIComponent(match[1]!));
     if (!room) return jsonResponse({ error: "invalid_room" }, 400);

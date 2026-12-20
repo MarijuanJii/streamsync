@@ -1296,7 +1296,12 @@ class SyncEngine {
         {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ host_key_sha256: hostKeyHash }),
+          body: JSON.stringify({
+            host_key_sha256: hostKeyHash,
+            // v2.2: keep the relay's stored webhook URL in sync at claim time;
+            // the relay validates it strictly and never echoes it back.
+            discord_webhook_url: this.config.discordWebhookUrl.trim().slice(0, 256),
+          }),
         },
         10_000,
         this.controllers,
@@ -1539,6 +1544,10 @@ class SyncEngine {
     // v2.0: always publish the room accent color (empty string clears it);
     // the relay validates it as #rrggbb hex before storing.
     body.accent_color = this.config.accentColor.trim().slice(0, 7);
+    // v2.2: always publish the Discord webhook URL (empty string clears it);
+    // the relay stores it privately for Now Playing embeds and never echoes
+    // it back in packets, state.json, or WebSocket broadcasts.
+    body.discord_webhook_url = this.config.discordWebhookUrl.trim().slice(0, 256);
     return body;
   }
 
@@ -3000,7 +3009,8 @@ function configsEqual(a: StreamSyncConfig, b: StreamSyncConfig): boolean {
     a.duckLevel === b.duckLevel &&
     a.streamUrl === b.streamUrl &&
     a.discordUrl === b.discordUrl &&
-    a.accentColor === b.accentColor
+    a.accentColor === b.accentColor &&
+    a.discordWebhookUrl === b.discordWebhookUrl
   );
 }
 

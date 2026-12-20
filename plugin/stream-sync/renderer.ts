@@ -9,6 +9,7 @@ import {
   ACCENT_COLOR_RE,
   DIRECTORY_TAGS,
   SELF_HOST_GUIDE_URL,
+  isValidDiscordWebhookUrl,
   isValidReaction,
   type DirectoryEntry,
   type DirectoryPayload,
@@ -205,6 +206,7 @@ interface PanelUI {
   discordUrlInput: HTMLInputElement;
   accentColorSwatch: HTMLInputElement;
   accentColorInput: HTMLInputElement;
+  discordWebhookInput: HTMLInputElement;
   bulkImportToggle: HTMLButtonElement;
   bulkImportPanel: HTMLElement;
   bulkImportInput: HTMLTextAreaElement;
@@ -1066,6 +1068,8 @@ function syncConfigUI(): void {
     ui.discordUrlInput.value = config.discordUrl;
   if (document.activeElement !== ui.accentColorInput)
     ui.accentColorInput.value = config.accentColor;
+  if (document.activeElement !== ui.discordWebhookInput)
+    ui.discordWebhookInput.value = config.discordWebhookUrl;
   ui.accentColorSwatch.value = ACCENT_COLOR_RE.test(config.accentColor)
     ? config.accentColor
     : '#6366f1';
@@ -2104,6 +2108,10 @@ function createPanel(): void {
             </div>
           </label>
           <div class="ss-hint">Hex color like #6366f1 applied to the room UI and OBS overlay. Leave empty for the default theme.</div>
+          <label class="ss-field ss-inline-field"><span>Discord Webhook URL (optional)</span>
+            <input type="password" data-el="discordWebhookInput" placeholder="https://discord.com/api/webhooks/..." spellcheck="false" autocomplete="off" maxlength="256" />
+          </label>
+          <div class="ss-hint">Posts a "Now Playing" embed to your Discord channel whenever the host starts a new track. The webhook URL is sent only to the relay and never shown to listeners.</div>
           <label class="ss-field ss-inline-field"><span>Duck level</span>
             <select data-el="duckLevelSelect">
               <option value="0.1">10%</option>
@@ -2272,6 +2280,10 @@ function createPanel(): void {
     accentColorInput: requireEl<HTMLInputElement>(
       root,
       '[data-el="accentColorInput"]',
+    ),
+    discordWebhookInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="discordWebhookInput"]',
     ),
     bulkImportToggle: requireEl<HTMLButtonElement>(
       root,
@@ -2492,6 +2504,20 @@ function createPanel(): void {
       return;
     }
     updateConfig({ accentColor: raw });
+  });
+  ui.discordWebhookInput.addEventListener('change', () => {
+    if (!ui) return;
+    const raw = ui.discordWebhookInput.value.trim();
+    if (raw.length === 0) {
+      updateConfig({ discordWebhookUrl: '' });
+      return;
+    }
+    if (!isValidDiscordWebhookUrl(raw)) {
+      showFeedback('Discord webhook must be a https://discord.com/api/webhooks/... URL.');
+      ui.discordWebhookInput.value = config.discordWebhookUrl;
+      return;
+    }
+    updateConfig({ discordWebhookUrl: raw });
   });
   ui.listed.addEventListener('change', () => {
     updateConfig({ listed: ui?.listed.checked ?? false });

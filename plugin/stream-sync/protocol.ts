@@ -146,6 +146,8 @@ export interface HostStatePublish {
   discord_url?: string;
   /** v2.0: optional room accent color as `#rrggbb` hex (empty string clears). */
   accent_color?: string;
+  /** v2.2: optional Discord webhook URL for Now Playing embeds (empty string clears). Never broadcast to listeners. */
+  discord_webhook_url?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -528,6 +530,30 @@ export function validateAccentColor(value: unknown): string | null {
 
 export function isValidAccentColor(value: unknown): boolean {
   return validateAccentColor(value) !== null;
+}
+
+/** Shape of a valid Discord webhook URL (https, discord.com host only). */
+export const DISCORD_WEBHOOK_URL_RE = /^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/;
+
+/** Max length of a `discord_webhook_url` value. */
+export const DISCORD_WEBHOOK_URL_MAX_LEN = 256;
+
+/**
+ * Validate an optional room `discord_webhook_url`: must be an https:// URL on
+ * discord.com or discordapp.com pointing at `/api/webhooks/<id>/<token>` —
+ * nothing else, so a malicious config can never turn the relay into an SSRF
+ * proxy. Returns the trimmed URL or null when invalid/empty.
+ */
+export function validateDiscordWebhookUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!DISCORD_WEBHOOK_URL_RE.test(trimmed)) return null;
+  if (trimmed.length > DISCORD_WEBHOOK_URL_MAX_LEN) return null;
+  return trimmed;
+}
+
+export function isValidDiscordWebhookUrl(value: unknown): boolean {
+  return validateDiscordWebhookUrl(value) !== null;
 }
 
 /** `https://<host>` (the bare-origin base used as `poll_url` in packets). */

@@ -74,6 +74,8 @@ export interface StreamSyncConfig extends PluginConfig {
   discordUrl: string;
   /** v2.0 host setting: optional room accent color as `#rrggbb` hex (empty = default theme). */
   accentColor: string;
+  /** v2.2 host setting: optional Discord webhook URL for Now Playing embeds (empty = disabled). */
+  discordWebhookUrl: string;
 }
 
 export const defaultConfig: StreamSyncConfig = {
@@ -100,6 +102,7 @@ export const defaultConfig: StreamSyncConfig = {
   streamUrl: '',
   discordUrl: '',
   accentColor: '',
+  discordWebhookUrl: '',
 };
 
 /** Allowed Duck Audio volume multipliers (v1.5). */
@@ -186,6 +189,10 @@ export function normalizeConfig(
     accentColor:
       typeof raw.accentColor === 'string'
         ? raw.accentColor.trim().slice(0, 7)
+        : '',
+    discordWebhookUrl:
+      typeof raw.discordWebhookUrl === 'string'
+        ? raw.discordWebhookUrl.trim().slice(0, 256)
         : '',
   };
 }

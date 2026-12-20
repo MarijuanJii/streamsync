@@ -18,6 +18,7 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **1-Click Discord Invites & Live Alerts** — copy formatted Discord markdown room invites and get browser **Notify when live** alerts when a room goes live.
 - **Live Stream & Chat Embeds** — watch Twitch, YouTube Live, or Kick streams (with toggleable chat) right alongside synced music, plus 1-tap **Random room** channel surfing. While a stream is embedded, web listeners also get one-tap **Watch on Twitch / YouTube / Kick** jump buttons and an inline cookie note for the embedded chat.
 - **Room Discord Invite Links** — hosts can publish an optional `discord.gg` invite link that shows up as a **Join Discord ↗** button in the web app's room actions.
+- **Discord Webhooks, Chat-Bot Endpoint & Queue API (v2.2)** — an optional private Discord webhook posts a 🎵 Now Playing embed on every track change; a public `GET /room/:id/next` endpoint feeds Nightbot / StreamElements / Fossabot / Carl-bot `!song` and `!next` commands; and a host-key-authenticated `POST /room/:id/queue` lets Streamer.bot / SAMMI add tracks without holding a WebSocket.
 - **Opt-In Host Volume & Keybind Ducking** — hosts can sync volume or hit a configurable hotkey (`Ctrl+Shift+D`) to smoothly duck music while talking.
 - **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
 - **Mini/Compact Gaming View** — one tap in the plugin panel header hides secondary sections (config, directory, VOD recorder, status) and keeps only Now Playing, reactions, queue, and incoming suggestions on screen while you're live.
@@ -35,6 +36,57 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 - **Install on Android (Chrome):** Open the link above, tap **⋮**, and choose **Install app**.
 - **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, **Session Track History** with copyable tracklist, **Open in Pear Desktop ↗** deep link, audio-health resume pill, **VOD Soundtrack Replay** (`vod.html`), and the v2.0 extras below.
 
+## v2.2 Highlights
+
+### Private Discord Webhooks
+
+Hosts can paste a Discord webhook URL into **Host Settings → Discord Webhook URL (optional)** (create one in your server via *Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL*). When the live host changes tracks, StreamSync posts a **🎵 Now Playing** embed to your Discord with:
+
+- The track title and artist
+- The YouTube album thumbnail
+- Your room's accent color as the embed color
+- A **Listen in Sync** link straight into the web app (`?room=<id>`)
+
+Privacy & safety guardrails:
+
+- **One post per 10 seconds per room** — rapid-fire track changes can't spam your channel.
+- **Mentions are impossible** — embeds are sent with `allowed_mentions: { parse: [] }` and all track text is stripped of `@` symbols, so a song title like `@everyone remix` can never ping anyone.
+- **The webhook URL never leaves the relay's private storage** — it is not part of room state packets, `state.json`, or WebSocket broadcasts, and listeners cannot read it.
+- **Strict URL validation (SSRF prevention)** — only `https://discord.com/api/webhooks/...` and `https://discordapp.com/api/webhooks/...` URLs are accepted; anything else is rejected. Clearing the field disables webhook posts immediately.
+
+### Chat-Bot Endpoint: `!song` / `!next`
+
+The relay exposes a public, read-only endpoint for chat bots (Nightbot, StreamElements, Fossabot, Carl-bot, or anything else that can fetch a URL):
+
+```
+GET https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/next
+```
+
+- **Default (JSON):** `{ live, room, now_playing, up_next, queue_count, suggestion_count, join_url }` — cached 3 seconds at the edge, CORS enabled.
+- **`?format=text`:** a single plain-text line like `Now Playing: Song by Artist | Up Next: Another Song | Join: https://...` (newlines, control characters, and `@` symbols stripped) — perfect for command outputs.
+
+Example bot commands:
+
+| Bot | Command |
+| --- | --- |
+| **Nightbot** | `$(urlfetch https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/next?format=text)` |
+| **StreamElements** | Custom API command pointing at the same URL (`!song`, `!next`) |
+| **Fossabot / Carl-bot** | `$customapi[...]` / custom command with the text endpoint |
+
+### Host-Authenticated Queue API (Streamer.bot / SAMMI)
+
+Tools that can't hold a WebSocket — Streamer.bot actions, SAMMI decks, custom scripts — can add queue items over plain HTTP using the room's relay key (`sha256(<master secret>:relay)`, the same key the plugin authenticates with):
+
+```
+POST https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/queue
+Authorization: Bearer <relay-key>
+Content-Type: application/json
+
+{ "video_id": "dQw4w9WgXcQ", "title": "Track name", "artist": "Artist", "duration_s": 212 }
+```
+
+The relay validates the video id, enforces the 25-item queue cap and the host's max track length setting (same rules as in-app queue adds), then rebroadcasts the updated queue to every listener. Invalid or missing keys are rejected with `401`/`403`.
+
 ## v2.0 Highlights
 
 - **Synced Lyrics (LRCLIB):** when the host changes tracks, listeners fetch timestamped lyrics from [lrclib.net](https://lrclib.net) and a collapsible **Lyrics** card highlights the active line in time with playback. The card hides itself when a track has no lyrics; results are cached per track. OBS overlays can show the same thing by adding `&lyrics=1` to the overlay URL.
@@ -51,9 +103,16 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 
 By default, StreamSync uses a shared community relay (`https://streamsync-relay.streamsync-app.workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 5–10 minutes and avoids shared daily limits.
 
-### Free vs. Paid Cloudflare Plans
+### Choosing Your Relay Tier (Scaling Guide)
+
+| Setup | Cost | Best for | Request budget |
+| --- | --- | --- | --- |
+| **Shared community relay** (the default) | $0 | Friend groups & small streams | Shared free-tier pool — fine for everyday listening, but a very busy public event can exhaust it |
+| **Your own relay on Workers Free** | $0 | Mid-size streams & regular watch-parties | 100,000 requests/day on your own account (automatically uses HTTP polling if a room gets busy) |
+| **Workers Paid** (`RELAY_TIER=paid`) | $5/month | Large public streams & always-on rooms | 10M requests/month — keeps everyone on real-time WebSockets |
+
 - **Workers Free ($0/month):** Includes 100,000 requests/day and SQLite Durable Objects. Great for friend groups and small rooms (automatically uses HTTP polling if a room gets busy).
-- **Workers Paid ($5/month):** Includes 10M requests/month. Best for large streams and public rooms (keeps everyone on real-time WebSockets).
+- **Workers Paid ($5/month):** Includes 10M requests/month. Best for large streams and public rooms (keeps everyone on real-time WebSockets and raises per-socket rate limits). Set `RELAY_TIER=paid` (see the deploy steps below) to opt in.
 
 ### Option A: 1-Click Browser Deploy (No Coding or Terminal Needed)
 
@@ -181,6 +240,7 @@ passed with `--pear-token` or the `PEAR_API_TOKEN` / `PEAR_TOKEN` environment va
 - **Encrypted Remote Connections** — remote relays strictly require `https://` / `wss://` (plain `http://` is restricted to `localhost` / `127.0.0.1` for local development).
 - **Strict Embed & Payload Validation** — live stream embeds are restricted to official HTTPS domains (`twitch.tv`, `youtube.com`, `youtu.be`, `kick.com`), and all WebSocket/VOD JSON inputs are schema-validated.
 - **Abuse & Quota Protection** — per-connection rate limiting and host-authenticated moderation protect public rooms and keep free-tier relays within daily request limits.
+- **Private Webhooks, Never Broadcast (v2.2)** — Discord webhook URLs live only in the room Durable Object's private storage: they are never included in state packets, `state.json`, or WebSocket broadcasts. Incoming URLs must match a strict `https://discord.com/api/webhooks/...` allowlist (SSRF prevention), outgoing embeds disable mention parsing (`allowed_mentions: { parse: [] }`) with `@`-stripped track text, and the public `/room/:id/next` endpoint exposes only now-playing metadata — never credentials.
 
 ## Invite page / custom domain
 
