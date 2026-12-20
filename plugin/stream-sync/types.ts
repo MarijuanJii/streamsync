@@ -68,6 +68,8 @@ export interface StreamSyncConfig extends PluginConfig {
   followHostVolume: boolean;
   /** v1.6 host setting: optional live stream URL (Twitch/YouTube Live/Kick). */
   streamUrl: string;
+  /** v1.8 host setting: optional Discord invite link for the room's community. */
+  discordUrl: string;
 }
 
 export const defaultConfig: StreamSyncConfig = {
@@ -91,6 +93,7 @@ export const defaultConfig: StreamSyncConfig = {
   globalDuckShortcut: false,
   followHostVolume: false,
   streamUrl: '',
+  discordUrl: '',
 };
 
 /** Allowed Duck Audio volume multipliers (v1.5). */
@@ -169,6 +172,10 @@ export function normalizeConfig(
     followHostVolume: raw.followHostVolume === true,
     streamUrl:
       typeof raw.streamUrl === 'string' ? raw.streamUrl.trim().slice(0, 256) : '',
+    discordUrl:
+      typeof raw.discordUrl === 'string'
+        ? raw.discordUrl.trim().slice(0, 120)
+        : '',
   };
 }
 
@@ -315,6 +322,8 @@ export interface EngineStatus {
   minPluginVersion: string | null;
   error: string | null;
   inviteLink: string;
+  /** v1.8: optional Discord invite link published with the room state (host side). */
+  discordUrl: string;
 }
 
 export type DirectorySort = 'popular' | 'new';

@@ -11,7 +11,8 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 - **Live Emoji Reactions** — real-time floating reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`) broadcast across desktop and mobile listeners.
 - **OBS Browser Source Overlay** — zero-audio transparent broadcast widget (`overlay.html`) showing live cover art, progress, Up-Next track, and floating viewer reactions inside OBS.
 - **1-Click Discord Invites & Live Alerts** — copy formatted Discord markdown room invites and get browser **Notify when live** alerts when a room goes live.
-- **Live Stream & Chat Embeds** — watch Twitch, YouTube Live, or Kick streams (with toggleable chat) right alongside synced music, plus 1-tap **Random room** channel surfing.
+- **Live Stream & Chat Embeds** — watch Twitch, YouTube Live, or Kick streams (with toggleable chat) right alongside synced music, plus 1-tap **Random room** channel surfing. While a stream is embedded, web listeners also get one-tap **Watch on Twitch / YouTube / Kick** jump buttons and an inline cookie note for the embedded chat.
+- **Room Discord Invite Links** — hosts can publish an optional `discord.gg` invite link that shows up as a **Join Discord ↗** button in the web app's room actions.
 - **Opt-In Host Volume & Keybind Ducking** — hosts can sync volume or hit a configurable hotkey (`Ctrl+Shift+D`) to smoothly duck music while talking.
 - **VOD Soundtrack Replay** — record timestamped setlists during a stream and replay muted Twitch/YouTube VODs with the soundtrack synced in real time at [https://streamsync-web.streamsync-app.workers.dev/vod.html](https://streamsync-web.streamsync-app.workers.dev/vod.html).
 - **Web & Mobile PWA** — iOS, Android, and desktop browser listeners can join any room with zero setup at [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev).
@@ -108,7 +109,8 @@ Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Dire
      relay (or `http://127.0.0.1:8787` for local dev) in Settings if needed.
    - Hosts can toggle **Stream Mode** (applies a −2.5 s offset so listeners trail
      2.5 s behind the host's live position to match Discord/Twitch stream delay) and **List in public directory**
-     with a genre tag.
+     with a genre tag. Hosts can also paste an optional **Discord invite link**
+     (`https://discord.gg/...`), which web listeners see as a **Join Discord ↗** button.
 4. Invite others with **Copy Invite Link** — it produces
    `https://marijuanjii.github.io/streamsync/?room=<id>&relay=<origin>`, which opens the join page
    (`docs/index.html`) that hands off to Pear Desktop via a `pear://` deep link,

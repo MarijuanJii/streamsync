@@ -24,6 +24,7 @@ import {
   validDirectoryTag,
   validRoomId,
   validateDirectoryRelayUrl,
+  validateDiscordUrl,
   validateStreamUrl,
   type DirectoryEntry,
   type DirectoryPayload,
@@ -414,6 +415,10 @@ export class RoomDurableObject {
       stream_url: validateStreamUrl(
         host.stream_url !== undefined ? host.stream_url : prev?.stream_url,
       ),
+      // v1.8: optional Discord invite link; same sanitize-and-preserve rules.
+      discord_url: validateDiscordUrl(
+        host.discord_url !== undefined ? host.discord_url : prev?.discord_url,
+      ),
     };
   }
 
@@ -512,6 +517,7 @@ export class RoomDurableObject {
       host_volume: 1,
       ducking: false,
       stream_url: null,
+      discord_url: null,
     };
   }
 
@@ -625,6 +631,9 @@ export class RoomDurableObject {
     }
     if (body.stream_url !== undefined && typeof body.stream_url !== "string") {
       return jsonResponse({ error: "invalid_stream_url" }, 400);
+    }
+    if (body.discord_url !== undefined && typeof body.discord_url !== "string") {
+      return jsonResponse({ error: "invalid_discord_url" }, 400);
     }
 
     // An idle publish clears the collaborative Up-Next Queue (v1.4).

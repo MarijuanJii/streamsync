@@ -775,6 +775,8 @@ class SyncEngine {
         this.room || this.config.room,
         this.relayOrigin || this.config.relay,
       ),
+      // v1.8: Discord invite link the host publishes with the room state.
+      discordUrl: this.config.discordUrl.trim().slice(0, 120),
     };
   }
 
@@ -1430,6 +1432,9 @@ class SyncEngine {
     // v1.6: always publish the live stream URL (empty string clears it);
     // the relay sanitizes with validateStreamUrl before storing.
     body.stream_url = this.config.streamUrl.trim().slice(0, 256);
+    // v1.8: always publish the Discord invite link (empty string clears it);
+    // the relay sanitizes with validateDiscordUrl before storing.
+    body.discord_url = this.config.discordUrl.trim().slice(0, 120);
     return body;
   }
 
@@ -2725,6 +2730,7 @@ function idleStatus(config: StreamSyncConfig): EngineStatus {
     minPluginVersion: null,
     error: null,
     inviteLink: buildInviteLink(config.room, config.relay),
+    discordUrl: config.discordUrl.trim().slice(0, 120),
   };
 }
 
@@ -2792,7 +2798,8 @@ function configsEqual(a: StreamSyncConfig, b: StreamSyncConfig): boolean {
     a.maxQueueDurationS === b.maxQueueDurationS &&
     a.syncHostVolume === b.syncHostVolume &&
     a.duckLevel === b.duckLevel &&
-    a.streamUrl === b.streamUrl
+    a.streamUrl === b.streamUrl &&
+    a.discordUrl === b.discordUrl
   );
 }
 

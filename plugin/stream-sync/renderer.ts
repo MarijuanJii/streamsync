@@ -185,6 +185,7 @@ interface PanelUI {
   autoPlayQueue: HTMLInputElement;
   syncHostVolume: HTMLInputElement;
   streamUrlInput: HTMLInputElement;
+  discordUrlInput: HTMLInputElement;
   duckLevelSelect: HTMLSelectElement;
   duckShortcutInput: HTMLInputElement;
   globalDuckShortcut: HTMLInputElement;
@@ -1036,6 +1037,8 @@ function syncConfigUI(): void {
   ui.syncHostVolume.checked = config.syncHostVolume;
   if (document.activeElement !== ui.streamUrlInput)
     ui.streamUrlInput.value = config.streamUrl;
+  if (document.activeElement !== ui.discordUrlInput)
+    ui.discordUrlInput.value = config.discordUrl;
   ui.duckLevelSelect.value = String(config.duckLevel);
   if (document.activeElement !== ui.duckShortcutInput)
     ui.duckShortcutInput.value = config.duckShortcut;
@@ -1978,6 +1981,10 @@ function createPanel(): void {
             <input type="text" data-el="streamUrlInput" placeholder="https://www.twitch.tv/yourchannel" spellcheck="false" autocomplete="off" maxlength="256" />
           </label>
           <div class="ss-hint">Listeners can watch your stream alongside the synced music. Enable Stream Mode (-2.5s offset) so the music aligns with broadcast latency.</div>
+          <label class="ss-field ss-inline-field"><span>Discord invite link (optional)</span>
+            <input type="text" data-el="discordUrlInput" placeholder="https://discord.gg/..." spellcheck="false" autocomplete="off" maxlength="120" />
+          </label>
+          <div class="ss-hint">Listeners get a "Join Discord" button in the web app. Must be a discord.gg or discord.com/invite link.</div>
           <label class="ss-field ss-inline-field"><span>Duck level</span>
             <select data-el="duckLevelSelect">
               <option value="0.1">10%</option>
@@ -2127,6 +2134,10 @@ function createPanel(): void {
     streamUrlInput: requireEl<HTMLInputElement>(
       root,
       '[data-el="streamUrlInput"]',
+    ),
+    discordUrlInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="discordUrlInput"]',
     ),
     duckLevelSelect: requireEl<HTMLSelectElement>(
       root,
@@ -2304,6 +2315,9 @@ function createPanel(): void {
   });
   ui.streamUrlInput.addEventListener('change', () => {
     updateConfig({ streamUrl: ui?.streamUrlInput.value ?? '' });
+  });
+  ui.discordUrlInput.addEventListener('change', () => {
+    updateConfig({ discordUrl: ui?.discordUrlInput.value ?? '' });
   });
   ui.listed.addEventListener('change', () => {
     updateConfig({ listed: ui?.listed.checked ?? false });

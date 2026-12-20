@@ -935,6 +935,21 @@ details .relay-body { padding: 2px 12px 12px; }
   border: 0;
 }
 
+/* v1.8: inline cookie note shown over the embedded chat while it is open. */
+.stream-chat-cookie-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+}
+
 .stream-chat-row { margin-top: 10px; }
 
 .stream-kick-chat {

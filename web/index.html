@@ -44,6 +44,12 @@
         </div>
         <div class="room-actions">
           <button id="btn-stream-open" class="btn btn-ghost" type="button" title="Watch the host's live stream alongside the synced music">📺 Stream</button>
+          <!-- v1.8: shown only while a supported stream is embedded, per platform -->
+          <a id="btn-watch-twitch" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch ↗</a>
+          <a id="btn-watch-youtube" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch on YouTube ↗</a>
+          <a id="btn-watch-kick" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch on Kick ↗</a>
+          <!-- v1.8: shown when the host publishes a Discord invite link -->
+          <a id="btn-join-discord" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Join Discord ↗</a>
           <button id="btn-room-random" class="btn btn-ghost" type="button">Random room</button>
           <button id="btn-copy-discord" class="btn btn-ghost" type="button" title="Copy a ready-to-paste Discord message for this room">📋 Discord</button>
           <label class="notify-toggle" title="Get a browser notification when this room goes live (saved per room)">
@@ -75,7 +81,7 @@
           <div id="stream-mobile-banner" class="banner banner-warn stream-mobile-banner" hidden></div>
           <div id="stream-embed-wrap" class="stream-embed-wrap" hidden>
             <div class="stream-video-shell"><iframe id="stream-video" title="Live stream video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
-            <div id="stream-chat-wrap" class="stream-chat-wrap" hidden><iframe id="stream-chat" title="Live stream chat" allow="autoplay; fullscreen" loading="lazy"></iframe></div>
+            <div id="stream-chat-wrap" class="stream-chat-wrap" hidden><iframe id="stream-chat" title="Live stream chat" allow="autoplay; fullscreen" loading="lazy"></iframe><div id="stream-chat-cookie-hint" class="stream-chat-cookie-hint">Embedded chat requires third-party cookies — if you appear logged out, tap the Watch on Twitch/YouTube/Kick button above.</div></div>
           </div>
           <label id="stream-chat-row" class="follow-toggle stream-chat-row" for="chk-stream-chat" hidden>
             <input id="chk-stream-chat" type="checkbox">

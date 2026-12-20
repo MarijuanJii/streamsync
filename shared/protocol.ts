@@ -104,6 +104,8 @@ export interface RoomStatePacket {
   ducking?: boolean;
   /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
   stream_url?: string | null;
+  /** v1.8: optional Discord invite link (discord.gg / discord.com/invite/…) for the room's community. */
+  discord_url?: string | null;
 }
 
 /** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
@@ -130,6 +132,8 @@ export interface HostStatePublish {
   ducking?: boolean;
   /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
   stream_url?: string;
+  /** v1.8: optional Discord invite link for the room's community. */
+  discord_url?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -405,6 +409,43 @@ export function validateStreamUrl(value: unknown): string | null {
 
 export function isValidStreamUrl(value: unknown): boolean {
   return validateStreamUrl(value) !== null;
+}
+
+/** Hosts allowed in a room's `discord_url` (community invite link, v1.8). */
+export const DISCORD_URL_HOSTS = [
+  "discord.gg",
+  "discord.com",
+] as const;
+
+/** Max length of a `discord_url` value. */
+export const DISCORD_URL_MAX_LEN = 120;
+
+/**
+ * Validate an optional room `discord_url`: must be a plain https:// URL (no
+ * credentials) whose host is discord.gg or discord.com with a path starting
+ * `/invite/`, at most 120 chars. Returns the trimmed URL or null when
+ * invalid/empty.
+ */
+export function validateDiscordUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > DISCORD_URL_MAX_LEN) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  const host = url.hostname.toLowerCase();
+  if (!(DISCORD_URL_HOSTS as readonly string[]).includes(host)) return null;
+  if (!url.pathname.startsWith("/invite/")) return null;
+  return trimmed;
+}
+
+export function isValidDiscordUrl(value: unknown): boolean {
+  return validateDiscordUrl(value) !== null;
 }
 
 /** `https://<host>` (the bare-origin base used as `poll_url` in packets). */

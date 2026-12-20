@@ -246,6 +246,10 @@ const el = {
   quotaWarning: $("quota-warning"),
   quotaDismiss: $("quota-dismiss"),
   btnRoomRandom: $("btn-room-random"),
+  btnJoinDiscord: $("btn-join-discord"),
+  btnWatchTwitch: $("btn-watch-twitch"),
+  btnWatchYoutube: $("btn-watch-youtube"),
+  btnWatchKick: $("btn-watch-kick"),
   btnShare: $("btn-share"),
   btnCopyDiscord: $("btn-copy-discord"),
   btnCopyOverlay: $("btn-copy-overlay"),
@@ -552,6 +556,9 @@ function applyStatePacket(p) {
   // v1.5: ducking badge + opt-in host-volume following.
   el.duckBadge.hidden = p.ducking !== true;
 
+  // v1.8: Discord invite link — show "Join Discord" only for valid links.
+  applyDiscordUrl(p);
+
   // v1.6: live stream embed — auto-show when the host publishes a URL.
   const streamUrl = typeof p.stream_url === "string" && p.stream_url ? p.stream_url : null;
   if (streamUrl !== app.appliedStreamUrl) {
@@ -629,6 +636,62 @@ const STREAM_HOSTS = new Set([
   "kick.com", "www.kick.com",
 ]);
 
+/** v1.8: validate a host-published Discord invite link (mirrors the relay). */
+function validateDiscordUrl(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || trimmed.length > 120) return null;
+  let u;
+  try {
+    u = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const host = u.hostname.toLowerCase();
+  if (host !== "discord.gg" && host !== "discord.com") return null;
+  if (!u.pathname.startsWith("/invite/")) return null;
+  return trimmed;
+}
+
+/** v1.8: show the Join Discord button when the packet carries a valid link. */
+function applyDiscordUrl(p) {
+  const url = validateDiscordUrl(p && p.discord_url);
+  if (url) {
+    el.btnJoinDiscord.href = url;
+    el.btnJoinDiscord.hidden = false;
+  } else {
+    el.btnJoinDiscord.href = "#";
+    el.btnJoinDiscord.hidden = true;
+  }
+}
+
+/** v1.8: canonical "watch on <platform>" URL for the currently embedded stream. */
+function jumpUrlFor(parsed) {
+  if (!parsed) return null;
+  if (parsed.kind === "twitch") return "https://twitch.tv/" + encodeURIComponent(parsed.value);
+  if (parsed.kind === "youtube") return "https://www.youtube.com/watch?v=" + encodeURIComponent(parsed.value);
+  if (parsed.kind === "kick") return "https://kick.com/" + encodeURIComponent(parsed.value);
+  return null;
+}
+
+/** v1.8: show exactly one platform jump button matching the active stream. */
+function updateJumpButtons() {
+  const url = jumpUrlFor(app.streamParsed);
+  const kind = app.streamParsed ? app.streamParsed.kind : null;
+  el.btnWatchTwitch.hidden = !(kind === "twitch" && url);
+  el.btnWatchYoutube.hidden = !(kind === "youtube" && url);
+  el.btnWatchKick.hidden = !(kind === "kick" && url);
+  if (url) {
+    el.btnWatchTwitch.href = url;
+    el.btnWatchYoutube.href = url;
+    el.btnWatchKick.href = url;
+  } else {
+    el.btnWatchTwitch.href = "#";
+    el.btnWatchYoutube.href = "#";
+    el.btnWatchKick.href = "#";
+  }
+}
+
 /** Parse a supported https stream URL into { kind, value } or null. */
 function parseStreamUrl(raw) {
   let u;
@@ -705,6 +768,7 @@ function loadStream(raw, override) {
   el.streamMsg.textContent = "";
   el.streamCard.hidden = false;
   setStreamBodyVisible(true);
+  updateJumpButtons();
   maybeShowMobileBanner();
   return true;
 }
@@ -744,6 +808,7 @@ function resetStreamUI() {
   app.appliedStreamUrl = null;
   app.streamOverride = false;
   el.streamCard.hidden = true;
+  updateJumpButtons();
   el.streamVideo.src = "about:blank";
   el.streamChat.src = "about:blank";
   el.streamEmbedWrap.hidden = true;
@@ -1240,6 +1305,7 @@ function enterRoom(room, relayOrigin) {
   el.queueMsg.className = "hint";
   el.queueMsg.textContent = "";
   resetStreamUI();
+  el.btnJoinDiscord.hidden = true; // v1.8: re-shown by applyDiscordUrl on the first packet
   el.chkNotifyLive.checked = notifyEnabledFor(room); // v1.7 per-room toggle state
 
   const url = new URL(location.href);
@@ -1269,6 +1335,7 @@ function leaveRoom() {
   app.prevRoomStatus = null;
   stopVolumeRamp();
   resetStreamUI();
+  el.btnJoinDiscord.hidden = true; // v1.8
   el.duckBadge.hidden = true;
   if (app.player && app.ytReady) {
     try { app.player.stopVideo(); } catch { /* ignore */ }
