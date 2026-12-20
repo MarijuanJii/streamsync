@@ -40,69 +40,6 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 - **Desktop Browsers (Firefox / Chrome / Edge / Brave):** All desktop browsers support full concurrent dual audio (stream embed + synced music + Discord) natively. **Firefox** is best for background sync while gaming because it does not aggressively throttle background timers (right-click the tab → **Pin Tab**, or optionally use the [PWAsForFirefox](https://github.com/filips123/PWAsForFirefox) extension for a standalone window). In **Chrome, Edge, or Brave**, click the **Install** icon in the address bar for a standalone window and keep it unminimized or enable **Keep Screen Awake** to avoid background-tab throttling.
 - **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, **Session Track History** with copyable tracklist, **Open in Pear Desktop ↗** deep link, audio-health resume pill, **VOD Soundtrack Replay** (`vod.html`), and the v2.0 extras below.
 
-## v2.2 Highlights
-
-### Private Discord Webhooks
-
-Hosts can paste a Discord webhook URL into **Host Settings → Discord Webhook URL (optional)** (create one in your server via *Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL*). When the live host changes tracks, StreamSync posts a **🎵 Now Playing** embed to your Discord with:
-
-- The track title and artist
-- The YouTube album thumbnail
-- Your room's accent color as the embed color
-- A **Listen in Sync** link straight into the web app (`?room=<id>`)
-
-Privacy & safety guardrails:
-
-- **One post per 10 seconds per room** — rapid-fire track changes can't spam your channel.
-- **Mentions are impossible** — embeds are sent with `allowed_mentions: { parse: [] }` and all track text is stripped of `@` symbols, so a song title like `@everyone remix` can never ping anyone.
-- **The webhook URL never leaves the relay's private storage** — it is not part of room state packets, `state.json`, or WebSocket broadcasts, and listeners cannot read it.
-- **Strict URL validation (SSRF prevention)** — only `https://discord.com/api/webhooks/...` and `https://discordapp.com/api/webhooks/...` URLs are accepted; anything else is rejected. Clearing the field disables webhook posts immediately.
-
-### Chat-Bot Endpoint: `!song` / `!next`
-
-The relay exposes a public, read-only endpoint for chat bots (Nightbot, StreamElements, Fossabot, Carl-bot, or anything else that can fetch a URL):
-
-```
-GET https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/next
-```
-
-- **Default (JSON):** `{ live, room, now_playing, up_next, queue_count, suggestion_count, join_url }` — cached 3 seconds at the edge, CORS enabled.
-- **`?format=text`:** a single plain-text line like `Now Playing: Song by Artist | Up Next: Another Song | Join: https://...` (newlines, control characters, and `@` symbols stripped) — perfect for command outputs.
-
-Example bot commands:
-
-| Bot | Command |
-| --- | --- |
-| **Nightbot** | `$(urlfetch https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/next?format=text)` |
-| **StreamElements** | Custom API command pointing at the same URL (`!song`, `!next`) |
-| **Fossabot / Carl-bot** | `$customapi[...]` / custom command with the text endpoint |
-
-### Host-Authenticated Queue API (Streamer.bot / SAMMI)
-
-Tools that can't hold a WebSocket — Streamer.bot actions, SAMMI decks, custom scripts — can add queue items over plain HTTP using the room's relay key (`sha256(<master secret>:relay)`, the same key the plugin authenticates with):
-
-```
-POST https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/queue
-Authorization: Bearer <relay-key>
-Content-Type: application/json
-
-{ "video_id": "dQw4w9WgXcQ", "title": "Track name", "artist": "Artist", "duration_s": 212 }
-```
-
-The relay validates the video id, enforces the 25-item queue cap and the host's max track length setting (same rules as in-app queue adds), then rebroadcasts the updated queue to every listener. Invalid or missing keys are rejected with `401`/`403`.
-
-## v2.0 Highlights
-
-- **Synced Lyrics (LRCLIB):** when the host changes tracks, listeners fetch timestamped lyrics from [lrclib.net](https://lrclib.net) and a collapsible **Lyrics** card highlights the active line in time with playback. The card hides itself when a track has no lyrics; results are cached per track. OBS overlays can show the same thing by adding `&lyrics=1` to the overlay URL.
-- **Focus Mode:** the **Focus** button (in the room actions row) hides the queue, suggestions, stream embed, session history, and volume controls — leaving just Now Playing, status pills, Mute/Snap, and floating reactions. Your choice is remembered on the device.
-- **Keyboard Shortcuts** (listener side, ignored while typing in a field):
-  - `M` — mute/unmute playback
-  - `S` — snap back to the host's position
-  - `1`–`9` — send the nine emoji reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`, in order)
-- **Room Accent Color:** hosts can set an optional hex accent color (e.g. `#ff6b6b`) in queue settings; it tints the room UI for every listener and the OBS overlay. Clearing the field restores the default theme.
-- **Sender Mute:** click a queue item's "added by" badge to locally mute that sender — their floating reactions stop appearing for you (stored per-device, never broadcast).
-- **Bulk Queue Import (host):** in Host Queue Settings, open **Bulk import** and paste up to 25 YouTube / YouTube Music URLs or `Artist - Title` lines; each line is resolved and added to the queue. Spotify playlists can be converted to YouTube links first with free tools like [TuneMyMusic](https://www.tunemymusic.com) or [Soundiiz](https://soundiiz.com).
-
 ## Self-Hosting Your Own Cloudflare Relay (Beginner-Friendly Guide)
 
 By default, StreamSync uses a shared community relay (`https://streamsync-relay.streamsync-app.workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 5–10 minutes and avoids shared daily limits.
@@ -170,6 +107,69 @@ Wrangler automatically provisions the SQLite Durable Objects (`RoomDurableObject
 
 #### 5. Connect StreamSync
 Copy your new `*.workers.dev` URL and paste it into **Relay origin** (and **Directory relay**) inside the StreamSync panel. Any invite link you copy will now automatically use your private relay!
+
+## v2.2 Highlights
+
+### Private Discord Webhooks
+
+Hosts can paste a Discord webhook URL into **Host Settings → Discord Webhook URL (optional)** (create one in your server via *Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL*). When the live host changes tracks, StreamSync posts a **🎵 Now Playing** embed to your Discord with:
+
+- The track title and artist
+- The YouTube album thumbnail
+- Your room's accent color as the embed color
+- A **Listen in Sync** link straight into the web app (`?room=<id>`)
+
+Privacy & safety guardrails:
+
+- **One post per 10 seconds per room** — rapid-fire track changes can't spam your channel.
+- **Mentions are impossible** — embeds are sent with `allowed_mentions: { parse: [] }` and all track text is stripped of `@` symbols, so a song title like `@everyone remix` can never ping anyone.
+- **The webhook URL never leaves the relay's private storage** — it is not part of room state packets, `state.json`, or WebSocket broadcasts, and listeners cannot read it.
+- **Strict URL validation (SSRF prevention)** — only `https://discord.com/api/webhooks/...` and `https://discordapp.com/api/webhooks/...` URLs are accepted; anything else is rejected. Clearing the field disables webhook posts immediately.
+
+### Chat-Bot Endpoint: `!song` / `!next`
+
+The relay exposes a public, read-only endpoint for chat bots (Nightbot, StreamElements, Fossabot, Carl-bot, or anything else that can fetch a URL):
+
+```
+GET https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/next
+```
+
+- **Default (JSON):** `{ live, room, now_playing, up_next, queue_count, suggestion_count, join_url }` — cached 3 seconds at the edge, CORS enabled.
+- **`?format=text`:** a single plain-text line like `Now Playing: Song by Artist | Up Next: Another Song | Join: https://...` (newlines, control characters, and `@` symbols stripped) — perfect for command outputs.
+
+Example bot commands:
+
+| Bot | Command |
+| --- | --- |
+| **Nightbot** | `$(urlfetch https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/next?format=text)` |
+| **StreamElements** | Custom API command pointing at the same URL (`!song`, `!next`) |
+| **Fossabot / Carl-bot** | `$customapi[...]` / custom command with the text endpoint |
+
+### Host-Authenticated Queue API (Streamer.bot / SAMMI)
+
+Tools that can't hold a WebSocket — Streamer.bot actions, SAMMI decks, custom scripts — can add queue items over plain HTTP using the room's relay key (`sha256(<master secret>:relay)`, the same key the plugin authenticates with):
+
+```
+POST https://streamsync-relay.streamsync-app.workers.dev/room/<room-id>/queue
+Authorization: Bearer <relay-key>
+Content-Type: application/json
+
+{ "video_id": "dQw4w9WgXcQ", "title": "Track name", "artist": "Artist", "duration_s": 212 }
+```
+
+The relay validates the video id, enforces the 25-item queue cap and the host's max track length setting (same rules as in-app queue adds), then rebroadcasts the updated queue to every listener. Invalid or missing keys are rejected with `401`/`403`.
+
+## v2.0 Highlights
+
+- **Synced Lyrics (LRCLIB):** when the host changes tracks, listeners fetch timestamped lyrics from [lrclib.net](https://lrclib.net) and a collapsible **Lyrics** card highlights the active line in time with playback. The card hides itself when a track has no lyrics; results are cached per track. OBS overlays can show the same thing by adding `&lyrics=1` to the overlay URL.
+- **Focus Mode:** the **Focus** button (in the room actions row) hides the queue, suggestions, stream embed, session history, and volume controls — leaving just Now Playing, status pills, Mute/Snap, and floating reactions. Your choice is remembered on the device.
+- **Keyboard Shortcuts** (listener side, ignored while typing in a field):
+  - `M` — mute/unmute playback
+  - `S` — snap back to the host's position
+  - `1`–`9` — send the nine emoji reactions (`🔥 ❤️ 💀 😭 😂 🫡 🤯 💃 🎶`, in order)
+- **Room Accent Color:** hosts can set an optional hex accent color (e.g. `#ff6b6b`) in queue settings; it tints the room UI for every listener and the OBS overlay. Clearing the field restores the default theme.
+- **Sender Mute:** click a queue item's "added by" badge to locally mute that sender — their floating reactions stop appearing for you (stored per-device, never broadcast).
+- **Bulk Queue Import (host):** in Host Queue Settings, open **Bulk import** and paste up to 25 YouTube / YouTube Music URLs or `Artist - Title` lines; each line is resolved and added to the queue. Spotify playlists can be converted to YouTube links first with free tools like [TuneMyMusic](https://www.tunemymusic.com) or [Soundiiz](https://soundiiz.com).
 
 ## Repository layout
 
