@@ -943,7 +943,7 @@
 }
 
 .stream-sync-panel .ss-now-progress-fill { border-radius: 999px; }
-.stream-sync-panel .ss-seek-tip {
+.ss-seek-tip {
   position: fixed;
   bottom: auto;
   transform: translateX(-50%);

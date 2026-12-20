@@ -1949,7 +1949,7 @@ function createPanel(): void {
           <div class="ss-now-meta">
             <div class="ss-now-title" data-el="npTitle"></div>
             <div class="ss-now-artist" data-el="npArtist"></div>
-            <div class="ss-now-progress" data-el="npProgressBar"><div class="ss-now-progress-fill" data-el="npProgressFill"></div><span class="ss-seek-tip" data-el="npSeekTip">0:00</span></div>
+            <div class="ss-now-progress" data-el="npProgressBar"><div class="ss-now-progress-fill" data-el="npProgressFill"></div></div>
             <div class="ss-now-time" data-el="npTime">0:00</div>
           </div>
         </div>
@@ -2216,7 +2216,7 @@ function createPanel(): void {
     npBadge: requireEl<HTMLElement>(root, '[data-el="npBadge"]'),
     npProgressBar: requireEl<HTMLElement>(root, '[data-el="npProgressBar"]'),
     npProgressFill: requireEl<HTMLElement>(root, '[data-el="npProgressFill"]'),
-    npSeekTip: requireEl<HTMLElement>(root, '[data-el="npSeekTip"]'),
+    npSeekTip: (() => { const tip = document.createElement('div'); tip.className = 'ss-seek-tip'; document.body.appendChild(tip); return tip; })(),
     npTime: requireEl<HTMLElement>(root, '[data-el="npTime"]'),
     npPlayPause: requireEl<HTMLButtonElement>(root, '[data-el="npPlayPause"]'),
     npMute: requireEl<HTMLButtonElement>(root, '[data-el="npMute"]'),
@@ -2396,7 +2396,14 @@ function createPanel(): void {
     const rect = ui.npProgressBar.getBoundingClientRect();
     ui.npSeekTip.textContent = formatClock(res.target);
     ui.npSeekTip.style.left = `${Math.round(e.clientX)}px`;
-    ui.npSeekTip.style.top = `${Math.round(rect.top - 24)}px`;
+    ui.npSeekTip.style.top = `${Math.round(rect.top - 26)}px`;
+    ui.npSeekTip.style.opacity = '1';
+    ui.npTime.textContent = `${formatClock(nowPlayingPos(status?.nowPlaying ?? null))} / ${formatClock(res.duration)}  →  ${formatClock(res.target)}`;
+  });
+  ui.npProgressBar.addEventListener('mouseleave', () => {
+    if (!ui) return;
+    ui.npSeekTip.style.opacity = '0';
+    updateNowProgress();
   });
   ui.npProgressBar.addEventListener('click', (e) => {
     const res = calcSeekTarget(e.clientX);
