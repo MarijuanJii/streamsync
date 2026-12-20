@@ -35,8 +35,8 @@ small Cloudflare Workers relay, with drift correction so long sessions stay in s
 No installation required—friends without Pear Desktop or listeners on iPhone, iPad, or Android can join any public or private room directly in their browser or install StreamSync as an app:
 
 - **Open the Web App:** [https://streamsync-web.streamsync-app.workers.dev](https://streamsync-web.streamsync-app.workers.dev)
-- **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**.
-- **Install on Android (Chrome / Firefox):** Open the link above, tap **⋮**, and choose **Install app** (or **More → Add app to Home screen** on Firefox).
+- **Install on iOS (Safari):** Open the link above, tap **Share**, and choose **Add to Home Screen**. *(Note: iOS Safari allows only one active audio source at a time, so stream embeds auto-mute on iOS — use **Join Discord ↗** to open the native Discord app for voice + music together.)*
+- **Install on Android (Chrome / Firefox):** Open the link above, tap **⋮**, and choose **Install app** (or **More → Add app to Home screen** on Firefox — Firefox on Android also supports concurrent dual audio for watching embedded streams alongside synced music).
 - **Features:** Shared Public Directory with genre filtering and **Join Random**, direct Room ID & invite-link auto-join, RTT clock sync + three-tier drift correction, lock-screen Media Session metadata, **Keep Screen Awake** toggle, live **Emoji Reactions**, **Up-Next Queue** voting, **Track Suggestions**, **Notify when live** alerts, **Copy for Discord** invites, **Session Track History** with copyable tracklist, **Open in Pear Desktop ↗** deep link, audio-health resume pill, **VOD Soundtrack Replay** (`vod.html`), and the v2.0 extras below.
 
 ## v2.2 Highlights
