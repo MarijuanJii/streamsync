@@ -2393,8 +2393,10 @@ function createPanel(): void {
   ui.npProgressBar.addEventListener('mousemove', (e) => {
     const res = calcSeekTarget(e.clientX);
     if (!res || !ui) return;
+    const rect = ui.npProgressBar.getBoundingClientRect();
     ui.npSeekTip.textContent = formatClock(res.target);
-    ui.npSeekTip.style.left = `${(res.ratio * 100).toFixed(1)}%`;
+    ui.npSeekTip.style.left = `${Math.round(e.clientX)}px`;
+    ui.npSeekTip.style.top = `${Math.round(rect.top - 24)}px`;
   });
   ui.npProgressBar.addEventListener('click', (e) => {
     const res = calcSeekTarget(e.clientX);
