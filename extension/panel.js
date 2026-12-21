@@ -695,6 +695,11 @@ function bindNowPlaying() {
     if (res && res.error) flashStatus($('np-feedback'), String(res.error), true);
     else flashStatus($('np-feedback'), 'Switched to the YouTube Music tab — press Play there once.');
   });
+
+  $('np-retry-play').addEventListener('click', () => {
+    send('streamsync:panelRemote', { actions: [{ type: 'play' }] });
+    flashStatus($('np-feedback'), 'Retry sent — playback resumes as soon as the player accepts it.');
+  });
 }
 
 /* ---------- reactions ---------- */

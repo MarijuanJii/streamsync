@@ -175,10 +175,15 @@
       </div>
     </div>
 
-    <!-- v2.0: synced lyrics from LRCLIB (hidden until a track with lyrics plays) -->
+    <!-- v2.0: synced lyrics from LRCLIB + search fallback (card shows for any
+         loaded track; the body only appears when synced .lrc lines exist) -->
     <details id="lyrics-card" class="card lyrics-card" hidden>
       <summary>Lyrics</summary>
       <div id="lyrics-body" class="lyrics-body" aria-live="off"></div>
+      <p id="lyrics-search" class="hint">Find Lyrics:
+        <a id="lyrics-genius" href="https://genius.com/search" target="_blank" rel="noopener noreferrer">Genius ↗</a> ·
+        <a id="lyrics-web" href="https://duckduckgo.com/" target="_blank" rel="noopener noreferrer">Web ↗</a>
+      </p>
     </details>
 
     <div id="suggest-card" class="card suggest-card" hidden>

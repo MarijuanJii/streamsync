@@ -309,6 +309,8 @@ const el = {
   btnFocus: $("btn-focus"),
   lyricsCard: $("lyrics-card"),
   lyricsBody: $("lyrics-body"),
+  lyricsGenius: $("lyrics-genius"),
+  lyricsWeb: $("lyrics-web"),
 };
 
 const app = {
@@ -634,6 +636,16 @@ function applyStatePacket(p) {
     }
   }
   applyHostVolume(p);
+
+  // v2.0 lyrics card: visible whenever a track is loaded — even when LRCLIB has
+  // no synced lines, the "Find Lyrics" search row stays available as a fallback.
+  // Only #lyrics-body is hidden for tracks without .lrc data (see renderLyrics).
+  if (p.video_id) {
+    el.lyricsCard.hidden = false;
+    updateLyricsSearchLinks(p);
+  } else {
+    el.lyricsCard.hidden = true; // no track loaded
+  }
 
   // Player sync.
   if (p.video_id && (p.video_id !== app.currentVideoId || becameLive)) {
@@ -2014,13 +2026,13 @@ function loadLyricsFor(p) {
   });
 }
 
-/** Render parsed lyrics into the collapsible card; hide it when empty. */
+/** Render parsed lyrics into the collapsible card; hide only the body when empty. */
 function renderLyrics(lines) {
   app.lyricsLines = Array.isArray(lines) ? lines : [];
   app.activeLyricsIdx = -1;
   el.lyricsBody.textContent = ""; // textContent-only rendering (no innerHTML)
   if (!app.lyricsLines.length) {
-    el.lyricsCard.hidden = true;
+    el.lyricsBody.hidden = true; // no synced .lrc lines — keep the card + search row visible
     return;
   }
   for (const line of app.lyricsLines) {
@@ -2029,7 +2041,17 @@ function renderLyrics(lines) {
     div.textContent = line.text || "\u00A0"; // keep height for instrumental gaps
     el.lyricsBody.appendChild(div);
   }
-  el.lyricsCard.hidden = false;
+  el.lyricsBody.hidden = false;
+}
+
+/** Point the "Find Lyrics" fallback links at the current track. */
+function updateLyricsSearchLinks(p) {
+  const query = encodeURIComponent(
+    [p && p.artist, p && p.title].filter(Boolean).join(" "),
+  );
+  if (!query) return;
+  el.lyricsGenius.href = `https://genius.com/search?q=${query}`;
+  el.lyricsWeb.href = `https://duckduckgo.com/?q=${query}%20lyrics`;
 }
 
 /** Highlight the lyrics line matching playback position `pos` (seconds). */

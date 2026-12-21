@@ -415,3 +415,6 @@ body.setup-open > *:not(.setup-overlay) { filter: blur(5px); pointer-events: non
 #np-lyrics-search { margin: 6px 0 0; }
 #np-lyrics-search a { color: var(--accent-hover); text-decoration: none; }
 #np-lyrics-search a:hover { text-decoration: underline; }
+
+.lyrics-search { font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+.lyrics-search a { color: var(--accent); }

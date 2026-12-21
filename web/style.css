@@ -1074,6 +1074,8 @@ details .relay-body { padding: 2px 12px 12px; }
   font-weight: 700;
   background: rgba(124, 108, 255, 0.10);
 }
+#lyrics-search a { color: var(--accent-strong); text-decoration: none; }
+#lyrics-search a:hover { text-decoration: underline; }
 
 /* Clickable "added by" sender badge — local per-user mute (v2.0) */
 .queue-sender {

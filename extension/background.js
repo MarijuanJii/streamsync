@@ -386,7 +386,7 @@ function localPosNow(now) {
   if (!lastSnapshot) return null;
   const s = lastSnapshot;
   if (s.paused || !Number.isFinite(s.pos)) return Number.isFinite(s.pos) ? s.pos : null;
-  const elapsed = Math.max(0, now - s.at);
+  const elapsed = Number.isFinite(s.at) ? Math.max(0, now - s.at) : 0;
   return s.pos + (elapsed / 1000) * (Number.isFinite(s.rate) && s.rate > 0 ? s.rate : 1);
 }
 
@@ -971,11 +971,19 @@ function connectWs() {
     } catch {
       return;
     }
-    if (!parsed || typeof parsed.type !== 'string') return;
-    if (parsed.type === 'state' || parsed.type === 'packet') {
+    if (!parsed || typeof parsed !== 'object') return;
+    // Relay broadcasts raw RoomStatePacket objects (with `v` / `status` / `video_id` and no `type`).
+    if (
+      parsed.type === 'state' ||
+      parsed.type === 'packet' ||
+      typeof parsed.video_id === 'string' ||
+      typeof parsed.status === 'string' ||
+      typeof parsed.seq === 'number'
+    ) {
       handlePacket(parsed);
       return;
     }
+    if (typeof parsed.type !== 'string') return;
     if (parsed.type === 'pong') {
       const rtt = Date.now() - (parsed.t0 || Date.now());
       clockOffsetMs = (parsed.server_stamp || Date.now()) - (Date.now() - rtt / 2);
@@ -1309,7 +1317,10 @@ async function listenerTick() {
       resetNudge();
       dispatchRemote({
         actions: [
-          { type: 'load', videoId: packet.video_id, startSeconds: Math.max(0, packet.is_playing ? target : packet.pos) },
+          // Carry the host's play state on the load itself: content.js keeps
+          // retrying the seek+play for up to 12s after a track change, and it
+          // must not resume playback when the host is paused on this track.
+          { type: 'load', videoId: packet.video_id, startSeconds: Math.max(0, packet.is_playing ? target : packet.pos), play: packet.is_playing !== false },
           { type: 'rate', rate: 1 },
           packet.is_playing === false ? { type: 'pause' } : { type: 'play' },
         ],
@@ -1343,7 +1354,6 @@ async function listenerTick() {
       return;
     }
 
-    if (!clockSynced) { emitStatus(); return; }
     const actions = computeDriftActions(packet, Date.now());
     if (actions.length > 0) dispatchRemote({ actions });
     emitStatus();
@@ -1715,7 +1725,7 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
 
     case 'streamsync:snapshot': {
       // content.js pushes a player snapshot.
-      lastSnapshot = msg.snapshot;
+      lastSnapshot = msg.snapshot ? { ...msg.snapshot, at: Date.now() } : null;
       if (msg.snapshot && typeof msg.snapshot.manualPause === 'boolean') {
         // The local user paused/played — stop drift-correction fights.
         manualPause = msg.snapshot.manualPause;
@@ -1733,7 +1743,7 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
         const resolve = snapshotResolve;
         snapshotResolve = null;
         if (snapshotTimer) { clearTimeout(snapshotTimer); snapshotTimer = null; }
-        resolve(msg.snapshot || null);
+        resolve(msg.snapshot ? { ...msg.snapshot, at: Date.now() } : null);
       }
       return undefined;
     }
@@ -1804,10 +1814,15 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
     }
 
     case 'streamsync:snapToHost': {
-      // Listener: hard-seek to the host position immediately.
+      // Listener: hard-seek to the host position immediately. When the host
+      // is playing, also resume playback so Snap always lands in sync AND
+      // running — a listener stranded paused at 0:00 snaps back cleanly.
       if (settings.mode !== 'listener' || !lastPacket) return { error: 'Not listening.' };
-      const target = targetPosFor(lastPacket, Date.now());
-      dispatchRemote({ actions: [{ type: 'seek', seconds: Math.max(0, target) }, { type: 'rate', rate: 1 }] });
+      const packet = lastPacket;
+      const target = targetPosFor(packet, Date.now());
+      const actions = [{ type: 'seek', seconds: Math.max(0, target) }, { type: 'rate', rate: 1 }];
+      if (packet.is_playing !== false) actions.push({ type: 'play' });
+      dispatchRemote({ actions });
       resetNudge();
       return { ok: true };
     }
