@@ -914,13 +914,17 @@ export class RoomDurableObject {
     const stub = directoryStub(this.env);
     if (!stub) return;
     try {
-      await stub.fetch(
+      const res = await stub.fetch(
         new Request(`https://directory.internal/directory/${action}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         }),
       );
+
+      if (res.ok && typeof body.relay_url === "string" && body.relay_url) {
+        invalidateDirectoryCache(body.relay_url);
+      }
     } catch {
       // Directory sync is best-effort; TTL removes stale listings.
     }

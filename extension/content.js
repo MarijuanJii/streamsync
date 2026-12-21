@@ -5,6 +5,9 @@
 (() => {
   'use strict';
 
+  /* Cross-browser extension API handle (Firefox: browser, Chromium: chrome). */
+  const ext = globalThis.browser ?? globalThis.chrome;
+
   const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
   const VIDEO_SELECTORS = ['video.html5-main-video', 'ytmusic-player video', 'video'];
   const TITLE_SELECTORS = [
@@ -152,7 +155,7 @@
     const snap = buildSnapshot();
     snap.manualPause = manualPaused;
     try {
-      browser.runtime.sendMessage({ type: 'streamsync:snapshot', snapshot: snap }).catch(() => {});
+      ext.runtime.sendMessage({ type: 'streamsync:snapshot', snapshot: snap }).catch(() => {});
     } catch { /* extension context gone */ }
   }
 
@@ -433,11 +436,11 @@
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     ev.preventDefault();
     try {
-      browser.runtime.sendMessage({ type: 'streamsync:toggleDuck' }).catch(() => {});
+      ext.runtime.sendMessage({ type: 'streamsync:toggleDuck' }).catch(() => {});
     } catch { /* extension context gone */ }
   }, true);
 
-  browser.runtime.onMessage.addListener((msg, sender) => {
+  ext.runtime.onMessage.addListener((msg, sender) => {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'streamsync:remote' || Array.isArray(msg.actions)) {
       applyRemote(msg.actions);
@@ -447,7 +450,7 @@
       const snap = buildSnapshot();
       snap.manualPause = manualPaused;
       try {
-        browser.runtime.sendMessage({ type: 'streamsync:snapshotResponse', snapshot: snap }).catch(() => {});
+        ext.runtime.sendMessage({ type: 'streamsync:snapshotResponse', snapshot: snap }).catch(() => {});
       } catch { /* extension context gone */ }
     } else if (msg.type === 'streamsync:react') {
       floatReaction(msg.emoji);

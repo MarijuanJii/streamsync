@@ -1,6 +1,11 @@
 /* StreamSync panel — pure DOM (createElement/textContent only). */
 'use strict';
 
+/* Cross-browser extension API handle: Firefox exposes `browser` natively;
+ * Chromium MV3 also exposes a promise-based `browser`, but fall back to
+ * `chrome` so storage / tabs / runtime / action APIs behave identically. */
+const ext = globalThis.browser ?? globalThis.chrome;
+
 const SHORT_LINK_BASE = 'https://streamsync-web.streamsync-app.workers.dev/r/';
 const WEB_ORIGIN = 'https://streamsync-web.streamsync-app.workers.dev';
 const DEFAULT_RELAY_ORIGIN = 'https://streamsync-relay.streamsync-app.workers.dev';
@@ -73,7 +78,7 @@ async function copyText(text) {
 }
 
 function send(type, extra) {
-  return browser.runtime.sendMessage({ type, ...(extra || {}) });
+  return ext.runtime.sendMessage({ type, ...(extra || {}) });
 }
 
 /* ---------- focus guard: never clobber user typing ---------- */
@@ -137,7 +142,7 @@ async function updatePermBanner() {
   }
   let granted = false;
   try {
-    granted = await browser.permissions.contains({ origins: OPTIONAL_ORIGINS });
+    granted = await ext.permissions.contains({ origins: OPTIONAL_ORIGINS });
   } catch {
     granted = true; // non-Firefox: permissions API unavailable, assume fine.
   }
@@ -146,7 +151,7 @@ async function updatePermBanner() {
 
 async function requestPerms() {
   try {
-    const ok = await browser.permissions.request({ origins: OPTIONAL_ORIGINS });
+    const ok = await ext.permissions.request({ origins: OPTIONAL_ORIGINS });
     if (ok) {
       $('perm-banner').classList.add('hidden');
       flashStatus($('status-line'), 'Local relay permissions granted.');
@@ -366,11 +371,15 @@ function renderNowPlaying() {
     return;
   }
 
-  // Re-anchor the progress ticker when the track or position jumps.
+  // Re-anchor the progress ticker when the track, play/pause state, rate, or position jumps.
+  const snapPaused = Boolean(snap.paused);
+  const snapRate = Number(snap.rate) || 1;
   if (
     !npAnchor ||
     npAnchor.videoId !== snap.videoId ||
-    Math.abs((snap.pos || 0) - (npAnchor.pos + npAnchor.rate * (Date.now() - npAnchor.at) / 1000)) > 3
+    npAnchor.paused !== snapPaused ||
+    npAnchor.rate !== snapRate ||
+    Math.abs((snap.pos || 0) - currentPos()) > 3
   ) {
     npAnchor = {
       videoId: snap.videoId,
@@ -545,32 +554,70 @@ function renderFriends() {
   const list = $('friends-list');
   const empty = $('friends-empty');
   clearEl(list);
+  const s = (state && state.settings) || {};
   const rooms = (state && state.savedRooms) || [];
-  empty.classList.toggle('hidden', rooms.length > 0);
+  const curRoom = String(s.room || '');
+
+  // "Save Current" only makes sense while a Room ID is set.
+  const saveBtn = $('save-current');
+  if (saveBtn) {
+    saveBtn.disabled = !curRoom;
+    saveBtn.title = curRoom
+      ? `Save “${curRoom}” to your Friends list`
+      : 'Set a Room ID first, then save it here.';
+  }
+
+  // The current room always shows up here — in Host AND Listener mode, even
+  // when idle or not saved yet — followed by the other saved rooms.
+  const rows = [];
+  if (curRoom) {
+    const saved = rooms.find((r) => r && r.room === curRoom);
+    rows.push({
+      room: curRoom,
+      relayOrigin: s.relayOrigin || (saved && saved.relayOrigin),
+      status: saved ? saved.status : undefined,
+      title: saved ? saved.title : null,
+      artist: saved ? saved.artist : null,
+      isCurrent: true,
+      isSaved: Boolean(saved),
+    });
+  }
   for (const r of rooms) {
+    if (r && r.room === curRoom) continue; // already shown as the current row
+    rows.push({ ...r, isCurrent: false, isSaved: true });
+  }
+
+  empty.classList.toggle('hidden', rows.length > 0);
+  for (const r of rows) {
     const li = make('li', 'room-item');
 
     li.appendChild(statusBadge(r.status));
 
     const main = make('div', 'room-main');
-    main.appendChild(make('span', 'room-name', r.room));
+    const nameEl = make('span', 'room-name', r.room);
+    if (r.isCurrent) nameEl.appendChild(make('span', 'badge', 'Current'));
+    main.appendChild(nameEl);
     const sub = r.title ? `${r.artist ? `${r.artist} — ` : ''}${r.title}` : 'Nothing playing';
     main.appendChild(make('span', 'room-sub', sub));
     li.appendChild(main);
 
-    const joinBtn = make('button', 'secondary small', 'Join');
-    joinBtn.type = 'button';
-    joinBtn.addEventListener('click', () => joinRoom(r.room));
-    li.appendChild(joinBtn);
+    if (!r.isCurrent) {
+      const joinBtn = make('button', 'secondary small', 'Join');
+      joinBtn.type = 'button';
+      joinBtn.addEventListener('click', () => joinRoom(r.room));
+      li.appendChild(joinBtn);
+    }
 
-    const rmBtn = make('button', 'danger small', '✕');
-    rmBtn.type = 'button';
-    rmBtn.title = 'Remove from saved rooms';
-    rmBtn.addEventListener('click', async () => {
-      await send('streamsync:removeRoom', { room: r.room });
-      await refresh();
-    });
-    li.appendChild(rmBtn);
+    if (r.isSaved) {
+      const rmBtn = make('button', 'danger small', '✕');
+      rmBtn.type = 'button';
+      rmBtn.title = 'Remove from saved rooms';
+      rmBtn.addEventListener('click', async () => {
+        await send('streamsync:removeRoom', { room: r.room, relayOrigin: r.relayOrigin });
+        await refresh();
+      });
+      li.appendChild(rmBtn);
+    }
 
     list.appendChild(li);
   }
@@ -966,6 +1013,19 @@ function renderStatusLine() {
   if (Number.isFinite(st.driftS)) bits.push(`drift ${st.driftS >= 0 ? '+' : ''}${st.driftS.toFixed(1)}s`);
   if (st.transport) bits.push(st.transport);
   line.textContent = bits.join(' · ');
+
+  const noteEl = $('dir-note');
+  const note = String((state && state.directoryNote) || '');
+  if (note) {
+    noteEl.textContent = note;
+    noteEl.classList.remove('hidden');
+  } else {
+    noteEl.classList.add('hidden');
+  }
+
+  // Hosting with no YouTube tab to read playback from → offer a manual opener.
+  const musicNote = $('music-tab-note');
+  if (musicNote) musicNote.classList.toggle('hidden', !st.musicTabMissing);
 }
 
 let lastReactionSig = '';
@@ -1070,6 +1130,14 @@ function bindConnection() {
   }
 
   $('save-apply').addEventListener('click', applyConnection);
+  const openMusicBtn = $('open-music-tab');
+  if (openMusicBtn) {
+    openMusicBtn.addEventListener('click', async () => {
+      const res = await send('streamsync:openMusicTab');
+      if (res && res.error) flashStatus($('status-line'), String(res.error), true);
+      else await refresh();
+    });
+  }
   $('stop-btn').addEventListener('click', async () => {
     const res = await send('streamsync:stop');
     if (res && !res.error) {
@@ -1152,36 +1220,81 @@ const HINT_MODES = ['on', 'hover', 'off'];
  * unrelated elements are never touched).
  */
 function applyHintTitles(mode) {
-  for (const el of document.querySelectorAll('.hint[title], .hint[data-title-stash]')) {
-    if (mode === 'off') {
-      if (!el.hasAttribute('data-title-stash')) {
-        el.setAttribute('data-title-stash', el.getAttribute('title'));
-        el.removeAttribute('title');
-      }
-    } else if (el.hasAttribute('data-title-stash')) {
-      el.setAttribute('title', el.getAttribute('data-title-stash'));
-      el.removeAttribute('data-title-stash');
+  for (const el of document.querySelectorAll(".hint[title], .hint[data-title-stash], .hint[data-ss-tooltip]")) {
+    if (!el.hasAttribute("data-title-stash") && el.hasAttribute("title")) {
+      el.setAttribute("data-title-stash", el.getAttribute("title"));
+    }
+    if (mode === "on" && el.hasAttribute("data-title-stash")) {
+      el.setAttribute("title", el.getAttribute("data-title-stash"));
+    } else {
+      el.removeAttribute("title");
+    }
+    if (mode === "hover" && el.hasAttribute("data-title-stash")) {
+      el.setAttribute("data-ss-tooltip", el.getAttribute("data-title-stash"));
+    } else {
+      el.removeAttribute("data-ss-tooltip");
     }
   }
 
-  const wantsTitle = mode === 'on' || mode === 'hover';
-  for (const hint of document.querySelectorAll('.ss-hint')) {
-    const target = hint.closest('.field, .check, .row') || hint.parentElement;
-    if (!target) continue;
-    if (!wantsTitle) {
-      if (target.hasAttribute('data-ss-hint-title')) {
-        target.removeAttribute('title');
-        target.removeAttribute('data-ss-hint-title');
-      }
-      continue;
+  const wantsHoverTip = mode === "hover";
+  for (const hint of document.querySelectorAll(".ss-hint")) {
+    const target = hint.closest(".setting-group, .field, .check, .row");
+    if (!target || target.classList.contains("card")) continue;
+    target.removeAttribute("title");
+    target.removeAttribute("data-ss-hint-title");
+    const text = (hint.textContent || "").trim();
+    if (wantsHoverTip && text) {
+      target.setAttribute("data-ss-tooltip", text);
+    } else {
+      target.removeAttribute("data-ss-tooltip");
     }
-    const text = hint.textContent;
-    if (!text || !text.trim()) continue;
-    if (!target.hasAttribute('data-ss-hint-title')) {
-      target.setAttribute('data-ss-hint-title', '1');
-    }
-    target.title = text;
   }
+
+  const tip = $("ss-tooltip");
+  if (tip && mode !== "hover") tip.classList.add("hidden");
+}
+
+function bindCustomTooltips() {
+  const tip = $("ss-tooltip");
+  if (!tip) return;
+  let activeEl = null;
+
+  const positionTip = (ev) => {
+    if (tip.classList.contains("hidden")) return;
+    const pad = 10;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = tip.getBoundingClientRect();
+    let x = ev.clientX + 12;
+    let y = ev.clientY + 14;
+    if (x + rect.width + pad > vw) x = Math.max(pad, vw - rect.width - pad);
+    if (y + rect.height + pad > vh) y = Math.max(pad, ev.clientY - rect.height - 10);
+    tip.style.left = `${x}px`;
+    tip.style.top = `${y}px`;
+  };
+
+  document.addEventListener("pointerover", (ev) => {
+    if (document.body.dataset.hints !== "hover") return;
+    const el = ev.target && ev.target.closest ? ev.target.closest("[data-ss-tooltip]") : null;
+    if (!el) return;
+    const text = el.getAttribute("data-ss-tooltip");
+    if (!text) return;
+    activeEl = el;
+    tip.textContent = text;
+    tip.classList.remove("hidden");
+    positionTip(ev);
+  });
+
+  document.addEventListener("pointermove", positionTip);
+
+  document.addEventListener("pointerout", (ev) => {
+    if (!activeEl) return;
+    const next = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest("[data-ss-tooltip]") : null;
+    if (next !== activeEl) {
+      activeEl = null;
+      tip.classList.add("hidden");
+    }
+  });
 }
 
 function bindHintsButton() {
@@ -1265,14 +1378,14 @@ function bindRelayOrigin() {
 function bindPinButton() {
   $('pin-btn').addEventListener('click', async () => {
     try {
-      if (browser.sidebarAction && typeof browser.sidebarAction.open === 'function') {
-        await browser.sidebarAction.open();
+      if (ext.sidebarAction && typeof ext.sidebarAction.open === 'function') {
+        await ext.sidebarAction.open();
         return;
       }
     } catch { /* sidebar unavailable — fall back to a popup window */ }
     try {
-      await browser.windows.create({
-        url: browser.runtime.getURL('panel.html'),
+      await ext.windows.create({
+        url: ext.runtime.getURL('panel.html'),
         type: 'popup',
         width: 420,
         height: 760,
@@ -1287,11 +1400,11 @@ function bindPinButton() {
 
 async function ensureMusicTab() {
   try {
-    const tabs = await browser.tabs.query({
+    const tabs = await ext.tabs.query({
       url: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],
     });
     if (!tabs || tabs.length === 0) {
-      await browser.tabs.create({ url: 'https://music.youtube.com' });
+      await ext.tabs.create({ url: 'https://music.youtube.com' });
     }
   } catch { /* tabs API unavailable — nothing to do */ }
 }
@@ -1324,6 +1437,7 @@ function init() {
   bindPinButton();
   renderReactions();
   bindSetupOverlay();
+  bindCustomTooltips();
   if ($('relay-input') && !$('relay-input').value) $('relay-input').value = DEFAULT_RELAY_ORIGIN;
   if ($('dir-relay-input') && !$('dir-relay-input').value) $('dir-relay-input').value = DEFAULT_RELAY_ORIGIN;
 
@@ -1335,7 +1449,7 @@ function init() {
     if (document.visibilityState !== 'hidden') refresh();
   }, 1500);
 
-  browser.storage.onChanged.addListener((changes, area) => {
+  ext.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.status || changes.settings) refresh();
   });

@@ -9,6 +9,11 @@
  * they only touch the in-memory `status` object and the separate "status" /
  * "roomStatuses" storage keys. */
 
+/* Cross-browser extension API handle: Firefox exposes `browser` natively;
+ * Chromium MV3 also exposes a promise-based `browser`, but fall back to
+ * `chrome` so storage / tabs / runtime / action APIs behave identically. */
+const ext = globalThis.browser ?? globalThis.chrome;
+
 const DEFAULT_RELAY_ORIGIN = 'https://streamsync-relay.streamsync-app.workers.dev';
 const PROTOCOL_VERSION = 1;
 const ROOM_ID_RE = /^[a-z0-9_-]{3,32}$/;
@@ -287,25 +292,25 @@ function normalizeSetting(key, value) {
 }
 
 async function getSettings() {
-  const stored = await browser.storage.local.get('settings');
+  const stored = await ext.storage.local.get('settings');
   return { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
 }
 
 async function saveSettings(patch) {
   const next = { ...(await getSettings()), ...patch };
-  await browser.storage.local.set({ settings: next });
+  await ext.storage.local.set({ settings: next });
   return next;
 }
 
 /* ---------- saved rooms (friends list) ---------- */
 
 async function getSavedRooms() {
-  const stored = await browser.storage.local.get('savedRooms');
+  const stored = await ext.storage.local.get('savedRooms');
   return Array.isArray(stored.savedRooms) ? stored.savedRooms : [];
 }
 
 async function setSavedRooms(rooms) {
-  await browser.storage.local.set({ savedRooms: rooms });
+  await ext.storage.local.set({ savedRooms: rooms });
 }
 
 /* ---------- runtime state (NEVER persisted into "settings") ---------- */
@@ -359,12 +364,18 @@ let status = {
   packet: null,
   hostWsConnected: false,
   ducking: false,
+  musicTabMissing: false, // hosting but no YouTube tab to read playback from
 };
 
 const roomStatuses = new Map(); // room -> { status, title, artist, checkedAt }
+// Mirror of the persisted "savedRooms" list. The state payload is built from
+// this cache (not from storage on every call) so saved rooms survive service
+// worker restarts and show up in the Friends tab immediately after saving —
+// even before the async status refresh resolves.
+let savedRoomsCache = [];
 
 function emitStatus() {
-  browser.storage.local.set({ status: { ...status, updatedAt: Date.now() } }).catch(() => {});
+  ext.storage.local.set({ status: { ...status, updatedAt: Date.now() } }).catch(() => {});
 }
 
 /* ---------- drift correction (mirrors backend.ts correctDrift) ---------- */
@@ -560,15 +571,23 @@ function hostStateBody() {
 async function publishState() {
   if (!settings.room || !relayKey) return;
   try {
-    await fetchWithTimeout(
+    const res = await fetchWithTimeout(
       `${settings.relayOrigin}/rooms/${settings.room}/state`,
       {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${relayKey}` },
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${relayKey}` },
         body: JSON.stringify(hostStateBody()),
       },
       8_000,
     );
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      status.error = `Room publish failed: HTTP ${res.status}${text ? ` ${text.slice(0, 100)}` : ""}`;
+      emitStatus();
+    } else if (status.error && status.error.startsWith("Room publish failed")) {
+      status.error = null;
+      emitStatus();
+    }
   } catch {
     // Transient publish failures are fine; the next tick retries.
   }
@@ -1097,7 +1116,7 @@ function sendHostWs(msg) {
 /* ---------- content-tab plumbing ---------- */
 
 async function findMusicTabs() {
-  const tabs = await browser.tabs.query({ url: ['*://music.youtube.com/*', '*://www.youtube.com/*'] });
+  const tabs = await ext.tabs.query({ url: ['*://music.youtube.com/*', '*://www.youtube.com/*'] });
   return tabs.filter((t) => typeof t.id === 'number');
 }
 
@@ -1106,7 +1125,7 @@ function dispatchRemote(msg) {
   const payload = { type: 'streamsync:remote', ...msg };
   findMusicTabs().then((tabs) => {
     for (const tab of tabs) {
-      browser.tabs.sendMessage(tab.id, payload).catch(() => {});
+      ext.tabs.sendMessage(tab.id, payload).catch(() => {});
     }
   });
 }
@@ -1114,9 +1133,70 @@ function dispatchRemote(msg) {
 function dispatchToContentTabs(msg) {
   findMusicTabs().then((tabs) => {
     for (const tab of tabs) {
-      browser.tabs.sendMessage(tab.id, msg).catch(() => {});
+      ext.tabs.sendMessage(tab.id, msg).catch(() => {});
     }
   });
+}
+
+/* ---------- content-script re-injection (repairs tabs after an extension reload) ---------- */
+
+// After the extension is reloaded/updated, content.js instances in already-open
+// YouTube tabs are detached from this service worker: their runtime messages
+// fail and snapshots resolve null forever. Re-injecting content.js restores the
+// bridge. Guarded so it only runs when ext.scripting exists (Firefox MV3 has
+// it too, but stay defensive) and at most once per tab per session.
+const injectedTabIds = new Set();
+
+async function ensureContentScript(tabId) {
+  if (!ext.scripting || typeof ext.scripting.executeScript !== 'function') return false;
+  if (injectedTabIds.has(tabId)) return false;
+  injectedTabIds.add(tabId); // one attempt per tab per session, success or fail
+  try {
+    await ext.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    return true;
+  } catch {
+    return false; // tab closed or URL not injectable — nothing to repair
+  }
+}
+
+const MUSIC_TAB_URL = 'https://music.youtube.com';
+
+/**
+ * Make sure hosting has somewhere to read playback from:
+ * - no YouTube tab open at all → open YouTube Music in a background tab;
+ *   if that is blocked, flag status.musicTabMissing so the panel can offer a
+ *   manual "Open YouTube Music" button.
+ * - tabs exist but may carry a detached content script → re-inject (once each).
+ */
+async function ensureHostMusicTabs() {
+  const tabs = await findMusicTabs();
+  if (tabs.length === 0) {
+    try {
+      await ext.tabs.create({ url: MUSIC_TAB_URL, active: false });
+      status.musicTabMissing = false;
+    } catch {
+      status.musicTabMissing = true; // panel shows the manual open button
+    }
+    emitStatus();
+    return;
+  }
+  if (status.musicTabMissing) {
+    status.musicTabMissing = false;
+    emitStatus();
+  }
+  for (const tab of tabs) await ensureContentScript(tab.id);
+}
+
+/** Open YouTube Music in a background tab (panel button / manual repair). */
+async function openMusicTab() {
+  try {
+    await ext.tabs.create({ url: MUSIC_TAB_URL, active: false });
+    status.musicTabMissing = false;
+    emitStatus();
+    return { ok: true };
+  } catch (err) {
+    return { error: String(err.message || err) };
+  }
 }
 
 let snapshotResolve = null;
@@ -1260,11 +1340,31 @@ function stopPolling() {
 
 async function hostTick() {
   const snap = await requestSnapshot(1_200);
-  if (!snap) return;
+  if (!snap) {
+    lastSnapshot = null;
+    // No content script answered. Either the tab's content.js detached (e.g.
+    // after an extension reload → re-inject it) or no YouTube tab is open at
+    // all (→ let the panel offer to open one).
+    const tabs = await findMusicTabs();
+    if (tabs.length === 0) {
+      if (!status.musicTabMissing) {
+        status.musicTabMissing = true;
+        emitStatus();
+      }
+    } else {
+      if (status.musicTabMissing) {
+        status.musicTabMissing = false;
+        emitStatus();
+      }
+      for (const tab of tabs) ensureContentScript(tab.id);
+    }
+    await publishState();
+    return;
+  }
   lastSnapshot = snap;
   recordVodTransition();
   maybeAutoPlayQueue().catch(() => {});
-  publishState();
+  await publishState();
 }
 
 function startKeepalive() {
@@ -1331,19 +1431,24 @@ async function saveCurrentRoom() {
     rooms.push({ room: cfg.room, relayOrigin: cfg.relayOrigin, savedAt: Date.now() });
     await setSavedRooms(rooms);
   }
+  // Update the cache synchronously with storage so the Friends tab shows the
+  // room right away — the status refresh below only fills in live/offline info.
+  savedRoomsCache = rooms;
   refreshSavedRoomsStatus().catch(() => {});
 }
 
 async function removeSavedRoom(room, relayOrigin) {
   const rooms = await getSavedRooms();
-  await setSavedRooms(rooms.filter((r) => !(r.room === room && r.relayOrigin === (relayOrigin || settings.relayOrigin))));
+  const next = rooms.filter((r) => !(r.room === room && r.relayOrigin === (relayOrigin || settings.relayOrigin)));
+  await setSavedRooms(next);
+  savedRoomsCache = next;
   roomStatuses.delete(room);
 }
 
 /* ---------- public directory (GET /directory.json, CORS-open) ---------- */
 
 async function fetchDirectory() {
-  const origin = settings.relayOrigin || DEFAULT_RELAY_ORIGIN;
+  const origin = (settings.directoryRelay || "").trim() || settings.relayOrigin || DEFAULT_RELAY_ORIGIN;
   try {
     const res = await fetchWithTimeout(`${origin}/directory.json`, {}, 8_000);
     if (!res.ok) return [];
@@ -1389,7 +1494,12 @@ async function startEngine() {
       return;
     }
     status.connected = true;
-    status.transport = 'http+ws';
+    status.transport = "http+ws";
+    // Make sure a YouTube Music tab exists and its content script is attached
+    // (auto-opens one in the background if none is open). Fire-and-forget: the
+    // first hostTick re-checks and repairs as well.
+    ensureHostMusicTabs().catch(() => {});
+    await publishState();
     connectHostWs();
     startKeepalive();
     hostTick().catch(() => {});
@@ -1426,7 +1536,7 @@ async function configure(patch) {
     if (!(key in DEFAULT_SETTINGS)) throw new Error(`Unknown setting: ${key}`);
     next[key] = normalizeSetting(key, value);
   }
-  await browser.storage.local.set({ settings: next });
+  await ext.storage.local.set({ settings: next });
   settings = next;
   await startEngine();
   return getStatePayload();
@@ -1444,20 +1554,40 @@ async function stopEngine() {
   stopWsPingTimer();
   settings = await getSettings();
   settings.mode = 'off';
-  await browser.storage.local.set({ settings });
+  await ext.storage.local.set({ settings });
   status.running = false;
   status.connected = false;
   status.hostWsConnected = false;
   status.transport = null;
+  status.musicTabMissing = false;
   emitStatus();
 }
 
 /* ---------- panel state payload ---------- */
 
+/**
+ * Human-readable reason the hosted room is (not) in the public directory.
+ * The relay only lists a room while `listed === true` AND the published
+ * status is not `idle` — surface that so "Hosting" never silently means
+ * "invisible in /directory.json".
+ */
+function directoryNote() {
+  if (settings.mode !== 'host' || !status.running) return null;
+  if (!settings.listed) {
+    return 'Not in the public directory — tick “List in Public Directory” under Host settings.';
+  }
+  const s = lastSnapshot;
+  if (!s || !s.videoId) {
+    return 'Waiting for a YouTube Music tab with playback — idle rooms are not listed. Reload the YTM tab if StreamSync was just installed or updated.';
+  }
+  return null;
+}
+
 function getStatePayload() {
   return {
     settings: { ...settings },
     status: { ...status, driftS: status.driftS },
+    directoryNote: directoryNote(),
     snapshot: lastSnapshot ? { ...lastSnapshot } : null,
     queue: queue.slice(),
     suggestions: suggestions.slice(),
@@ -1468,17 +1598,20 @@ function getStatePayload() {
 }
 
 function roomStatusList() {
-  // Filled asynchronously by refreshSavedRoomsStatus; panel reads storage.
+  // Built from the persisted saved-rooms cache so entries survive service-worker
+  // restarts and appear immediately after "Save Current"; live status/title info
+  // (filled asynchronously by refreshSavedRoomsStatus) is merged in when known.
   const out = [];
-  for (const [room, info] of roomStatuses) {
-    out.push({ room, ...info });
+  for (const entry of savedRoomsCache) {
+    if (!entry || !entry.room) continue;
+    out.push({ ...entry, ...(roomStatuses.get(entry.room) || {}) });
   }
   return out;
 }
 
 /* ---------- message router ---------- */
 
-browser.runtime.onMessage.addListener(async (msg, _sender) => {
+ext.runtime.onMessage.addListener(async (msg, _sender) => {
   if (!msg || typeof msg.type !== 'string') return undefined;
   switch (msg.type) {
     case 'streamsync:getState':
@@ -1520,6 +1653,10 @@ browser.runtime.onMessage.addListener(async (msg, _sender) => {
 
     case 'streamsync:saveRoom':
       return saveCurrentRoom().then(() => getStatePayload()).catch((err) => ({ error: String(err.message || err) }));
+
+    case 'streamsync:openMusicTab':
+      // Panel button: hosting without a YouTube Music tab to read from.
+      return openMusicTab();
 
     case 'streamsync:removeRoom':
       return removeSavedRoom(msg.room, msg.relayOrigin).then(() => getStatePayload());
@@ -1616,10 +1753,24 @@ browser.runtime.onMessage.addListener(async (msg, _sender) => {
   }
 });
 
+/* ---------- Chromium side panel behavior (Firefox keeps sidebar_action) ---------- */
+
+function configureSidePanelBehavior() {
+  // Chromium MV3: make clicking the action icon open the side panel. Firefox
+  // has no chrome.sidePanel API and uses the manifest's sidebar_action instead,
+  // so this is a no-op there.
+  if (ext.sidePanel?.setPanelBehavior) {
+    ext.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  }
+}
+
+ext.runtime.onInstalled.addListener(() => configureSidePanelBehavior());
+configureSidePanelBehavior();
+
 /* ---------- init (FIXED: never resets user config) ---------- */
 
 async function init() {
-  const stored = await browser.storage.local.get('settings');
+  const stored = await ext.storage.local.get('settings');
   settings = { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
   // Sanity-check persisted values without ever rewriting them.
   if (!validateRoomId(settings.room)) settings.room = '';
@@ -1631,8 +1782,11 @@ async function init() {
   if (!settings.saveRelay && (settings.relayOrigin !== DEFAULT_RELAY_ORIGIN || settings.directoryRelay)) {
     settings.relayOrigin = DEFAULT_RELAY_ORIGIN;
     settings.directoryRelay = '';
-    await browser.storage.local.set({ settings });
+    await ext.storage.local.set({ settings });
   }
+  // Friends list must survive SW restarts: load the persisted rooms before any
+  // status broadcast so the panel never sees an empty list.
+  savedRoomsCache = await getSavedRooms();
   refreshSavedRoomsStatus().catch(() => {});
   if (settings.mode !== 'off' && settings.room && settings.masterSecret) {
     startEngine().catch(() => {});

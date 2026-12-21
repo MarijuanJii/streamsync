@@ -299,6 +299,24 @@ body[data-hints="hover"] .card:hover .hint-text { display: block; }
 body[data-hints="off"] .ss-hint { display: none; }
 body[data-hints="hover"] .ss-hint { display: none; }
 
+/* Custom rounded floating tooltip for Hints: Hover */
+.ss-tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: 280px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  line-height: 1.45;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.ss-tooltip.hidden { display: none; }
+
 /* compact header buttons (? Hints / 📌 Pin) */
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
 .icon-btn {

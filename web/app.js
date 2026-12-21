@@ -578,13 +578,17 @@ function applyStatePacket(p) {
   // backfill happen inside — safe to call on every packet).
   recordSessionTrack(p);
 
-  // Status pill.
-  const status = p.status === "live" || p.status === "ad_break" ? p.status : "idle";
+  // Status pill: preserve "paused" separately from "idle" so pausing never wipes currentVideoId.
+  const status = (p.status === "live" || p.status === "ad_break" || p.status === "paused")
+    ? p.status
+    : (p.video_id && p.is_playing === false ? "paused" : "idle");
   el.roomStatusPill.textContent = status.replace("_", " ");
-  el.roomStatusPill.className = "pill pill-" + status;
+  el.roomStatusPill.className = "pill pill-" + (status === "paused" ? "idle" : status);
 
-  // v1.7 + v2.2.1: handle idle <-> live host transitions cleanly so rejoining hosts snap into sync without a refresh.
-  const becameLive = app.prevRoomStatus !== "live" && status === "live";
+  // Only treat idle -> live (host came online with a track) as a fresh load;
+  // paused -> live resumes the already-loaded player via syncToPacket without reloading the iframe.
+  const becameLive = app.prevRoomStatus === "idle" && status === "live";
+  const unpaused = app.prevRoomStatus === "paused" && status === "live";
   if (app.prevRoomStatus === "idle" && status === "live") maybeNotifyLive(p);
   if (status === "idle") {
     app.currentVideoId = null;
@@ -637,7 +641,7 @@ function applyStatePacket(p) {
     onTrackChange(p);
     loadLyricsFor(p); // v2.0: fetch synced lyrics for the new track
   } else if (app.player && app.ytReady) {
-    syncToPacket(p, false);
+    syncToPacket(p, unpaused);
   }
 
   updateMediaSession(p, title, artist);
@@ -1010,9 +1014,17 @@ function onTrackChange(p) {
   el.embedWarning.hidden = true;
   if (!app.player || !app.ytReady) return;
   const startAt = Math.max(0, Math.floor(targetPosFor(p) ?? 0));
+  const shouldPlay = p.is_playing !== false && p.status === "live";
   app.lastSeekAt = Date.now();
   try {
-    app.player.loadVideoById({ videoId: p.video_id, startSeconds: startAt });
+    if (shouldPlay) {
+      app.player.loadVideoById({ videoId: p.video_id, startSeconds: startAt });
+    } else if (app.player.cueVideoById) {
+      app.player.cueVideoById({ videoId: p.video_id, startSeconds: startAt });
+    } else {
+      app.player.loadVideoById({ videoId: p.video_id, startSeconds: startAt });
+      app.player.pauseVideo();
+    }
   } catch { /* player busy */ }
 }
 
@@ -1037,11 +1049,21 @@ function syncToPacket(p, forceSeek) {
 
   const shouldPlay = p.is_playing !== false && p.status === "live";
   if (!shouldPlay) {
+    // Host paused: pause once and stay paused. Never call seekTo() or playVideo()
+    // automatically while paused (seekTo auto-resumes YT IFrame playback).
     try {
       if (app.player.getPlaybackRate && app.player.getPlaybackRate() !== 1) app.player.setPlaybackRate(1);
-      const cur = app.player.getCurrentTime ? app.player.getCurrentTime() : target;
-      if (Number.isFinite(cur) && (forceSeek || Math.abs(cur - target) > 1.5)) app.player.seekTo(target, true);
-      if (!app.player.getPlayerState || app.player.getPlayerState() !== (window.YT?.PlayerState?.PAUSED ?? 2)) app.player.pauseVideo();
+      const st = app.player.getPlayerState ? app.player.getPlayerState() : -1;
+      const YT_PAUSED = window.YT?.PlayerState?.PAUSED ?? 2;
+      const YT_CUED = window.YT?.PlayerState?.CUED ?? 5;
+      if (st !== YT_PAUSED && st !== YT_CUED) {
+        try { app.player.pauseVideo(); } catch { /* ignore */ }
+      }
+      if (forceSeek) {
+        app.lastSeekAt = Date.now();
+        app.player.seekTo(target, false);
+        try { app.player.pauseVideo(); } catch { /* ignore */ }
+      }
     } catch {}
     el.driftStatus.textContent = p.status === "ad_break" ? "Host on ad break" : "Host paused";
     return;
@@ -1244,7 +1266,17 @@ function createPlayer() {
           resolve(player);
         },
         onError: (e) => handleYouTubeError(e && e.data),
-        onStateChange: () => updateAudioPill(), // v1.9: keep the audio pill fresh
+        onStateChange: (e) => {
+          // v2.2.2: seekTo(t, true) auto-resumes a paused player in the YT IFrame
+          // API; while the host is paused, re-pause that late resume so the 500ms
+          // drift sync can't ping-pong play/pause with us.
+          const pk = app.lastPacket;
+          const hostPaused = !!pk && (pk.is_playing === false || pk.status !== "live");
+          if (hostPaused && e && e.data === (window.YT?.PlayerState?.PLAYING ?? 1) && app.player) {
+            try { app.player.pauseVideo(); } catch { /* player busy */ }
+          }
+          updateAudioPill(); // v1.9: keep the audio pill fresh
+        },
       },
     });
     // Safety net in case onReady never fires.

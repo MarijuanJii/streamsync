@@ -16,7 +16,8 @@
   },
   "permissions": [
     "storage",
-    "tabs"
+    "tabs",
+    "scripting"
   ],
   "optional_permissions": [
     "http://localhost/*",

@@ -22,12 +22,14 @@
   </header>
 
   <!-- Mode switcher -->
-  <nav class="mode-switch" role="radiogroup" aria-label="Mode">
+  <div class="setting-group">
+<nav class="mode-switch" role="radiogroup" aria-label="Mode">
     <button id="mode-off" class="mode-btn active" data-mode="off" role="radio" aria-checked="true">Off</button>
     <button id="mode-host" class="mode-btn" data-mode="host" role="radio" aria-checked="false">Host</button>
     <button id="mode-listener" class="mode-btn" data-mode="listener" role="radio" aria-checked="false">Listener</button>
   </nav>
   <p class="ss-hint side-hint">Off: inactive · Host: broadcast your playback to a room · Listener: follow a host's room in sync.</p>
+  </div>
 
   <!-- Connection settings -->
   <section class="card">
@@ -56,11 +58,13 @@
       <span class="ss-relay-note">Shared free relay by default · <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-beginner-friendly-guide" target="_blank" rel="noopener noreferrer">Self-host your own free/paid Cloudflare relay for large streams ↗</a></span>
     </label>
 
-    <label class="check">
+    <div class="setting-group">
+<label class="check">
       <input id="set-saverelay" type="checkbox">
       <span>Save custom relay across restarts</span>
     </label>
     <p class="ss-hint indent-hint">When unchecked, Relay origin and Directory relay reset back to the shared community relay whenever the browser restarts.</p>
+    </div>
 
     <label class="field">
       <span class="field-label">Directory relay <em>(optional)</em></span>
@@ -68,11 +72,13 @@
       <span class="ss-hint">Relay used to list or browse public rooms — keep the shared community relay to stay discoverable even when hosting on your own private Relay origin, or point to a community relay to browse only its rooms.</span>
     </label>
 
-    <label class="check">
+    <div class="setting-group">
+<label class="check">
       <input id="stream-mode" type="checkbox">
       <span>Stream Mode (−2.5s offset)</span>
     </label>
     <p class="ss-hint indent-hint">Shifts listener playback −2.5s so the synced music lines up with live broadcast latency while you're streaming.</p>
+    </div>
 
     <div class="row buttons">
       <button id="save-apply" class="primary">Save &amp; Apply</button>
@@ -80,6 +86,11 @@
     </div>
     <p id="status-line" class="status-line"></p>
     <p id="error-line" class="error-line hidden"></p>
+    <p id="dir-note" class="status-line hidden"></p>
+    <div id="music-tab-note" class="row hidden">
+      <span class="ss-hint">Hosting needs a YouTube Music tab to read playback from — none is open.</span>
+      <button id="open-music-tab" class="secondary small" type="button">Open YouTube Music</button>
+    </div>
   </section>
 
   <!-- Tabs -->
@@ -283,12 +294,15 @@
       </label>
 
       <h3 class="subhead">Audio</h3>
-      <label class="check">
+      <div class="setting-group">
+<label class="check">
         <input id="set-syncvol" type="checkbox">
         <span>Sync my volume to the room <a class="hint" title="Publishes your player volume so listeners on “Follow host volume” match you.">?</a></span>
       </label>
       <p class="ss-hint indent-hint">Publishes your player volume so listeners with “Follow host volume” match you automatically.</p>
-      <label class="field">
+      </div>
+      <div class="setting-group">
+<label class="field">
         <span class="field-label">Duck level <span id="set-duckval"></span></span>
         <input id="set-duck" type="range" min="0" max="1" step="0.05">
       </label>
@@ -296,9 +310,11 @@
         <button id="set-duck-toggle" class="secondary small">🦆 Toggle Duck (Ctrl+Shift+D)</button>
       </div>
       <p class="ss-hint indent-hint">Duck Audio fades your local playback so you can talk over the stream without editing audio.</p>
+      </div>
 
       <h3 class="subhead">VOD setlist recorder</h3>
-      <label class="check">
+      <div class="setting-group">
+<label class="check">
         <input id="set-vod" type="checkbox">
         <span>Record track transitions <a class="hint" title="Logs exact timestamps while you play, for YouTube VOD chapters.">?</a></span>
       </label>
@@ -308,16 +324,19 @@
         <button id="vod-clear" class="danger small">Clear</button>
       </div>
       <p class="ss-hint indent-hint">Start recording when your stream begins to log exact track timestamps. Afterward, copy YouTube chapters into your VOD description or export the setlist so viewers can replay muted VODs in sync.</p>
+      </div>
       <p id="vod-feedback" class="status-line"></p>
     </div>
 
     <div class="card listener-only hidden">
       <h2>Listener Settings</h2>
-      <label class="check">
+      <div class="setting-group">
+<label class="check">
         <input id="set-followvol" type="checkbox">
         <span>Follow host volume <a class="hint" title="Scales your player under the host's published volume.">?</a></span>
       </label>
       <p class="ss-hint indent-hint">Scales your player under the host's published volume, including ducking while the host talks.</p>
+      </div>
     </div>
 
     <div class="card">
@@ -345,6 +364,8 @@
       <button id="setup-dismiss" class="primary" type="button">Got it — Open StreamSync</button>
     </div>
   </div>
+
+  <div id="ss-tooltip" class="ss-tooltip hidden" role="tooltip"></div>
 
   <script src="panel.js"></script>
 </body>
