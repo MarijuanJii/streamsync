@@ -5,12 +5,12 @@ Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Deskt
 ## Quick Downloads & Setup (Windows, macOS, Linux & Mobile)
 
 - **1. Firefox Add-on (Desktop & Android — Easiest, No Desktop App Needed):**
-  - Download `streamsync-firefox-extension-v2.2.0.zip` from the [**Releases page**](https://github.comMarijuanJii/streamsync/releases) (or load `extension/manifest.json` via `about:debugging`).
+  - Download `streamsync-firefox-extension-v2.2.0.zip` from the [**Releases page**](https://https://github.com/streamsync/releases) (or load `extension/manifest.json` via `about:debugging`).
   - Works directly on `https://music.youtube.com` and `https://www.youtube.com` across Windows, macOS, Linux, and Firefox for Android with full Host/Listener sync, Saved Rooms (Friends list with live status badges), Collaborative Queue, Live Reactions, and a dockable Firefox Sidebar.
 - **2. Web & Mobile Listener App (iOS, Android, Chrome, Edge, Brave — Zero Install):**
   - Open [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev) in any browser and join any room immediately.
 - **3. Pear Desktop Plugin (Windows, macOS & Linux):**
-  - Download `stream-sync-pear-plugin-v2.2.0.zip` from the [**Releases page**](https://github.comMarijuanJii/streamsync/releases), extract the `stream-sync/` folder into Pear Desktop's `src/plugins/` directory, and build Pear Desktop (`pnpm dist`).
+  - Download `stream-sync-pear-plugin-v2.2.0.zip` from the [**Releases page**](https://https://github.com/streamsync/releases), extract the `stream-sync/` folder into Pear Desktop's `src/plugins/` directory, and build Pear Desktop (`pnpm dist`).
 
 ## Web & Mobile PWA Companion (iOS, Android, & Web)
 
