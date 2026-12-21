@@ -1589,6 +1589,9 @@ function getStatePayload() {
     status: { ...status, driftS: status.driftS },
     directoryNote: directoryNote(),
     snapshot: lastSnapshot ? { ...lastSnapshot } : null,
+    // Last relay packet (listener mode) — lets the panel show live status for
+    // the Current room row in Friends before it is saved.
+    lastPacket: lastPacket ? { ...lastPacket } : null,
     queue: queue.slice(),
     suggestions: suggestions.slice(),
     savedRooms: roomStatusList(),

@@ -550,6 +550,45 @@ async function joinRoom(room) {
   await refresh();
 }
 
+/**
+ * Live status + track for the Current room row when the room is NOT saved yet:
+ * host mode reads the local player snapshot (snapshotNow()), listener mode
+ * reads the last relay packet — so the row shows real info immediately,
+ * without waiting for a "Save Current" click. Returns 'offline' when the
+ * engine is not running / connected or nothing is playing.
+ */
+function liveCurrentSession() {
+  const st = (state && state.status) || {};
+  const offline = { status: 'offline', title: null, artist: null };
+  if (!st.running) return offline;
+
+  if (activeMode() === 'host') {
+    const snap = snapshotNow();
+    if (!snap || !snap.videoId) return offline;
+    // Same derivation the host publishes to the relay (hostStateBody).
+    return {
+      status: snap.ad ? 'ad_break' : snap.paused ? 'paused' : 'live',
+      title: snap.title || null,
+      artist: snap.artist || null,
+    };
+  }
+
+  if (activeMode() === 'listener') {
+    if (!st.connected) return offline;
+    const packet = state && state.lastPacket;
+    if (!packet) return offline;
+    const s = String(packet.status || '').toLowerCase();
+    if (s !== 'live' && s !== 'ad_break' && s !== 'paused') return offline;
+    return {
+      status: s,
+      title: packet.title || null,
+      artist: packet.artist || null,
+    };
+  }
+
+  return offline;
+}
+
 function renderFriends() {
   const list = $('friends-list');
   const empty = $('friends-empty');
@@ -572,12 +611,15 @@ function renderFriends() {
   const rows = [];
   if (curRoom) {
     const saved = rooms.find((r) => r && r.room === curRoom);
+    // Not saved yet → derive status + track from the active session so the
+    // Current row is live immediately instead of showing "Offline".
+    const live = saved ? null : liveCurrentSession();
     rows.push({
       room: curRoom,
       relayOrigin: s.relayOrigin || (saved && saved.relayOrigin),
-      status: saved ? saved.status : undefined,
-      title: saved ? saved.title : null,
-      artist: saved ? saved.artist : null,
+      status: saved ? saved.status : live.status,
+      title: saved ? saved.title : live.title,
+      artist: saved ? saved.artist : live.artist,
       isCurrent: true,
       isSaved: Boolean(saved),
     });
