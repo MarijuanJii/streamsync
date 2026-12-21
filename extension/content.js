@@ -250,6 +250,60 @@
     }, ms + 50);
   }
 
+  /* ---------- SPA navigation helpers ---------- */
+
+  /** Video id currently loaded in the player element. Deliberately NOT read
+   * from the URL: after pushState the ?v= param changes immediately even when
+   * the player has not picked up the new track yet, so only the player's own
+   * getVideoData() proves an SPA load actually happened. */
+  function playerVideoId() {
+    const player = document.getElementById('movie_player')
+      || document.querySelector('ytmusic-player');
+    try {
+      if (player && typeof player.getVideoData === 'function') {
+        return String((player.getVideoData() || {}).video_id || '');
+      }
+    } catch { /* ignore */ }
+    return '';
+  }
+
+  /** Hard-navigation fallback: ask background to neutralise YouTube Music's
+   * beforeunload handler in the page's MAIN world (Firefox otherwise shows a
+   * "Leave site?" prompt on unload), then navigate. */
+  function hardLoadFallback(url) {
+    try {
+      ext.runtime.sendMessage({ type: 'streamsync:clearBeforeUnload' }).catch(() => {});
+    } catch { /* ignore — navigate anyway, worst case the prompt shows */ }
+    // Tiny delay so the injected MAIN-world script runs before unload starts.
+    setTimeout(() => { window.location.assign(url); }, 120);
+  }
+
+  /** Try YTM's internal SPA navigation (no full reload → no beforeunload
+   * prompt). Returns true when a navigation was kicked off; verification and
+   * the hard-navigation fallback then run asynchronously. */
+  function trySpaLoad(videoId, myDispatch, url) {
+    const path = `/watch?v=${encodeURIComponent(videoId)}`;
+    try {
+      const app = document.querySelector('ytmusic-app');
+      if (app && typeof app.navigate_ === 'function') {
+        app.navigate_(path);
+      } else {
+        history.pushState({ path }, '', path);
+        window.dispatchEvent(new PopStateEvent('popstate', { state: { path } }));
+      }
+    } catch {
+      return false; // SPA navigation unavailable — caller hard-navigates
+    }
+
+    setTimeout(() => {
+      if (myDispatch !== remoteDispatchId) return; // superseded by a newer load
+      if (window.location.hostname !== 'music.youtube.com') return;
+      if (playerVideoId() === videoId) return; // SPA load succeeded
+      hardLoadFallback(url);
+    }, 3_000);
+    return true;
+  }
+
   function applyLoad(action) {
     const videoId = action.videoId;
     if (typeof videoId !== 'string' || !VIDEO_ID_RE.test(videoId)) return;
@@ -263,10 +317,13 @@
     loadAttemptAt = Date.now();
     const myDispatch = ++remoteDispatchId;
 
-    // Navigate: YTM song -> /watch, else watch URL.
+    // Navigate: prefer YTM's internal SPA navigation on music.youtube.com — a
+    // full page load triggers YouTube Music's beforeunload prompt in Firefox.
+    // If the SPA path fails to load the track, fall back to a hard navigation
+    // with beforeunload neutralised (see trySpaLoad / background.js).
     const url = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}&t=${Math.floor(start)}s`;
-    if (window.location.hostname === 'music.youtube.com') {
-      window.location.assign(url);
+    if (window.location.hostname === 'music.youtube.com' && trySpaLoad(videoId, myDispatch, url)) {
+      // SPA navigation in flight — verification + fallback are async.
     } else {
       window.location.assign(url);
     }

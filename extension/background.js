@@ -1698,7 +1698,7 @@ function roomStatusList() {
 
 /* ---------- message router ---------- */
 
-ext.runtime.onMessage.addListener(async (msg, _sender) => {
+ext.runtime.onMessage.addListener(async (msg, sender) => {
   if (!msg || typeof msg.type !== 'string') return undefined;
   switch (msg.type) {
     case 'streamsync:getState':
@@ -1755,6 +1755,42 @@ ext.runtime.onMessage.addListener(async (msg, _sender) => {
 
     case 'streamsync:refreshRooms':
       return refreshSavedRoomsStatus().then(() => getStatePayload());
+
+    case 'streamsync:clearBeforeUnload': {
+      // content.js is about to hard-navigate away from YouTube Music and asks
+      // us to neutralise the page's beforeunload handler first (Firefox shows
+      // a "Leave site?" prompt otherwise). Runs in the page's MAIN world; on
+      // Firefox <128 `world` is unsupported — the caller navigates regardless.
+      const tabId = sender && sender.tab && sender.tab.id;
+      if (typeof tabId === 'number') {
+        try {
+          await ext.scripting.executeScript({
+            target: { tabId },
+            world: 'MAIN',
+            func: () => {
+              try { window.onbeforeunload = null; } catch { /* ignore */ }
+              // Drop future beforeunload registrations.
+              const origAdd = EventTarget.prototype.addEventListener;
+              if (typeof origAdd === 'function' && !origAdd.__streamsyncPatched) {
+                const patched = function (type, listener, opts) {
+                  if (type === 'beforeunload' && typeof listener === 'function') return;
+                  return origAdd.call(this, type, listener, opts);
+                };
+                patched.__streamsyncPatched = true;
+                EventTarget.prototype.addEventListener = patched;
+              }
+              // Block already-registered handlers: a capture-phase listener on
+              // window runs first, and stopImmediatePropagation prevents the
+              // page's bubble-phase handlers from setting returnValue.
+              window.addEventListener('beforeunload', (ev) => {
+                ev.stopImmediatePropagation();
+              }, true);
+            },
+          });
+        } catch { /* world unsupported or tab gone — navigate anyway */ }
+      }
+      return { ok: true };
+    }
 
     case 'streamsync:panelRemote': {
       // Panel Now-Playing controls: forward whitelisted actions to the player tab.

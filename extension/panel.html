@@ -142,6 +142,16 @@
         <button id="np-focus-music-tab" class="secondary small">Go to YouTube Music</button>
       </div>
       <p id="np-feedback" class="status-line"></p>
+
+      <!-- Synced lyrics (LRCLIB) + search fallback -->
+      <div id="np-lyrics-wrap" class="hidden">
+        <h3 class="subhead">Lyrics</h3>
+        <div id="np-lyrics-body" class="lyrics-body hidden"></div>
+        <p id="np-lyrics-search" class="ss-hint">Find Lyrics:
+          <a id="np-lyrics-genius" href="https://genius.com/search" target="_blank" rel="noopener noreferrer">Genius ↗</a> ·
+          <a id="np-lyrics-web" href="https://duckduckgo.com/" target="_blank" rel="noopener noreferrer">Web ↗</a>
+        </p>
+      </div>
     </div>
 
     <!-- Quick reactions -->
@@ -226,8 +236,9 @@
         <ul id="sug-list" class="room-list"></ul>
         <p id="sug-empty" class="status-line">No pending suggestions.</p>
       </div>
-      <div id="sug-listener-wrap" class="hidden">
-        <div class="row">
+      <div id="sug-listener-wrap" class="listener-only hidden">
+        <p id="sug-disabled-note" class="ss-hint hidden">Track suggestions are disabled by the host.</p>
+        <div id="sug-form-row" class="row">
           <input id="sug-input" type="text" spellcheck="false" autocomplete="off" placeholder="Suggest a track to the host…">
           <button id="sug-btn" class="secondary small">Suggest</button>
         </div>
