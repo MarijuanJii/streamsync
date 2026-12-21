@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "StreamSync",
+  "version": "2.0.0",
+  "description": "Listen to YouTube Music together in sync. Host a room or join one with a Room ID.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "streamsync@marijuanjii.dev",
+      "strict_min_version": "121.0"
+    }
+  },
+  "permissions": ["storage", "tabs"],
+  "optional_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "host_permissions": [
+    "https://music.youtube.com/*",
+    "https://www.youtube.com/*",
+    "https://*.workers.dev/*"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "StreamSync",
+    "default_popup": "panel.html"
+  },
+  "sidebar_action": {
+    "default_title": "StreamSync",
+    "default_panel": "panel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.youtube.com/*",
+        "https://www.youtube.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

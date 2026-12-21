@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>StreamSync</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body data-hints="on">
+  <!-- Optional-permission banner (localhost / 127.0.0.1 relays) -->
+  <div id="perm-banner" class="perm-banner hidden">
+    <span id="perm-text">This relay runs on your local network — grant access to connect.</span>
+    <button id="perm-grant" class="primary small">Grant Permissions</button>
+  </div>
+
+  <header class="topbar">
+    <h1>StreamSync</h1>
+    <span class="topbar-actions">
+      <span id="conn-pill" class="pill pill-off">Off</span>
+      <button id="hints-btn" class="icon-btn" type="button" title="Hints: On — click to cycle On → Hover → Off">?</button>
+      <button id="pin-btn" class="icon-btn" type="button" title="Pin StreamSync in the sidebar">📌</button>
+    </span>
+  </header>
+
+  <!-- Mode switcher -->
+  <nav class="mode-switch" role="radiogroup" aria-label="Mode">
+    <button id="mode-off" class="mode-btn active" data-mode="off" role="radio" aria-checked="true">Off</button>
+    <button id="mode-host" class="mode-btn" data-mode="host" role="radio" aria-checked="false">Host</button>
+    <button id="mode-listener" class="mode-btn" data-mode="listener" role="radio" aria-checked="false">Listener</button>
+  </nav>
+  <p class="ss-hint side-hint">Off: inactive · Host: broadcast your playback to a room · Listener: follow a host's room in sync.</p>
+
+  <!-- Connection settings -->
+  <section class="card">
+    <label class="field">
+      <span class="field-label">Room ID</span>
+      <div class="row">
+        <input id="room-input" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. friday-night">
+        <button id="room-generate" class="secondary" title="Generate a random room ID">Gen</button>
+      </div>
+      <span class="ss-hint">Unique room name (3–32 lowercase characters: a-z, 0-9, _, -). Share this so listeners can join.</span>
+    </label>
+
+    <label id="secret-field" class="field hidden">
+      <span class="field-label">Master Secret <small>(host only — never sent, only hashed)</small></span>
+      <div class="row">
+        <input id="secret-input" type="password" spellcheck="false" autocomplete="off" placeholder="Paste or generate">
+        <button id="secret-generate" class="secondary">Generate</button>
+      </div>
+      <span class="ss-hint">Your private host key — click Generate once and it stays saved on this device so nobody else can claim your room. Never share it with listeners.</span>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Relay origin</span>
+      <input id="relay-input" type="text" spellcheck="false" autocomplete="off" placeholder="https://…workers.dev">
+      <span id="relay-warning" class="warning hidden"></span>
+      <span class="ss-hint">Shared free relay by default · Self-host your own free/paid Cloudflare relay for large streams.</span>
+    </label>
+
+    <label class="check">
+      <input id="set-saverelay" type="checkbox">
+      <span>Save custom relay across restarts</span>
+    </label>
+    <p class="ss-hint indent-hint">When unchecked, Relay origin and Directory relay reset back to the shared community relay whenever the browser restarts.</p>
+
+    <label class="field">
+      <span class="field-label">Directory relay <em>(optional)</em></span>
+      <input id="dir-relay-input" type="text" spellcheck="false" autocomplete="off" placeholder="https://…workers.dev (defaults to Relay origin)">
+      <span class="ss-hint">Relay used to list or browse public rooms — keep the shared community relay to stay discoverable even when hosting on your own private Relay origin, or point to a community relay to browse only its rooms.</span>
+    </label>
+
+    <label class="check">
+      <input id="stream-mode" type="checkbox">
+      <span>Stream Mode (−2.5s offset)</span>
+    </label>
+    <p class="ss-hint indent-hint">Shifts listener playback −2.5s so the synced music lines up with live broadcast latency while you're streaming.</p>
+
+    <div class="row buttons">
+      <button id="save-apply" class="primary">Save &amp; Apply</button>
+      <button id="stop-btn" class="danger">Stop</button>
+    </div>
+    <p id="status-line" class="status-line"></p>
+    <p id="error-line" class="error-line hidden"></p>
+  </section>
+
+  <!-- Tabs -->
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="now" role="tab">Now Playing</button>
+    <button class="tab" data-tab="friends" role="tab">Friends</button>
+    <button class="tab" data-tab="directory" role="tab">Directory</button>
+    <button class="tab" data-tab="queue" role="tab">Queue</button>
+    <button class="tab" data-tab="settings" role="tab">Settings</button>
+  </nav>
+
+  <!-- ============ Now Playing ============ -->
+  <section id="tab-now" class="tab-panel active" role="tabpanel">
+    <div class="card np-card">
+      <div class="np-top">
+        <img id="np-art" class="np-art hidden" alt="" width="64" height="64">
+        <div class="np-meta">
+          <div class="np-title-row">
+            <span id="np-title" class="np-title">Nothing playing</span>
+            <span id="np-ad-badge" class="badge badge-ad hidden">AD</span>
+            <span id="np-duck-badge" class="badge badge-duck hidden">DUCK</span>
+          </div>
+          <span id="np-artist" class="np-artist"></span>
+          <span id="np-sub" class="np-sub"></span>
+        </div>
+      </div>
+
+      <div id="np-bar" class="np-bar" title="Click to seek">
+        <div id="np-fill" class="np-fill"></div>
+        <span id="np-tip" class="np-tip hidden"></span>
+      </div>
+      <div class="np-times">
+        <span id="np-time">0:00</span>
+        <span id="np-dur">0:00</span>
+      </div>
+
+      <div class="row buttons np-buttons">
+        <button id="np-playpause" class="secondary small">▶ Play</button>
+        <button id="np-mute" class="secondary small">🔊 Mute</button>
+        <button id="np-snap" class="secondary small hidden">⤓ Snap to Host</button>
+      </div>
+      <div class="row buttons np-buttons">
+        <button id="np-copy-link" class="secondary small">Copy Short Link</button>
+        <button id="np-copy-discord" class="secondary small">Copy for Discord</button>
+        <button id="np-copy-obs" class="secondary small">Copy OBS URL</button>
+      </div>
+      <p id="np-feedback" class="status-line"></p>
+    </div>
+
+    <!-- Quick reactions -->
+    <div class="card">
+      <h2>Reactions</h2>
+      <div id="react-row" class="react-row"></div>
+      <p class="hint-text">Reactions also float over the YouTube tab for everyone in the room.</p>
+    </div>
+  </section>
+
+  <!-- ============ Friends (saved rooms) ============ -->
+  <section id="tab-friends" class="tab-panel hidden" role="tabpanel">
+    <div class="card">
+      <div class="row header-row">
+        <h2>Saved Rooms</h2>
+        <div class="row">
+          <button id="save-current" class="secondary small">Save Current</button>
+          <button id="refresh-rooms" class="secondary small">Refresh</button>
+        </div>
+      </div>
+      <ul id="friends-list" class="room-list"></ul>
+      <p id="friends-empty" class="status-line">No saved rooms yet. Join a room, then hit “Save Current”.</p>
+    </div>
+  </section>
+
+  <!-- ============ Directory ============ -->
+  <section id="tab-directory" class="tab-panel hidden" role="tabpanel">
+    <div class="card">
+      <div class="row header-row">
+        <h2>Public Directory</h2>
+        <div class="row">
+          <select id="dir-sort" class="select-small" title="Sort">
+            <option value="popular">Popular</option>
+            <option value="newest">Newest</option>
+          </select>
+          <button id="dir-refresh" class="secondary small">Refresh</button>
+        </div>
+      </div>
+      <p class="ss-hint">Discover and join live public rooms listed on the active Directory relay — click any room to connect as a listener, or filter by genre.</p>
+      <div id="dir-pills" class="pill-row"></div>
+      <ul id="dir-list" class="room-list"></ul>
+      <p id="dir-empty" class="status-line hidden">No rooms listed right now.</p>
+      <div class="row buttons">
+        <button id="dir-random" class="secondary small">🎲 Join Random Room</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Queue + suggestions ============ -->
+  <section id="tab-queue" class="tab-panel hidden" role="tabpanel">
+    <div class="card">
+      <div class="row header-row">
+        <h2>Up-Next Queue</h2>
+        <label id="q-autoplay-wrap" class="check host-only hidden">
+          <input id="q-autoplay" type="checkbox">
+          <span>Auto-play top track</span>
+        </label>
+      </div>
+      <p class="ss-hint">Listeners add tracks and vote — the top voted track plays next. Auto-play starts the top queued track as soon as the current one ends.</p>
+      <div class="row">
+        <input id="q-add-input" type="text" spellcheck="false" autocomplete="off" placeholder="YouTube link, video id, or Artist - Title">
+        <button id="q-add-btn" class="secondary small">Add</button>
+      </div>
+      <ul id="q-list" class="room-list"></ul>
+      <p id="q-empty" class="status-line">Queue is empty.</p>
+
+      <details id="q-bulk-wrap" class="host-only hidden">
+        <summary class="hint-text">Bulk import (up to 25 tracks)</summary>
+        <textarea id="q-bulk" rows="4" placeholder="One track per line: URL, video id, or Artist - Title"></textarea>
+        <div class="row buttons">
+          <button id="q-bulk-btn" class="secondary small">Import</button>
+        </div>
+        <p class="ss-hint">Have a Spotify playlist? Convert it first with TuneMyMusic or Soundiiz, then paste the YouTube results here.</p>
+      </details>
+      <p id="q-feedback" class="status-line"></p>
+    </div>
+
+    <div class="card">
+      <h2 id="sug-heading">Suggestions</h2>
+      <p class="ss-hint">Listeners suggest tracks from the Queue tab — approve or dismiss them here. Requires “Allow track suggestions” in Host Settings.</p>
+      <div id="sug-host-wrap" class="host-only hidden">
+        <ul id="sug-list" class="room-list"></ul>
+        <p id="sug-empty" class="status-line">No pending suggestions.</p>
+      </div>
+      <div id="sug-listener-wrap" class="hidden">
+        <div class="row">
+          <input id="sug-input" type="text" spellcheck="false" autocomplete="off" placeholder="Suggest a track to the host…">
+          <button id="sug-btn" class="secondary small">Suggest</button>
+        </div>
+        <p id="sug-feedback" class="status-line"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Settings ============ -->
+  <section id="tab-settings" class="tab-panel hidden" role="tabpanel">
+    <div class="card host-only hidden">
+      <h2>Host Settings</h2>
+
+      <label class="check">
+        <input id="set-listed" type="checkbox">
+        <span>List in Public Directory</span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Directory genre tag</span>
+        <select id="set-tag"></select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Discord invite URL <a class="hint" title="Shown to listeners in the room.">?</a></span>
+        <input id="set-discord" type="text" spellcheck="false" autocomplete="off" placeholder="https://discord.gg/…">
+        <span class="ss-hint">Listeners get a “Join Discord” button in the web app. Must be a discord.gg or discord.com/invite link.</span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Live stream URL</span>
+        <input id="set-stream" type="text" spellcheck="false" autocomplete="off" placeholder="https://twitch.tv/… or YouTube live">
+        <span class="ss-hint">Listeners can watch your stream alongside the synced music. Enable Stream Mode (−2.5s offset) so the music aligns with broadcast latency.</span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Private Discord webhook <a class="hint" title="Stored privately by the relay for Now Playing embeds. Never echoed back.">?</a></span>
+        <input id="set-webhook" type="text" spellcheck="false" autocomplete="off" placeholder="https://discord.com/api/webhooks/…">
+        <span class="ss-hint">Posts a “Now Playing” embed to your Discord channel whenever the host starts a new track. The webhook URL is sent only to the relay and never shown to listeners.</span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Room accent color</span>
+        <div class="row">
+          <input id="set-accent" type="color" value="#6d5df6">
+          <button id="set-accent-clear" class="secondary small">Clear</button>
+        </div>
+        <span class="ss-hint">Hex color like #6366f1 applied to the room UI and OBS overlay. Leave empty for the default theme.</span>
+      </label>
+
+      <h3 class="subhead">Listener controls</h3>
+      <label class="check">
+        <input id="set-allow-suggestions" type="checkbox">
+        <span>Allow track suggestions</span>
+      </label>
+      <label class="check">
+        <input id="set-allow-queue" type="checkbox">
+        <span>Allow Up-Next queue</span>
+      </label>
+      <label class="check">
+        <input id="set-spicy" type="checkbox">
+        <span>Allow spicy emotes 🌶️</span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Max queue track length (seconds, 0 = no cap)</span>
+        <input id="set-maxdur" type="number" min="0" max="21600" step="30">
+      </label>
+
+      <h3 class="subhead">Audio</h3>
+      <label class="check">
+        <input id="set-syncvol" type="checkbox">
+        <span>Sync my volume to the room <a class="hint" title="Publishes your player volume so listeners on “Follow host volume” match you.">?</a></span>
+      </label>
+      <p class="ss-hint indent-hint">Publishes your player volume so listeners with “Follow host volume” match you automatically.</p>
+      <label class="field">
+        <span class="field-label">Duck level <span id="set-duckval"></span></span>
+        <input id="set-duck" type="range" min="0" max="1" step="0.05">
+      </label>
+      <div class="row buttons">
+        <button id="set-duck-toggle" class="secondary small">🦆 Toggle Duck (Ctrl+Shift+D)</button>
+      </div>
+      <p class="ss-hint indent-hint">Duck Audio fades your local playback so you can talk over the stream without editing audio.</p>
+
+      <h3 class="subhead">VOD setlist recorder</h3>
+      <label class="check">
+        <input id="set-vod" type="checkbox">
+        <span>Record track transitions <a class="hint" title="Logs exact timestamps while you play, for YouTube VOD chapters.">?</a></span>
+      </label>
+      <div class="row buttons">
+        <button id="vod-export" class="secondary small">Export setlist.json</button>
+        <button id="vod-chapters" class="secondary small">Copy YT Chapters</button>
+        <button id="vod-clear" class="danger small">Clear</button>
+      </div>
+      <p class="ss-hint indent-hint">Start recording when your stream begins to log exact track timestamps. Afterward, copy YouTube chapters into your VOD description or export the setlist so viewers can replay muted VODs in sync.</p>
+      <p id="vod-feedback" class="status-line"></p>
+    </div>
+
+    <div class="card listener-only hidden">
+      <h2>Listener Settings</h2>
+      <label class="check">
+        <input id="set-followvol" type="checkbox">
+        <span>Follow host volume <a class="hint" title="Scales your player under the host's published volume.">?</a></span>
+      </label>
+      <p class="ss-hint indent-hint">Scales your player under the host's published volume, including ducking while the host talks.</p>
+    </div>
+
+    <div class="card">
+      <h2>Interface</h2>
+      <label class="field">
+        <span class="field-label">Hints</span>
+        <select id="set-hints">
+          <option value="on">On — always visible</option>
+          <option value="hover">Hover — show on hover only</option>
+          <option value="off">Off — hidden</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <!-- Quick Setup overlay (shown on every panel open; blurs the panel behind it) -->
+  <div id="setup-overlay" class="setup-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="setup-card">
+      <h2 id="setup-title">👋 Quick Setup</h2>
+      <ol class="setup-steps">
+        <li><strong>Choose a Room ID</strong> — type your own, or click Gen for a random one.</li>
+        <li><strong>Hosting?</strong> Generate a Master Secret once — it's stored locally on this device and never shared with listeners.</li>
+        <li><strong>Relay</strong> — keep the default global relay, or paste your self-hosted <code>*.workers.dev</code> relay URL.</li>
+      </ol>
+      <button id="setup-dismiss" class="primary" type="button">Got it — Open StreamSync</button>
+    </div>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+</html>
