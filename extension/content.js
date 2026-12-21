@@ -23,6 +23,7 @@
   let guardUntil = 0; // ignore host-driven changes briefly after we apply one
   let loadAttemptVideoId = null;
   let loadAttemptAt = 0;
+  let autoplayBlocked = false; // browser refused unattended play() (NotAllowedError etc.)
 
   /* ---------- video element discovery ---------- */
 
@@ -40,6 +41,8 @@
     if (video) {
       video.removeEventListener('play', onPlayState);
       video.removeEventListener('pause', onPlayState);
+      video.removeEventListener('play', onPlaybackEvent);
+      video.removeEventListener('playing', onPlaybackEvent);
       video.removeEventListener('seeked', onSnapshotSoon);
       video.removeEventListener('loadedmetadata', onSnapshotSoon);
       video.removeEventListener('ratechange', onSnapshotSoon);
@@ -49,6 +52,9 @@
     if (!video) return;
     video.addEventListener('play', onPlayState);
     video.addEventListener('pause', onPlayState);
+    // Real playback (local or remote) clears any autoplay-block flag.
+    video.addEventListener('play', onPlaybackEvent);
+    video.addEventListener('playing', onPlaybackEvent);
     video.addEventListener('seeked', onSnapshotSoon);
     video.addEventListener('loadedmetadata', onSnapshotSoon);
     video.addEventListener('ratechange', onSnapshotSoon);
@@ -126,12 +132,17 @@
 
   function buildSnapshot() {
     const { title, artist } = getTitles();
+    // Belt-and-suspenders: if playback is running the block cannot stand —
+    // clear here too so a missed play/playing event (element swapped etc.)
+    // never leaves a stale flag in the snapshot.
+    if (autoplayBlocked && video && !video.paused) autoplayBlocked = false;
     return {
       videoId: getVideoId(),
       pos: video ? video.currentTime : 0,
       duration: video && Number.isFinite(video.duration) ? video.duration : NaN,
       rate: video ? video.playbackRate : 1,
       paused: video ? video.paused : true,
+      autoplayBlocked,
       title,
       artist,
       ad: isAdShowing(),
@@ -180,6 +191,38 @@
   }
   function onSnapshotSoon() {
     sendSnapshot(false);
+  }
+
+  /* ---------- autoplay-block tracking ---------- */
+
+  // Browsers refuse play() without prior user interaction (NotAllowedError).
+  // When a remote load/play is blocked that way, surface the flag so the
+  // panel can point the user at the YouTube Music tab; any genuine playback
+  // start clears it again.
+  function markAutoplayBlocked() {
+    autoplayBlocked = true;
+    sendSnapshot(true);
+  }
+
+  /** play() rejection filter: only NotAllowedError is an autoplay block. */
+  function onPlayRejected(err) {
+    // AbortError & friends come from interrupted loads/pauses — flagging
+    // those would show the banner for a non-block, so ignore them.
+    if (err && err.name === 'NotAllowedError') markAutoplayBlocked();
+  }
+
+  /** Clears the flag once playback actually started on this element. */
+  function markPlaybackStarted(el) {
+    const v = el || video;
+    if (!v || v.paused) return;
+    if (autoplayBlocked) {
+      autoplayBlocked = false;
+      sendSnapshot(true);
+    }
+  }
+
+  function onPlaybackEvent() {
+    markPlaybackStarted();
   }
 
   /* ---------- remote actions from background ---------- */
@@ -237,7 +280,12 @@
       if (getVideoId() === videoId) {
         try {
           if (Math.abs(v.currentTime - start) > 1) v.currentTime = start;
-          if (play && v.paused) { activeEchoTypes.add('play'); v.play().catch(() => {}); }
+          if (play && v.paused) {
+            activeEchoTypes.add('play');
+            v.play()
+              .then(() => markPlaybackStarted(v))
+              .catch(onPlayRejected);
+          }
           if (!play && !v.paused) { activeEchoTypes.add('pause'); v.pause(); }
         } catch { /* ignore */ }
       }
@@ -274,7 +322,11 @@
           if (!v) break;
           activeEchoTypes.add('play');
           guard(800);
-          try { v.play().catch(() => {}); } catch { /* ignore */ }
+          try {
+            v.play()
+              .then(() => markPlaybackStarted(v))
+              .catch(onPlayRejected);
+          } catch { /* ignore */ }
           break;
         }
         case 'pause': {

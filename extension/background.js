@@ -343,6 +343,8 @@ let clockSynced = false;
 let manualPause = false;
 let lastLoadVideoId = null; // beginLoadAttempt guard (5s window)
 let lastLoadAt = 0;
+let lastPlayRetryVideoId = null; // autoplay catch-up play guard (3s window per videoId)
+let lastPlayRetryAt = 0;
 
 // feature state (queue mirror, suggestions, VOD setlist)
 let queue = []; // sorted votes desc, added_at asc — mirrored from packets
@@ -364,7 +366,7 @@ let status = {
   packet: null,
   hostWsConnected: false,
   ducking: false,
-  musicTabMissing: false, // hosting but no YouTube tab to read playback from
+  musicTabMissing: false, // host/listener mode but no YouTube Music tab open
 };
 
 const roomStatuses = new Map(); // room -> { status, title, artist, checkedAt }
@@ -1162,13 +1164,15 @@ async function ensureContentScript(tabId) {
 const MUSIC_TAB_URL = 'https://music.youtube.com';
 
 /**
- * Make sure hosting has somewhere to read playback from:
+ * Make sure there is a YouTube Music tab for playback in either mode:
  * - no YouTube tab open at all → open YouTube Music in a background tab;
  *   if that is blocked, flag status.musicTabMissing so the panel can offer a
  *   manual "Open YouTube Music" button.
  * - tabs exist but may carry a detached content script → re-inject (once each).
+ * Host mode reads playback from the tab; listener mode dispatches remote
+ * actions (load/play/seek/volume) to it — both need one.
  */
-async function ensureHostMusicTabs() {
+async function ensureMusicTabs() {
   const tabs = await findMusicTabs();
   if (tabs.length === 0) {
     try {
@@ -1197,6 +1201,27 @@ async function openMusicTab() {
   } catch (err) {
     return { error: String(err.message || err) };
   }
+}
+
+/**
+ * Bring the YouTube Music tab to the front so the user can press Play once
+ * there — a single local interaction lifts the browser's autoplay block that
+ * content.js reports via snapshot.autoplayBlocked.
+ */
+async function focusMusicTab() {
+  const tabs = await findMusicTabs();
+  if (!tabs.length) return { error: 'No YouTube Music tab is open.' };
+  // Prefer the already-active tab; fall back to the first match.
+  const tab = tabs.find((t) => t.active) || tabs[0];
+  try {
+    await ext.tabs.update(tab.id, { active: true });
+    if (typeof tab.windowId === 'number' && ext.windows && typeof ext.windows.update === 'function') {
+      await ext.windows.update(tab.windowId, { focused: true });
+    }
+  } catch (err) {
+    return { error: String(err.message || err) };
+  }
+  return { ok: true };
 }
 
 let snapshotResolve = null;
@@ -1231,12 +1256,49 @@ function beginLoadAttempt(videoId) {
   return true;
 }
 
+/** Throttles autoplay catch-up play retries to once per 3s per videoId. */
+function beginPlayRetry(videoId) {
+  const now = Date.now();
+  if (lastPlayRetryVideoId === videoId && now - lastPlayRetryAt < 3_000) return false;
+  lastPlayRetryVideoId = videoId;
+  lastPlayRetryAt = now;
+  return true;
+}
+
 async function listenerTick() {
   if (settings.mode !== 'listener' || !status.running || tickInFlight) return;
   tickInFlight = true;
   try {
     const snap = await requestSnapshot(450);
-    if (snap) lastSnapshot = snap;
+    if (snap) {
+      lastSnapshot = snap;
+      if (status.musicTabMissing) {
+        status.musicTabMissing = false;
+        emitStatus();
+      }
+    } else {
+      // No content script answered. Same repair path as hostTick: the tab's
+      // content.js may have detached (e.g. after an extension reload →
+      // re-inject it), or no YouTube tab is open at all (→ let the panel
+      // offer to open one). Without this, dispatchRemote() below silently
+      // sends to zero tabs: no audio and no local snapshot ever arrive.
+      const tabs = await findMusicTabs();
+      if (tabs.length === 0) {
+        if (!status.musicTabMissing) {
+          status.musicTabMissing = true;
+          emitStatus();
+        }
+        // Zero tabs means any load dispatched so far reached nowhere — drop
+        // the re-load guard so the next tick retries as soon as a tab exists.
+        lastLoadVideoId = null;
+      } else {
+        if (status.musicTabMissing) {
+          status.musicTabMissing = false;
+          emitStatus();
+        }
+        for (const tab of tabs) ensureContentScript(tab.id);
+      }
+    }
     const packet = lastPacket;
     if (!packet) { emitStatus(); return; }
     if (packet.status !== 'live' || manualPause) { emitStatus(); return; }
@@ -1260,6 +1322,22 @@ async function listenerTick() {
       status.driftS = null;
       if (!lastSnapshot || lastSnapshot.paused !== true) {
         dispatchRemote({ actions: [{ type: 'pause' }] });
+      }
+      emitStatus();
+      return;
+    }
+
+    // Autoplay catch-up: the right track is loaded and the host wants
+    // playback, but our snapshot says paused without a confirmed autoplay
+    // block — playback may simply not have started (slow load, missed
+    // event). Retry play, throttled to once per 3s per videoId. Once
+    // content.js confirms a NotAllowedError block the flag stops the
+    // retries and the panel banner takes over instead.
+    if (lastSnapshot && lastSnapshot.videoId === packet.video_id &&
+        packet.is_playing !== false && lastSnapshot.paused === true &&
+        !lastSnapshot.autoplayBlocked) {
+      if (beginPlayRetry(packet.video_id)) {
+        dispatchRemote({ actions: [{ type: 'play' }] });
       }
       emitStatus();
       return;
@@ -1481,6 +1559,7 @@ async function startEngine() {
   }
 
   await ensureKeys();
+  lastSnapshot = null;
   status.running = true;
   status.mode = cfg.mode;
   status.error = null;
@@ -1498,7 +1577,7 @@ async function startEngine() {
     // Make sure a YouTube Music tab exists and its content script is attached
     // (auto-opens one in the background if none is open). Fire-and-forget: the
     // first hostTick re-checks and repairs as well.
-    ensureHostMusicTabs().catch(() => {});
+    ensureMusicTabs().catch(() => {});
     await publishState();
     connectHostWs();
     startKeepalive();
@@ -1507,7 +1586,12 @@ async function startEngine() {
     startDirectoryTimer();
     directoryCheckin().catch(() => {});
   } else {
+    // Listener mode needs a YouTube Music tab too: content.js in those tabs
+    // applies the remote actions (load/play/seek/volume). Auto-open one if
+    // none is open; listenerTick re-checks and repairs as well.
+    ensureMusicTabs().catch(() => {});
     connectWs();
+    pollState().catch(() => {});
     startPolling();
     startListenerTick();
   }
@@ -1660,6 +1744,11 @@ ext.runtime.onMessage.addListener(async (msg, _sender) => {
     case 'streamsync:openMusicTab':
       // Panel button: hosting without a YouTube Music tab to read from.
       return openMusicTab();
+
+    case 'streamsync:focusMusicTab':
+      // Panel banner button: bring the existing music tab forward so the user
+      // can press Play once and lift the browser's autoplay block.
+      return focusMusicTab();
 
     case 'streamsync:removeRoom':
       return removeSavedRoom(msg.room, msg.relayOrigin).then(() => getStatePayload());

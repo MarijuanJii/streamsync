@@ -348,7 +348,29 @@ function buildOverlayUrl() {
 /* ---------- Now Playing card ---------- */
 
 function snapshotNow() {
-  return (state && state.snapshot) || null;
+  if (state && state.snapshot && state.snapshot.videoId) return state.snapshot;
+  // Listener mode before the local player answers (no YouTube Music tab yet,
+  // or its content script still attaching): derive a display-only snapshot
+  // from the last relay packet so Now Playing shows the host's track right
+  // away instead of "Waiting for the player…". The real local snapshot takes
+  // over as soon as one arrives (same videoId → no visual jump).
+  if (activeMode() === 'listener' && state && state.lastPacket) {
+    const p = state.lastPacket;
+    if (p.video_id) {
+      return {
+        videoId: String(p.video_id),
+        title: p.title || '',
+        artist: p.artist || '',
+        pos: Number(p.pos) || 0,
+        duration: Number.isFinite(Number(p.duration_s)) ? Number(p.duration_s) : null,
+        paused: p.is_playing === false,
+        rate: 1,
+        ad: String(p.status || '').toLowerCase() === 'ad_break',
+        url: `https://music.youtube.com/watch?v=${encodeURIComponent(p.video_id)}`,
+      };
+    }
+  }
+  return null;
 }
 
 function renderNowPlaying() {
@@ -363,10 +385,15 @@ function renderNowPlaying() {
   if (!snap || !snap.videoId) {
     titleEl.textContent = 'Nothing playing';
     artistEl.textContent = '';
-    subEl.textContent = activeMode() === 'off' ? 'Start a room to begin.' : 'Waiting for the player…';
+    const pkt = state && state.lastPacket;
+    if (activeMode() === 'off') subEl.textContent = 'Start a room to begin.';
+    else if (activeMode() === 'listener' && pkt && String(pkt.status || '') === 'idle') {
+      subEl.textContent = 'The host is not playing anything.';
+    } else subEl.textContent = 'Waiting for the player…';
     artEl.classList.add('hidden');
     adBadge.classList.add('hidden');
     duckBadge.classList.toggle('hidden', !(state && state.ducking));
+    $('np-autoplay-note').classList.add('hidden');
     npAnchor = null;
     return;
   }
@@ -400,6 +427,10 @@ function renderNowPlaying() {
   artEl.classList.remove('hidden');
   adBadge.classList.toggle('hidden', !snap.ad);
   duckBadge.classList.toggle('hidden', !(state && state.ducking));
+
+  // Autoplay-block banner: content.js flags when the browser refused an
+  // unattended play(); one local press of Play on the music tab lifts it.
+  $('np-autoplay-note').classList.toggle('hidden', !snap.autoplayBlocked);
 
   $('np-playpause').textContent = snap.paused ? '▶ Play' : '⏸ Pause';
   $('np-mute').textContent = mutedGuess ? '🔇 Unmute' : '🔊 Mute';
@@ -500,6 +531,12 @@ function bindNowPlaying() {
     if (!url) return flashStatus($('np-feedback'), 'Join a room first.', true);
     await copyText(url);
     flashStatus($('np-feedback'), 'OBS overlay URL copied.');
+  });
+
+  $('np-focus-music-tab').addEventListener('click', async () => {
+    const res = await send('streamsync:focusMusicTab');
+    if (res && res.error) flashStatus($('np-feedback'), String(res.error), true);
+    else flashStatus($('np-feedback'), 'Switched to the YouTube Music tab — press Play there once.');
   });
 }
 
@@ -1065,9 +1102,21 @@ function renderStatusLine() {
     noteEl.classList.add('hidden');
   }
 
-  // Hosting with no YouTube tab to read playback from → offer a manual opener.
+  // No YouTube Music tab to read playback from (host) or play through
+  // (listener) → offer a manual opener.
   const musicNote = $('music-tab-note');
-  if (musicNote) musicNote.classList.toggle('hidden', !st.musicTabMissing);
+  if (musicNote) {
+    const missing = Boolean(st.musicTabMissing);
+    musicNote.classList.toggle('hidden', !missing);
+    if (missing) {
+      const hint = musicNote.querySelector('.ss-hint');
+      if (hint) {
+        hint.textContent = activeMode() === 'listener'
+          ? 'Listening needs a YouTube Music tab to play through — none is open.'
+          : 'Hosting needs a YouTube Music tab to read playback from — none is open.';
+      }
+    }
+  }
 }
 
 let lastReactionSig = '';

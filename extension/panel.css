@@ -53,6 +53,19 @@ h3.subhead { font-size: 12px; margin: 12px 0 6px; color: var(--muted); text-tran
   font-size: 12px;
 }
 
+/* autoplay-block banner inside the Now Playing card (same look as perm-banner) */
+.autoplay-banner {
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: rgba(232, 179, 75, 0.08);
+  font-size: 12px;
+}
+
+.autoplay-banner .autoplay-text { flex: 1 1 180px; }
+
 /* pills */
 .pill {
   font-size: 11px;
