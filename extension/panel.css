@@ -347,3 +347,14 @@ body.setup-open > *:not(.setup-overlay) { filter: blur(5px); pointer-events: non
 }
 .setup-steps code { font-family: ui-monospace, monospace; font-size: 11px; }
 .setup-card .primary { width: 100%; }
+
+.ss-relay-note {
+  display: block;
+  font-size: 11px;
+  color: var(--muted, #9ea4bd);
+  margin-top: 2px;
+}
+.ss-relay-note a {
+  color: var(--accent, #8b7cff);
+  text-decoration: underline;
+}
