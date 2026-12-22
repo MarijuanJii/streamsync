@@ -30,8 +30,10 @@ const KEEPALIVE_MS = 15_000;
 const CLOCK_PING_INTERVAL_MS = 5 * 60_000;
 
 /* Feature constants (mirror plugin/stream-sync/protocol.ts) */
-const QUEUE_MAX_ITEMS = 25;
+const QUEUE_MAX_ITEMS = 100;
 const BULK_IMPORT_MAX_LINES = 25;
+const PLAYLIST_IMPORT_MAX = 100;
+const PLAYLIST_FETCH_TIMEOUT_MS = 15_000;
 const SUGGESTIONS_MAX = 25;
 const SUGGEST_META_TIMEOUT_MS = 4_000;
 const DIRECTORY_CHECKIN_INTERVAL_MS = 60_000;
@@ -733,6 +735,165 @@ async function bulkImportQueue(text) {
     added += 1;
   }
   return { added };
+}
+
+/* ---------- playlist import (host: parse a public YouTube / YT Music playlist) ---------- */
+
+/**
+ * Parses the playlist id from a YouTube / YT Music playlist URL. Accepts
+ * music.youtube.com/playlist?list=…, youtube.com/playlist?list=… and
+ * watch?v=…&list=… shapes. Personalized mixes / radio lists (RD…) are
+ * rejected — only public or unlisted playlists can be imported.
+ */
+function extractPlaylistId(raw) {
+  if (typeof raw !== 'string') throw new Error('Paste a YouTube playlist link.');
+  const text = raw.trim();
+  if (!text) throw new Error('Paste a YouTube playlist link.');
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new Error('That does not look like a playlist link.');
+  }
+  const host = url.hostname.replace(/^www\./, '').replace(/^m\./, '');
+  if (!/^(music\.)?youtube\.com$/.test(host)) {
+    throw new Error('Only YouTube and YouTube Music playlist links are supported.');
+  }
+  const list = url.searchParams.get('list');
+  if (!list) {
+    throw new Error('That link has no playlist — use a URL with ?list=… (a public or unlisted playlist).');
+  }
+  if (/^RD/.test(list)) {
+    throw new Error('Personalized mixes and radio playlists (RD…) cannot be imported — only public or unlisted playlists (PL… / OLAK…) are supported.');
+  }
+  return list;
+}
+
+/** Brace-balanced extraction of a JSON object that starts at the first `{` after `marker`. */
+function extractBracedJson(html, marker) {
+  const idx = html.indexOf(marker);
+  if (idx < 0) return null;
+  const start = html.indexOf('{', idx + marker.length);
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < html.length; i += 1) {
+    const ch = html[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return html.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+/** Recursively collects playlistVideoRenderer / playlistPanelVideoRenderer entries. */
+function collectPlaylistTracks(node, out, seen) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectPlaylistTracks(item, out, seen);
+    return;
+  }
+  const r = node.playlistVideoRenderer || node.playlistPanelVideoRenderer;
+  if (r && typeof r.videoId === 'string' && VIDEO_ID_RE.test(r.videoId) && !seen.has(r.videoId)) {
+    seen.add(r.videoId);
+    const titleRuns = r.title && Array.isArray(r.title.runs) ? r.title.runs : null;
+    const title = (titleRuns && titleRuns[0] && typeof titleRuns[0].text === 'string' && titleRuns[0].text)
+      || (r.title && typeof r.title.simpleText === 'string' ? r.title.simpleText : '');
+    const byline = r.shortBylineText || r.longBylineText || r.ownerText;
+    let artist = '';
+    if (byline && Array.isArray(byline.runs) && byline.runs[0] && typeof byline.runs[0].text === 'string') {
+      artist = byline.runs[0].text;
+    }
+    out.push({ videoId: r.videoId, title: String(title).slice(0, 200), artist: artist.slice(0, 200) });
+  }
+  for (const key of Object.keys(node)) collectPlaylistTracks(node[key], out, seen);
+}
+
+/** Fetches a playlist page and returns up to PLAYLIST_IMPORT_MAX { videoId, title, artist }. */
+async function fetchPlaylistTracks(listId) {
+  const url = `https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`;
+  let html;
+  try {
+    const res = await fetchWithTimeout(url, { headers: { accept: 'text/html' } }, PLAYLIST_FETCH_TIMEOUT_MS);
+    if (!res.ok) throw new Error(`YouTube responded with HTTP ${res.status}.`);
+    html = await res.text();
+  } catch (err) {
+    throw new Error(`Could not fetch the playlist page (${err.message || err}).`);
+  }
+  const raw = extractBracedJson(html, 'var ytInitialData =') || extractBracedJson(html, 'window["ytInitialData"] =');
+  if (!raw) {
+    throw new Error('No playlist data found on that page — check that the link is a public or unlisted playlist.');
+  }
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new Error('Could not parse the playlist page data.');
+  }
+  const out = [];
+  collectPlaylistTracks(data, out, new Set());
+  return out.slice(0, PLAYLIST_IMPORT_MAX);
+}
+
+/**
+ * Host: imports a public YouTube / YT Music playlist into the room queue.
+ * Optionally clears the queue first, then starts the first track when the
+ * player is idle or paused (continuation between tracks stays governed by
+ * the "Auto-play top track" setting).
+ */
+async function importPlaylistUrl(raw, replace) {
+  const cfg = await getSettings();
+  if (cfg.mode !== 'host') throw new Error('Playlist import is host-only.');
+  if (!cfg.room) throw new Error('Join a room first.');
+  const listId = extractPlaylistId(raw);
+  const tracks = await fetchPlaylistTracks(listId);
+  if (!tracks.length) throw new Error('That playlist has no playable videos.');
+
+  let cleared = 0;
+  if (replace) {
+    // The relay has no clear endpoint — remove items one-by-one from a copy
+    // of the local mirror while removals stream out.
+    for (const item of [...queue]) {
+      await removeQueueItem(item.id);
+      cleared += 1;
+    }
+  }
+
+  const headroom = Math.max(0, QUEUE_MAX_ITEMS - (replace ? 0 : queue.length));
+  const limit = Math.min(tracks.length, PLAYLIST_IMPORT_MAX, headroom);
+  if (!limit) throw new Error('The queue is full — clear it or remove some tracks first.');
+
+  // Start the first track now when nothing is playing; the rest go to the queue.
+  const s = lastSnapshot;
+  const idle = !s || !s.videoId || s.paused || Boolean(s.ad);
+  let added = 0;
+  for (const track of idle ? tracks.slice(1) : tracks) {
+    if (added >= limit - (idle ? 1 : 0)) break;
+    await sendQueueAdd(track.videoId, track.title, track.artist, null, 'Host');
+    added += 1;
+  }
+
+  let started = false;
+  if (idle) {
+    const first = tracks[0];
+    dispatchRemote({ actions: [{ type: 'load', videoId: first.videoId }, { type: 'rate', rate: 1 }, { type: 'play' }] });
+    setTimeout(async () => {
+      const snap = await requestSnapshot(600);
+      if (snap && snap.videoId === first.videoId && !snap.paused) publishState();
+    }, QUEUE_PLAY_VERIFY_MS);
+    started = true;
+  }
+  return { added, cleared, started, total: tracks.length };
 }
 
 /* ---------- suggestions (host-local resolution, relay forwards to host socket) ---------- */
@@ -1877,6 +2038,9 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
 
     case 'streamsync:queueBulkImport':
       return bulkImportQueue(msg.text).catch((err) => ({ error: String(err.message || err) }));
+
+    case 'streamsync:importPlaylistUrl':
+      return importPlaylistUrl(msg.url, msg.replace).catch((err) => ({ error: String(err.message || err) }));
 
     case 'streamsync:toggleDuck':
       return toggleDuck().then(() => ({ ok: true, ducking }));

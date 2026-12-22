@@ -307,6 +307,8 @@ body[data-hints="hover"] .card:hover .hint-text { display: block; }
 }
 .ss-hint a { color: var(--accent); }
 .ss-hint code { font-family: ui-monospace, monospace; font-size: 10px; }
+.ss-hint ol { margin: 4px 0 2px; padding-left: 16px; }
+.ss-hint li { margin: 2px 0; }
 .side-hint { margin: 6px 14px 0; }
 .indent-hint { margin-left: 22px; }
 body[data-hints="off"] .ss-hint { display: none; }

@@ -1050,6 +1050,27 @@ async function bulkImportQueue() {
   flashStatus($('q-feedback'), n !== null ? `Imported ${n} track(s).` : 'Bulk import done.');
 }
 
+async function importPlaylist() {
+  const input = $('q-playlist-input');
+  const url = input.value.trim();
+  if (!url) return;
+  const replace = $('q-playlist-replace').checked;
+  const res = await send('streamsync:importPlaylistUrl', { url, replace });
+  if (res && res.error) {
+    flashStatus($('q-feedback'), String(res.error), true);
+    return;
+  }
+  input.value = '';
+  lastEditAt.set(input, Date.now());
+  const added = res && Number.isFinite(res.added) ? res.added : 0;
+  const total = res && Number.isFinite(res.total) ? res.total : null;
+  const bits = [];
+  if (res && res.cleared) bits.push(`cleared ${res.cleared} queued track(s)`);
+  bits.push(total !== null && added < total ? `queued ${added} of ${total} track(s)` : `imported ${added} track(s)`);
+  if (res && res.started) bits.push('started playing the first track');
+  flashStatus($('q-feedback'), `Playlist: ${bits.join(', ')}.`);
+}
+
 /* ---------- Suggestions ---------- */
 
 function renderSuggestions() {
@@ -1457,6 +1478,13 @@ function bindTabsAndLists() {
   const qBulk = $('q-bulk');
   trackEdits(qBulk);
   $('q-bulk-btn').addEventListener('click', bulkImportQueue);
+
+  const qPlaylist = $('q-playlist-input');
+  trackEdits(qPlaylist);
+  $('q-playlist-btn').addEventListener('click', importPlaylist);
+  qPlaylist.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') importPlaylist();
+  });
 
   const sugInput = $('sug-input');
   trackEdits(sugInput);

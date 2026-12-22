@@ -219,13 +219,30 @@
       <ul id="q-list" class="room-list"></ul>
       <p id="q-empty" class="status-line">Queue is empty.</p>
 
+      <details id="q-playlist-wrap" class="host-only hidden">
+        <summary class="hint-text">Import a YouTube playlist (up to 100 tracks)</summary>
+        <div class="row">
+          <input id="q-playlist-input" type="text" spellcheck="false" autocomplete="off" placeholder="YouTube / YT Music playlist link (…?list=PL…)">
+          <button id="q-playlist-btn" class="secondary small">Load Playlist</button>
+        </div>
+        <label class="check">
+          <input id="q-playlist-replace" type="checkbox">
+          <span>Replace current queue</span>
+        </label>
+        <p class="ss-hint">Only public or unlisted playlists (<code>PL…</code> / <code>OLAK…</code>) can be imported — personalized mixes and radio lists (<code>RD…</code>) are not supported. The first track starts playing right away when nothing is playing.</p>
+      </details>
       <details id="q-bulk-wrap" class="host-only hidden">
         <summary class="hint-text">Bulk import (up to 25 tracks)</summary>
         <textarea id="q-bulk" rows="4" placeholder="One track per line: URL, video id, or Artist - Title"></textarea>
         <div class="row buttons">
           <button id="q-bulk-btn" class="secondary small">Import</button>
         </div>
-        <p class="ss-hint">Have a Spotify playlist? Convert it first with TuneMyMusic or Soundiiz, then paste the YouTube results here.</p>
+        <p class="ss-hint">Have a Spotify playlist? Convert it to YouTube first:</p>
+        <ol class="ss-hint">
+          <li>Export it with <a href="https://www.tunemymusic.com/transfer/spotify-to-youtube" target="_blank" rel="noopener noreferrer">TuneMyMusic ↗</a> or <a href="https://soundiiz.com/tutorial/spotify-to-youtube" target="_blank" rel="noopener noreferrer">Soundiiz ↗</a>.</li>
+          <li>Copy the resulting YouTube playlist link (or the list of track links).</li>
+          <li>Paste a playlist link above in “Import a YouTube playlist”, or individual tracks here.</li>
+        </ol>
       </details>
       <p id="q-feedback" class="status-line"></p>
     </div>

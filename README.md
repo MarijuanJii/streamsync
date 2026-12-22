@@ -158,6 +158,7 @@ The relay validates the video id, enforces the 25-item queue cap and the host's 
 - **Room Accent Color:** hosts can set an optional hex accent color (e.g. `#ff6b6b`) in queue settings; it tints the room UI for every listener and the OBS overlay. Clearing the field restores the default theme.
 - **Sender Mute:** click a queue item's "added by" badge to locally mute that sender — their floating reactions stop appearing for you (stored per-device, never broadcast).
 - **Bulk Queue Import (host):** in Host Queue Settings, open **Bulk import** and paste up to 25 YouTube / YouTube Music URLs or `Artist - Title` lines; each line is resolved and added to the queue. Spotify playlists can be converted to YouTube links first with free tools like [TuneMyMusic](https://www.tunemymusic.com) or [Soundiiz](https://soundiiz.com).
+- **Playlist Import (host):** open **Import a YouTube playlist** in the Queue tab and paste a public or unlisted playlist link (`…?list=PL…` / `OLAK…`) — up to 100 tracks are parsed straight from the playlist page, optionally replacing the current queue, and the first track starts playing immediately when nothing is playing. Personalized mixes / radio lists (`RD…`) are rejected.
 
 ## Repository layout
 
