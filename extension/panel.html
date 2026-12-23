@@ -42,6 +42,12 @@
       <span class="ss-hint">Unique room name (3–32 lowercase characters: a-z, 0-9, _, -). Share this so listeners can join.</span>
     </label>
 
+    <label class="field">
+      <span class="field-label">Nickname <em>(optional)</em></span>
+      <input id="set-nickname" type="text" spellcheck="false" autocomplete="off" maxlength="32" placeholder="e.g. Guest">
+      <span id="nickname-hint" class="ss-hint">Shown to others in the room next to your suggestions and queue adds.</span>
+    </label>
+
     <label id="secret-field" class="field hidden">
       <span class="field-label">Master Secret <small>(host only — never sent, only hashed)</small></span>
       <div class="row">
@@ -83,6 +89,7 @@
     <div class="row buttons">
       <button id="save-apply" class="primary">Save &amp; Apply</button>
       <button id="stop-btn" class="danger">Stop</button>
+      <button id="listener-open-web" class="secondary listener-only hidden" type="button">Open Web App ↗</button>
     </div>
     <p id="status-line" class="status-line"></p>
     <p id="error-line" class="error-line hidden"></p>
@@ -115,6 +122,7 @@
           </div>
           <span id="np-artist" class="np-artist"></span>
           <span id="np-sub" class="np-sub"></span>
+          <a id="np-playlist" class="np-playlist hidden" target="_blank" rel="noopener noreferrer"></a>
         </div>
       </div>
 
@@ -206,13 +214,20 @@
     <div class="card">
       <div class="row header-row">
         <h2>Up-Next Queue</h2>
-        <label id="q-autoplay-wrap" class="check host-only hidden">
-          <input id="q-autoplay" type="checkbox">
-          <span>Auto-play top track</span>
-        </label>
+        <div class="row">
+          <button id="q-clear" class="secondary small danger host-only hidden" title="Remove every queued track (host only)">Clear Queue</button>
+          <label id="q-autoplay-wrap" class="check host-only hidden">
+            <input id="q-autoplay" type="checkbox">
+            <span>Auto-play top track</span>
+          </label>
+        </div>
       </div>
       <p class="ss-hint">Listeners add tracks and vote — the top voted track plays next. Auto-play starts the top queued track as soon as the current one ends.</p>
-      <div class="row">
+      <!-- v2.3: shown while YouTube's own Up-Next autoplay toggle is on (host mode). -->
+      <p id="q-autoplay-hint" class="ss-hint hidden">Turn off YouTube Autoplay if it re-enables.</p>
+      <!-- Shown to listeners while the host has "Allow Up-Next queue" switched off. -->
+      <p id="q-disabled-note" class="ss-hint hidden listener-only">The host has disabled adding tracks to the queue.</p>
+      <div id="q-add-row" class="row">
         <input id="q-add-input" type="text" spellcheck="false" autocomplete="off" placeholder="YouTube link, video id, or Artist - Title">
         <button id="q-add-btn" class="secondary small">Add</button>
       </div>
@@ -245,6 +260,20 @@
         </ol>
       </details>
       <p id="q-feedback" class="status-line"></p>
+    </div>
+
+    <!-- v2.3: tracks that actually played this session (host + listener) -->
+    <div class="card">
+      <div class="row header-row">
+        <h2>Session History</h2>
+        <div class="row">
+          <button id="sh-copy-btn" class="secondary small">Copy Tracklist</button>
+          <button id="sh-clear-btn" class="secondary small">Clear</button>
+        </div>
+      </div>
+      <p class="ss-hint">Tracks that played in this session — a track must stay active for a few seconds to count. Copy Tracklist exports “Artist - Title” lines, oldest first.</p>
+      <ul id="sh-list" class="room-list"></ul>
+      <p id="sh-empty" class="status-line">Nothing played yet this session.</p>
     </div>
 
     <div class="card">
@@ -381,6 +410,10 @@
           <option value="hover">Hover — show on hover only</option>
           <option value="off">Off — hidden</option>
         </select>
+      </label>
+      <label class="check">
+        <input id="set-hide-setup" type="checkbox">
+        <span>Skip the Quick Setup overlay <a class="hint" title="Hides the welcome dialog that appears when the panel opens. Your room settings still apply.">?</a></span>
       </label>
     </div>
   </section>

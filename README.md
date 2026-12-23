@@ -5,11 +5,14 @@ Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Deskt
 ## Quick Downloads & Setup (Windows, macOS, Linux & Mobile)
 
 - **1. Firefox Add-on (Desktop & Android — Easiest, No Desktop App Needed):**
-  - Download `streamsync-firefox-extension-v2.2.0.zip` from the [**Releases page**](https://https://github.com/streamsync/releases) (or load `extension/manifest.json` via `about:debugging`).
+  - Download `streamsync-firefox-extension-v2.2.1.zip` / `.xpi` from the [**Releases page**](https://https://github.com/streamsync/releases) (or load `extension/manifest.json` via `about:debugging`).
   - Works directly on `https://music.youtube.com` and `https://www.youtube.com` across Windows, macOS, Linux, and Firefox for Android with full Host/Listener sync, Saved Rooms (Friends list with live status badges), Collaborative Queue, Live Reactions, and a dockable Firefox Sidebar.
-- **2. Web & Mobile Listener App (iOS, Android, Chrome, Edge, Brave — Zero Install):**
+- **2. Chromium Extension (Chrome, Edge, Brave, Opera — MV3):**
+  - Download `streamsync-chromium-extension-v2.2.0.zip` from the [**Releases page**](https://https://github.com/streamsync/releases), extract it, then in `chrome://extensions` enable **Developer mode** and click **Load unpacked** on the extracted folder (see [Browser Extensions](#browser-extensions-chromium--firefox-mv3) below for building from source).
+  - Same Host/Listener sync, playlist importer, active-playlist badge, and session history as the Firefox build.
+- **3. Web & Mobile Listener App (iOS, Android, Chrome, Edge, Brave — Zero Install):**
   - Open [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev) in any browser and join any room immediately.
-- **3. Pear Desktop Plugin (Windows, macOS & Linux):**
+- **4. Pear Desktop Plugin (Windows, macOS & Linux):**
   - Download `stream-sync-pear-plugin-v2.2.0.zip` from the [**Releases page**](https://https://github.com/streamsync/releases), extract the `stream-sync/` folder into Pear Desktop's `src/plugins/` directory, and build Pear Desktop (`pnpm dist`).
 
 ## Web & Mobile PWA Companion (iOS, Android, & Web)
@@ -141,6 +144,24 @@ Content-Type: application/json
 
 The relay validates the video id, enforces the 25-item queue cap and the host's max track length setting (same rules as in-app queue adds), then rebroadcasts the updated queue to every listener. Invalid or missing keys are rejected with `401`/`403`.
 
+## Browser Extensions (Chromium & Firefox MV3)
+
+Both extensions share one MV3 source tree in `extension/` and are built with zero-dependency Node scripts:
+
+- **Firefox (`dist-firefox/`):** run `node scripts/build-firefox.mjs`. It copies `extension/` as-is (keeping `browser_specific_settings` and the Firefox Sidebar), validates the manifest, emits an unpacked build at `dist-firefox/`, and packages both a `.zip` and an installable `.xpi` into `dist-releases/`.
+  - **Load unpacked:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…**, and pick `extension/manifest.json` (or the manifest inside `dist-firefox/`). For a permanent local install, set `xpinstall.signatures.required` to `false` in `about:config` and sideload the `.xpi`.
+- **Chromium (`dist-chromium/`):** run `node scripts/build-chromium.mjs`. It transforms the Firefox manifest into a Chromium MV3 manifest (service-worker background, side panel instead of sidebar), emits an unpacked build at `dist-chromium/`, and packages a `.zip` into `dist-releases/`.
+  - **Load unpacked:** open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `dist-chromium/` folder.
+
+Both builds are gitignored output directories; the packaged releases in `dist-releases/` (e.g. `streamsync-firefox-extension-v2.2.1.zip` / `.xpi`, `streamsync-chromium-extension-v2.2.0.zip`) are what you hand to users.
+
+## v2.2.1 Highlights
+
+- **YouTube & YouTube Music Playlist URL Importer:** paste a playlist link (`…?list=PL…` / `OLAK…`) and StreamSync resolves every track with live loading progress, a **Clear Queue** button, and automatic queue persistence — your imported queue survives toggling the host **Off → On** without losing its place.
+- **Shared Active Playlist Badge:** a badge on the room UI shows the host's currently active playlist across Chromium, Firefox, and the Web PWA, so listeners can open it on YouTube / YouTube Music or save it to their own library with one click.
+- **Session History ("Copy Tracklist"):** both browser extensions and the Web PWA keep a running history of everything played in the room, with a **Copy Tracklist** button that copies the full session as text for Discord posts, VOD notes, or setlists.
+- **Seamless Web PWA → Extension Auto-Handoff:** when a track is age-restricted or embed-blocked, opening it from the Web PWA automatically hands off to the installed extension — configuring Listener mode on the same room and auto-returning to the Web PWA when the track finishes. The handoff also auto-disables YouTube Autoplay (so the host stays in control), supports listener nicknames, mirrors live host toggles instantly, and adds a startup guide overlay you can toggle from the panel.
+
 ## v2.2 Highlights
 
 - **Private Discord Webhooks:** Hosts can add an optional Discord webhook URL in Host Settings (`type="password"`, SSRF-validated, stored privately on the relay) to post `🎵 Now Playing` embeds with album art and a `Listen in Sync` link on track changes (10s per-room cooldown, `@` mentions stripped).
@@ -165,6 +186,8 @@ The relay validates the video id, enforces the 25-item queue cap and the host's 
 | Path | What it is |
 | --- | --- |
 | `plugin/stream-sync/` | Pear Desktop plugin (panel UI, menu actions, config, connection lifecycle) |
+| `extension/` | Shared MV3 browser-extension source (Firefox-flavored; transformed for Chromium at build time) |
+| `scripts/build-chromium.mjs` / `scripts/build-firefox.mjs` | Zero-dependency build scripts emitting `dist-chromium/`, `dist-firefox/`, and packaged releases in `dist-releases/` |
 | `relay/` | Cloudflare Worker relay + Durable Object rooms and directory (`wrangler.jsonc`) |
 | `bridge/src/index.ts` | Headless CLI bridge that talks to Pear Desktop's local API server |
 | `shared/protocol.ts` | Wire protocol shared by plugin, relay, and bridge (SPEC.md §4A) |

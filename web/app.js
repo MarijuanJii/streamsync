@@ -225,6 +225,7 @@ const el = {
   btnUnlock: $("btn-unlock"),
   trackTitle: $("track-title"),
   trackArtist: $("track-artist"),
+  playlistBadge: $("playlist-badge"),
   tsCurrent: $("ts-current"),
   tsDuration: $("ts-duration"),
   progressFill: $("progress-fill"),
@@ -266,6 +267,9 @@ const el = {
   installBannerDismiss: $("install-banner-dismiss"),
   quotaWarning: $("quota-warning"),
   quotaDismiss: $("quota-dismiss"),
+  ytSigninNotice: $("yt-signin-notice"),
+  ytSigninDismiss: $("yt-signin-dismiss"),
+  autoExtHandoff: $("auto-ext-handoff"),
   btnRoomRandom: $("btn-room-random"),
   btnJoinDiscord: $("btn-join-discord"),
   btnWatchTwitch: $("btn-watch-twitch"),
@@ -343,6 +347,7 @@ const app = {
   appliedStreamUrl: null,  // last stream_url seen in a state packet (avoids reload churn)
   streamOverride: false,   // listener pasted/overrode the URL; don't auto-teardown on clear
   sessionHistory: [],      // v1.9 per-session track history (newest first, max 100)
+  pendingSessionTrack: null, // v2.3 debounce: { video_id, title, artist, since } awaiting the 4s confirmation
   lyricsLines: [],         // v2.0 parsed LRC lines for the current track ([{ t, text }])
   lyricsCache: new Map(),  // v2.0 video_id -> [{ t, text }] | null (fetched once per track)
   activeLyricsIdx: -1,     // v2.0 currently highlighted lyrics line index
@@ -622,6 +627,9 @@ function applyStatePacket(p) {
   // v1.8: Discord invite link — show "Join Discord" only for valid links.
   applyDiscordUrl(p);
 
+  // v2.3: playlist badge — clickable link to the host's source playlist.
+  applyPlaylistBadge(p);
+
   // v2.0: optional room accent color (CSS custom property --accent).
   applyAccentColor(p);
 
@@ -723,26 +731,51 @@ function renderQueue(p) {
 /* ------------------------------------------ session history (v1.9) */
 
 const SESSION_HISTORY_CAP = 100;
+// v2.3: a track must stay the active video_id for at least this long before it
+// counts as "played" — skips brief passes through a track while scrubbing.
+const SESSION_TRACK_DEBOUNCE_MS = 4000;
 
 /**
  * v1.9: record a played track in the per-session history. Called on every
  * state packet — consecutive duplicates of the same video_id are skipped,
  * and a stored entry with missing metadata is backfilled once it arrives.
+ * v2.3: new tracks are debounced — they must remain the active video_id for
+ * SESSION_TRACK_DEBOUNCE_MS before being recorded.
  */
 function recordSessionTrack(p) {
   const videoId = p && p.video_id;
-  if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return;
+  if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    app.pendingSessionTrack = null; // host idle / no track — drop any pending entry
+    return;
+  }
   const head = app.sessionHistory[0];
   if (head && head.video_id === videoId) {
     // Backfill metadata if the first packet for this track lacked it.
     if (!head.title && p.title) head.title = p.title;
     if (!head.artist && p.artist) head.artist = p.artist;
+    app.pendingSessionTrack = null;
     return;
   }
+  const pending = app.pendingSessionTrack;
+  if (!pending || pending.video_id !== videoId) {
+    // First packet for a new track — start (or restart) the debounce window.
+    app.pendingSessionTrack = {
+      video_id: videoId,
+      title: p.title || "",
+      artist: p.artist || "",
+      since: Date.now(),
+    };
+    return;
+  }
+  // Backfill metadata while waiting out the debounce window.
+  if (!pending.title && p.title) pending.title = p.title;
+  if (!pending.artist && p.artist) pending.artist = p.artist;
+  if (Date.now() - pending.since < SESSION_TRACK_DEBOUNCE_MS) return;
+  app.pendingSessionTrack = null;
   app.sessionHistory.unshift({
-    video_id: videoId,
-    title: p.title || "",
-    artist: p.artist || "",
+    video_id: pending.video_id,
+    title: pending.title,
+    artist: pending.artist,
     played_at: Date.now(),
   });
   if (app.sessionHistory.length > SESSION_HISTORY_CAP) {
@@ -852,6 +885,39 @@ function applyDiscordUrl(p) {
   } else {
     el.btnJoinDiscord.href = "#";
     el.btnJoinDiscord.hidden = true;
+  }
+}
+
+/** v2.3: only plain https:// YouTube playlist links are linked to. */
+function validatePlaylistUrl(value) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed || trimmed.length > 256) return null;
+  let u;
+  try {
+    u = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const host = u.hostname.toLowerCase();
+  if (host !== "music.youtube.com" && host !== "www.youtube.com") return null;
+  if (!u.pathname.startsWith("/playlist")) return null;
+  if (!u.searchParams.get("list")) return null;
+  return trimmed;
+}
+
+/** v2.3: show the "Playlist: <title> ↗" badge when the packet carries a valid link. */
+function applyPlaylistBadge(p) {
+  const url = validatePlaylistUrl(p && p.playlist_url);
+  const title = typeof (p && p.playlist_title) === "string" ? p.playlist_title.trim().slice(0, 120) : "";
+  if (url && title) {
+    el.playlistBadge.href = url;
+    el.playlistBadge.textContent = "Playlist: " + title + " ↗";
+    el.playlistBadge.hidden = false;
+  } else {
+    el.playlistBadge.removeAttribute("href");
+    el.playlistBadge.textContent = "";
+    el.playlistBadge.hidden = true;
   }
 }
 
@@ -1022,8 +1088,17 @@ function resetStreamUI() {
 app.currentVideoId = null;
 
 function onTrackChange(p) {
+  // v2.4.1: lift a handoff hold scoped to a since-finished blocked video — the
+  // host moving to any other track ends it, even if streamsync-handoff-ended
+  // never arrived. The new track then loads unmuted (per the user's preference)
+  // and syncs with the host immediately instead of playing silently.
+  if (silencedVideoId !== null && silencedVideoId !== p.video_id) releaseHandoffHold();
   app.currentVideoId = p.video_id;
   el.embedWarning.hidden = true;
+  delete el.embedWarning.dataset.videoId; // clear any stale extension handoff target
+  delete el.embedWarning.dataset.room;    // v2.4: room/relay stamps are per-track too
+  delete el.embedWarning.dataset.relay;
+  delete el.embedWarning.dataset.autoHandoff;
   if (!app.player || !app.ytReady) return;
   const startAt = Math.max(0, Math.floor(targetPosFor(p) ?? 0));
   const shouldPlay = p.is_playing !== false && p.status === "live";
@@ -1038,13 +1113,21 @@ function onTrackChange(p) {
       app.player.pauseVideo();
     }
   } catch { /* player busy */ }
+  if (shouldPlay) scheduleBlockWatchdog(p.video_id); // v2.4: catch embed-blocks whose onError never re-fires
 }
 
 /** Estimated host position right now (seconds). */
 function targetPosFor(p) {
-  if (!p || typeof p.pos !== "number") return null;
+  if (!p || typeof p.pos !== "number" || !Number.isFinite(p.pos)) return null;
   if (p.is_playing === false || p.status !== "live") return Math.max(0, p.pos);
   const elapsed = (serverNow() - p.server_stamp) / 1000;
+  // A missing/non-finite server_stamp or clock offset must never poison the
+  // target with NaN: every drift comparison in syncToPacket would then be
+  // false and sync would silently stop (pause/resume keep working because
+  // they run before any drift math). Fall back to the raw packet position —
+  // at worst the drift estimate includes the packet's age (<= ~2.5s), which
+  // still lets large host seeks trigger the hard-seek tier.
+  if (!Number.isFinite(elapsed)) return Math.max(0, p.pos);
   return Math.max(0, p.pos + elapsed);
 }
 
@@ -1077,7 +1160,7 @@ function syncToPacket(p, forceSeek) {
         try { app.player.pauseVideo(); } catch { /* ignore */ }
       }
     } catch {}
-    el.driftStatus.textContent = p.status === "ad_break" ? "Host on ad break" : "Host paused";
+    el.driftStatus.textContent = p.status === "ad_break" ? "Host on ad break" : (p.status === "paused" ? "Host paused" : "");
     return;
   }
   const st = app.player.getPlayerState ? app.player.getPlayerState() : -1;
@@ -1086,7 +1169,13 @@ function syncToPacket(p, forceSeek) {
   if (st !== YT_PLAYING && st !== YT_BUFFERING && st !== -1) {
     try { app.player.playVideo(); } catch {}
   }
-  if (st === YT_BUFFERING && !forceSeek) return;
+  // No early return while BUFFERING: the IFrame API can report a stale
+  // BUFFERING state (after seeks, ad breaks or background-tab throttling)
+  // even while the player is actually running. Returning here froze every
+  // non-forced sync — host seeks and drift correction never applied while
+  // pause/resume (which run above / pass forceSeek) kept working. The drift
+  // math below is safe during buffering, and the 3.5s lastSeekAt throttle
+  // already paces any re-seek.
 
   let current;
   try { current = app.player.getCurrentTime(); } catch { return; }
@@ -1286,6 +1375,8 @@ function createPlayer() {
           const hostPaused = !!pk && (pk.is_playing === false || pk.status !== "live");
           if (hostPaused && e && e.data === (window.YT?.PlayerState?.PLAYING ?? 1) && app.player) {
             try { app.player.pauseVideo(); } catch { /* player busy */ }
+          } else if (!hostPaused && e && e.data === (window.YT?.PlayerState?.PLAYING ?? 1) && pk) {
+            syncToPacket(pk, false);
           }
           updateAudioPill(); // v1.9: keep the audio pill fresh
         },
@@ -1297,9 +1388,18 @@ function createPlayer() {
 }
 
 function handleYouTubeError(code) {
-  // 101 / 150: embedding disabled by the uploader.
+  // 101 / 150: embedding disabled by the uploader. Mark the banner with the
+  // blocked video id so the StreamSync extension (content-web.js) can offer a
+  // "Continue in Extension" handoff button for this exact track. v2.4 also
+  // stamps room + relay so the extension can configure Listener mode itself.
   if (code === 101 || code === 150) {
+    if (app.currentVideoId) {
+      el.embedWarning.dataset.videoId = app.currentVideoId;
+      if (app.room) el.embedWarning.dataset.room = app.room;
+      if (app.relayOrigin) el.embedWarning.dataset.relay = app.relayOrigin;
+    }
     el.embedWarning.hidden = false;
+    maybeAutoHandoff(); // v2.4: automatic handoff (on by default), once per videoId
     return;
   }
   const names = {
@@ -1309,6 +1409,148 @@ function handleYouTubeError(code) {
   };
   el.driftStatus.textContent = "YouTube error " + code + (names[code] ? ": " + names[code] : ".");
 }
+
+/* --------------------------------------------- extension auto-handoff (v2.4) */
+
+const AUTO_EXT_HANDOFF_KEY = "streamsync:autoExtHandoff";
+const autoHandoffDone = new Set(); // video ids already auto-handed-off this session
+
+function autoHandoffEnabled() {
+  // On by default: only an explicit uncheck ("0") turns it off.
+  try { return localStorage.getItem(AUTO_EXT_HANDOFF_KEY) !== "0"; } catch { return true; }
+}
+
+// When the toggle is on, an embed-blocked track hands off to the extension
+// automatically — once per videoId. The extension's content script watches for
+// data-auto-handoff on #embed-warning and runs the same handoff a manual click
+// would (Listener mode config + open the track in YouTube Music).
+function maybeAutoHandoff() {
+  const banner = el.embedWarning;
+  const videoId = banner.dataset.videoId;
+  if (!videoId || !autoHandoffEnabled()) return;
+  if (autoHandoffDone.has(videoId)) return;
+  autoHandoffDone.add(videoId);
+  silenceWebPlayer(); // never double audio with the extension's YTM tab
+  // v2.4: unique token per trigger (`videoId:timestamp`). content-web.js dedupes
+  // on this exact attribute value, so a fresh timestamp guarantees its
+  // MutationObserver sees a new change — and later blocked tracks in the same
+  // session auto-handoff without a page refresh (the set is cleared when the
+  // handoff ends, see resumeWebPlayer).
+  banner.dataset.autoHandoff = `${videoId}:${Date.now()}`;
+}
+
+/* v2.4.1: a handoff's pause/mute is scoped to ONE blocked video. silenceWebPlayer()
+ * records which track the hold belongs to; onTrackChange()/resumeWebPlayer() lift it
+ * as soon as the host moves on — even when streamsync-handoff-ended never arrives
+ * (extension closed its tab, handoff skipped, or no extension installed). Without
+ * this, every later normal video would load muted and the room would look dead. */
+let silencedVideoId = null; // null = no hold; "" = hold applied without a known track
+
+function silenceWebPlayer() {
+  if (!app.player || !app.ytReady) return;
+  silencedVideoId = app.currentVideoId || ""; // remember the track this hold belongs to
+  try { app.player.pauseVideo(); } catch { /* player busy */ }
+  try { app.player.mute(); } catch { /* ignore */ }
+}
+
+/** Lift a handoff hold: restore the user's own mute preference. Playback is left
+ * to the caller — onTrackChange() loads the new track per host state, and
+ * resumeWebPlayer() resumes when the host is live. */
+function releaseHandoffHold() {
+  silencedVideoId = null;
+  if (!app.player || !app.ytReady) return;
+  try {
+    if (app.muted) {
+      app.player.mute();
+    } else {
+      app.player.unMute();
+    }
+  } catch { /* player busy */ }
+}
+
+// Manual handoffs are triggered by the button the extension injects into this
+// page — pause/mute here too so audio never doubles.
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (t && t.id === "streamsync-handoff-btn") silenceWebPlayer();
+}, true);
+
+/* v2.4: end-of-handoff resume — the extension closed the music tab it opened
+ * for a handoff (the blocked track finished) and content-web.js forwarded
+ * streamsync:handoffEnded as this DOM event. Reverse silenceWebPlayer():
+ * restore the user's own mute preference and resume when the host plays on. */
+window.addEventListener("streamsync-handoff-ended", () => { resumeWebPlayer(); });
+
+function resumeWebPlayer() {
+  // v2.4: the handoff ended — allow every subsequent blocked track to
+  // auto-handoff too in this session: clear the per-video dedupe set and the
+  // banner's stamp (content-web.js resets its own token tracking when it
+  // receives streamsync:handoffEnded, so the next fresh token fires again
+  // without a page refresh). Runs even if the player isn't ready yet.
+  autoHandoffDone.clear();
+  el.embedWarning.removeAttribute("data-auto-handoff");
+  releaseHandoffHold(); // v2.4.1: lift the recorded pause/mute hold too
+  if (!app.player || !app.ytReady) return;
+  const p = app.lastPacket;
+  if (p && p.is_playing !== false && p.status === "live") {
+    try { app.player.playVideo(); } catch { /* player busy */ }
+  }
+}
+
+/* v2.4: embed-block watchdog. handleYouTubeError(101/150) normally stamps the
+ * banner and triggers the auto-handoff, but after a first error the YT IFrame
+ * sometimes never re-fires onError for later blocked videos — leaving the room
+ * with no audio and no handoff (especially once the extension closed its music
+ * tab when the previous blocked track finished). If a track we were told to
+ * play hasn't reached PLAYING/BUFFERING after a grace period while the host
+ * still wants playback, treat it as blocked: run the exact same stamp +
+ * auto-handoff path onError would. */
+let blockWatchdogTimer = null;
+
+function scheduleBlockWatchdog(videoId) {
+  return;
+  if (blockWatchdogTimer) clearTimeout(blockWatchdogTimer);
+  blockWatchdogTimer = setTimeout(() => {
+    blockWatchdogTimer = null;
+    if (!app.player || !app.ytReady) return;
+    if (app.currentVideoId !== videoId) return; // track moved on
+    const p = app.lastPacket;
+    if (!p || p.status !== "live" || p.is_playing === false) return; // host not playing — nothing to rescue
+    if (el.embedWarning.dataset.videoId === videoId) return; // onError already stamped this track
+    let st = -1;
+    try { st = app.player.getPlayerState ? app.player.getPlayerState() : -1; } catch { /* ignore */ }
+    const YT_PLAYING = window.YT?.PlayerState?.PLAYING ?? 1;
+    const YT_BUFFERING = window.YT?.PlayerState?.BUFFERING ?? 3;
+    if (st === YT_PLAYING || st === YT_BUFFERING) return; // loading/playing fine — just slow to report
+    handleYouTubeError(101); // same path a real embed-block takes: stamp + maybeAutoHandoff
+  }, 8000);
+}
+
+function clearBlockWatchdog() {
+  if (blockWatchdogTimer) { clearTimeout(blockWatchdogTimer); blockWatchdogTimer = null; }
+}
+
+/* ------------------------------------- auto-handoff toggle + sign-in tip (v2.4) */
+
+(function initHandoffPrefs() {
+  if (el.autoExtHandoff) {
+    el.autoExtHandoff.checked = autoHandoffEnabled(); // default true unless explicitly unchecked ("0")
+    el.autoExtHandoff.addEventListener("change", () => {
+      try { localStorage.setItem(AUTO_EXT_HANDOFF_KEY, el.autoExtHandoff.checked ? "1" : "0"); } catch { /* private mode */ }
+    });
+  }
+  if (el.ytSigninNotice) {
+    let acked = false;
+    try { acked = localStorage.getItem("streamsync:ytNoticeAck") === "1"; } catch { /* private mode */ }
+    if (!acked) el.ytSigninNotice.hidden = false;
+    if (el.ytSigninDismiss) {
+      el.ytSigninDismiss.addEventListener("click", () => {
+        el.ytSigninNotice.hidden = true;
+        try { localStorage.setItem("streamsync:ytNoticeAck", "1"); } catch { /* private mode */ }
+      });
+    }
+  }
+})();
 
 /* -------------------------------------------------- progress ticker */
 
@@ -1549,6 +1791,13 @@ function enterRoom(room, relayOrigin) {
   el.roomName.textContent = "Room: " + room;
   updateListenerBadge(0);
   el.embedWarning.hidden = true;
+  delete el.embedWarning.dataset.videoId; // clear any stale extension handoff target
+  delete el.embedWarning.dataset.room;    // v2.4
+  delete el.embedWarning.dataset.relay;
+  delete el.embedWarning.dataset.autoHandoff;
+  autoHandoffDone.clear(); // fresh room entry: allow one auto-handoff per new track
+  clearBlockWatchdog(); // v2.4: don't let the previous room's watchdog fire here
+  releaseHandoffHold(); // v2.4.1: lift any pause/mute hold from the previous room
   el.driftStatus.textContent = "";
   el.trackTitle.textContent = "Connecting…";
   el.trackArtist.textContent = "";
@@ -1561,7 +1810,9 @@ function enterRoom(room, relayOrigin) {
   resetStreamUI();
   el.btnJoinDiscord.hidden = true; // v1.8: re-shown by applyDiscordUrl on the first packet
   app.sessionHistory = []; // v1.9: fresh history for every room entry
+  app.pendingSessionTrack = null; // v2.3: drop any debounced track from a previous room
   renderSessionHistory();
+  el.playlistBadge.hidden = true; // v2.3: re-shown by applyPlaylistBadge on the first packet
   el.audioPill.hidden = true; // v1.9
   // v1.9: Pear Desktop deep link — include the relay only when non-default.
   let desktopHref = "pear://join?room=" + encodeURIComponent(room);
@@ -1598,7 +1849,9 @@ function leaveRoom() {
   resetStreamUI();
   el.btnJoinDiscord.hidden = true; // v1.8
   app.sessionHistory = []; // v1.9: clear track history when leaving
+  app.pendingSessionTrack = null; // v2.3
   renderSessionHistory();
+  el.playlistBadge.hidden = true; // v2.3
   el.audioPill.hidden = true; // v1.9
   el.btnOpenDesktop.href = "#"; // v1.9
   el.duckBadge.hidden = true;

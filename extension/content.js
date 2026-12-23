@@ -24,18 +24,48 @@
   let guardUntil = 0; // ignore host-driven changes briefly after we apply one
   let loadAttemptVideoId = null;
   let loadAttemptAt = 0;
+  // Track-end tracking for queue auto-play. `endedFlag` is set when the
+  // current track ends (or when a radio-advance swap is detected) and rides
+  // along in every snapshot until cleared — background.js consumes it to
+  // advance the queue even when YTM's radio already swapped to a new video
+  // before our 'ended' pause landed. `loadTargetVideoId` suppresses the
+  // radio-advance heuristic while one of OUR loads is swapping the track, so
+  // an auto-played next track is never mistaken for another ended track.
+  let endedFlag = false;
+  let endedVideoId = null;
+  let loadTargetVideoId = null;
+  let lastSampleVideoId = null;
+  let lastSampleNearEnd = false;
   let autoplayBlocked = false; // browser refused unattended play() (NotAllowedError etc.)
   let pendingLoadSync = null;      // { videoId, startSeconds, play, createdAt } target until it lands
   let pendingLoadSyncTimer = null; // 500ms poll while a load sync is pending
+  let transitionMuted = false;     // we muted the old track for a clean switch (see applyLoad)
+  let userMuted = false;           // explicit mute (host 'mute' action) — never auto-unmuted
+  let targetRate = 1;              // host's drift-nudge rate; re-applied if YTM resets it
+  // Unplayable-video tracking (see checkUnavailable): videoIds already
+  // reported to background for the www.youtube.com fallback, plus a small
+  // strike counter so transient errors during track swaps never trip it.
+  let unavailableReported = new Set();
+  let unavailableStrikeVideoId = null;
+  let unavailableStrikes = 0;
 
   /* ---------- video element discovery ---------- */
 
   function findVideo() {
+    const candidates = [];
     for (const sel of VIDEO_SELECTORS) {
-      const el = document.querySelector(sel);
-      if (el && el.tagName === 'VIDEO') return el;
+      for (const el of document.querySelectorAll(sel)) {
+        if (el && el.tagName === 'VIDEO' && !candidates.includes(el)) candidates.push(el);
+      }
     }
-    return null;
+    if (!candidates.length) return null;
+    // Prefer an actively playing video element first (YTM often keeps hidden/idle <video> elements in DOM).
+    const playing = candidates.find((v) => !v.paused && v.readyState >= 2 && (v.currentSrc || v.src));
+    if (playing) return playing;
+    // Next prefer any video element with a loaded media source.
+    const loaded = candidates.find((v) => (v.currentSrc || v.src) && v.readyState >= 1);
+    if (loaded) return loaded;
+    return candidates[0];
   }
 
   function attachVideo() {
@@ -50,6 +80,7 @@
       video.removeEventListener('seeked', onSnapshotSoon);
       video.removeEventListener('loadedmetadata', onSnapshotSoon);
       video.removeEventListener('ratechange', onSnapshotSoon);
+      video.removeEventListener('ratechange', onRateChange);
       video.removeEventListener('timeupdate', onSnapshotSoon);
       video.removeEventListener('loadedmetadata', onLoadReadyEvent);
       video.removeEventListener('canplay', onLoadReadyEvent);
@@ -67,6 +98,8 @@
     video.addEventListener('seeked', onSnapshotSoon);
     video.addEventListener('loadedmetadata', onSnapshotSoon);
     video.addEventListener('ratechange', onSnapshotSoon);
+    // Drift-nudge guard: re-apply the host's rate if YTM resets it to 1.
+    video.addEventListener('ratechange', onRateChange);
     video.addEventListener('timeupdate', onSnapshotSoon);
     // Post-load sync checkpoints: the stream is (re)usable — retry any
     // pending seek+play instead of trusting one fixed-delay attempt.
@@ -142,6 +175,49 @@
     return Boolean(document.querySelector(AD_SELECTOR));
   }
 
+  /* ---------- unplayable-video detection (www.youtube.com fallback) ---------- */
+
+  // Phrases YouTube / YouTube Music show when a video cannot be played here
+  // (region-locked, owner-restricted, removed). Scoped to player containers
+  // so unrelated page copy can never trip the fallback.
+  const UNAVAILABLE_RE = /(?:video|track|song)\s+(?:is\s+)?(?:not available|unavailable)|playback on other websites has been disabled|not available in your (?:country|region)/i;
+
+  function detectUnavailable() {
+    // Hard signal: the media element itself errored (source removed, DRM fail).
+    if (video && video.error) return true;
+    // Soft signal: error text inside the player area.
+    const scopes = ['ytmusic-player-bar', 'ytmusic-detail-header', '#movie_player', 'ytmusic-player'];
+    for (const sel of scopes) {
+      const el = document.querySelector(sel);
+      if (el && UNAVAILABLE_RE.test(el.textContent || '')) return true;
+    }
+    return false;
+  }
+
+  /** Reports the current video to background exactly once so listener tabs can
+   * fall back to www.youtube.com when YouTube Music refuses to play it. Runs
+   * from its own timer too — an unavailable page often has no <video> element
+   * at all, so snapshot-driven checks would never fire there. Two consecutive
+   * detections are required: transient errors during a track swap must not
+   * bounce the tab off music.youtube.com. */
+  function checkUnavailable() {
+    const vid = getVideoId();
+    if (!vid || unavailableReported.has(vid)) return;
+    if (detectUnavailable()) {
+      if (unavailableStrikeVideoId === vid) unavailableStrikes += 1;
+      else { unavailableStrikeVideoId = vid; unavailableStrikes = 1; }
+      if (unavailableStrikes < 2) return; // confirm before reporting
+    } else {
+      unavailableStrikeVideoId = null;
+      unavailableStrikes = 0;
+      return;
+    }
+    unavailableReported.add(vid);
+    try {
+      ext.runtime.sendMessage({ type: 'streamsync:loadFailed', videoId: vid }).catch(() => {});
+    } catch { /* extension context gone */ }
+  }
+
   /* ---------- snapshot -> background ---------- */
 
   function buildSnapshot() {
@@ -153,13 +229,35 @@
       autoplayBlocked = false;
       updateAutoplayPill();
     }
+    const videoId = getVideoId();
+    const pos = video ? video.currentTime : 0;
+    const duration = video && Number.isFinite(video.duration) ? video.duration : NaN;
+    // Radio-advance detection: if the previous sample sat within ~3s of its
+    // end and the videoId has now changed, YTM's radio/autoplay queue swapped
+    // tracks before our 'ended' pause landed (or 'ended' never fired at all
+    // because the element was swapped). Mark it ended so background can still
+    // advance the queue. Skipped while one of our own loads is in flight —
+    // that swap is a StreamSync dispatch, not a track ending (the 20s bound
+    // re-arms the heuristic if the load never lands).
+    const loadInFlight = loadTargetVideoId && Date.now() - loadAttemptAt < 20_000;
+    if (lastSampleVideoId && lastSampleNearEnd && videoId !== lastSampleVideoId
+        && !loadInFlight) {
+      endedFlag = true;
+      endedVideoId = lastSampleVideoId;
+    }
+    lastSampleVideoId = videoId;
+    lastSampleNearEnd = Number.isFinite(duration) && duration > 0 && pos >= duration - 3;
     return {
-      videoId: getVideoId(),
-      pos: video ? video.currentTime : 0,
-      duration: video && Number.isFinite(video.duration) ? video.duration : NaN,
+      videoId,
+      pos,
+      duration,
       rate: video ? video.playbackRate : 1,
       paused: video ? video.paused : true,
       autoplayBlocked,
+      ended: endedFlag,
+      // v2.3: YouTube's own Up-Next/autonav autoplay switch state — background
+      // forces it off while queue auto-play is on (host mode).
+      ytAutoplayOn: ytAutoplayOn(),
       title,
       artist,
       ad: isAdShowing(),
@@ -227,6 +325,8 @@
       guard(600);
       try { v.pause(); } catch { /* ignore */ }
     }
+    endedFlag = true;
+    endedVideoId = getVideoId();
     sendSnapshot(true);
   }
 
@@ -261,6 +361,17 @@
   }
 
   function onPlaybackEvent() {
+    // A genuine play of the SAME track that ended (user hit replay) clears
+    // the ended flag. A play of a DIFFERENT video is YTM's radio advancing —
+    // keep the flag so background auto-plays the next queue track instead.
+    if (endedFlag && getVideoId() === endedVideoId) {
+      endedFlag = false;
+      sendSnapshot(true);
+    }
+    if (loadTargetVideoId && getVideoId() === loadTargetVideoId) {
+      // Our load landed and playback started on the target track.
+      loadTargetVideoId = null;
+    }
     markPlaybackStarted();
   }
 
@@ -321,6 +432,44 @@
     else removeAutoplayPill();
   }
 
+  /* ---------- YouTube's own Up-Next autoplay toggle (v2.3) ---------- */
+
+  // Unrelated to the browser autoplay BLOCK above: this is YouTube Music's
+  // "Autoplay" switch in the Up-Next queue drawer (and, on www.youtube.com,
+  // the watch-page autonav toggle). While StreamSync auto-plays its own queue
+  // those must stay OFF, or the player advances to unmanaged tracks. Background
+  // polls ytAutoplayOn via snapshots and sends streamsync:disableAutoplay when
+  // it sees the toggle on; clicking is a no-op when it is already off.
+  const YTM_AUTOPLAY_SEL = [
+    'ytmusic-player-queue automix tp-yt-paper-toggle-button[aria-pressed="true"]',
+    'ytmusic-player-queue automix tp-yt-paper-toggle-button[checked]',
+  ].join(',');
+  const YT_AUTOPLAY_SEL = '.ytp-autonav-toggle-button[aria-checked="true"]';
+
+  function ytAutoplayOn() {
+    try {
+      if (document.querySelector(YTM_AUTOPLAY_SEL)) return true;
+      if (document.querySelector(YT_AUTOPLAY_SEL)) return true;
+    } catch { /* ignore */ }
+    return false;
+  }
+
+  /** Clicks every "on" autoplay toggle so it flips off. Returns true if any
+   *  toggle was actually clicked. */
+  function disableYtAutoplayToggles() {
+    let clicked = false;
+    try {
+      for (const el of document.querySelectorAll(YTM_AUTOPLAY_SEL)) {
+        try { el.click(); clicked = true; } catch { /* ignore */ }
+      }
+      const yt = document.querySelector(YT_AUTOPLAY_SEL);
+      if (yt) {
+        try { yt.click(); clicked = true; } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+    return clicked;
+  }
+
   /* ---------- remote actions from background ---------- */
 
   // While a remote dispatch is in flight, echoes of that dispatch must be
@@ -344,6 +493,18 @@
         sendSnapshot(true);
       }
     }, ms + 50);
+  }
+
+  /** Drift-nudge guard: YouTube Music sometimes resets playbackRate to 1 on
+   * its own (track switch, buffer stall), silently undoing the host's nudge.
+   * Re-apply the last target rate whenever it sticks around; no-op when no
+   * nudge is in flight (targetRate === 1). */
+  function onRateChange() {
+    const v = findVideo();
+    if (!v || targetRate === 1) return;
+    try {
+      if (Math.abs(v.playbackRate - targetRate) > 0.005) v.playbackRate = targetRate;
+    } catch { /* element detached — ignore */ }
   }
 
   /* ---------- SPA navigation helpers ---------- */
@@ -374,105 +535,30 @@
     setTimeout(() => { window.location.assign(url); }, 120);
   }
 
-  /** Try YTM's internal SPA navigation via ytmusic-app.navigate_() (no full
-   * reload → no beforeunload prompt). Raw pushState/popstate is deliberately
-   * NOT used here: it desyncs YTM's router from the player and was one cause
-   * of stranded / autoplay-queue loads. Returns true only when navigate_()
-   * actually kicked off; verification and the hard-navigation fallback then
-   * run asynchronously. */
+  /** Try YTM's internal SPA navigation via the yt-navigate CustomEvent and/or
+   * ytmusic-app.navigate_() (no full reload → no beforeunload prompt). Raw
+   * pushState/popstate is deliberately NOT used here: it desyncs YTM's router
+   * from the player and was one cause of stranded / autoplay-queue loads.
+   * Returns true only when a navigation was actually kicked off; verification
+   * and the hard-navigation fallback then run asynchronously. */
   function trySpaLoad(videoId, myDispatch, url) {
-    const path = `/watch?v=${encodeURIComponent(videoId)}`;
-    let app = null;
-    try { app = document.querySelector('ytmusic-app'); } catch { /* ignore */ }
-    if (!app || typeof app.navigate_ !== 'function') return false; // caller hard-navigates
+    if (window.location.hostname !== "music.youtube.com") return false;
     try {
-      app.navigate_(path);
-    } catch {
-      return false;
-    }
-
-    setTimeout(() => {
-      if (myDispatch !== remoteDispatchId) return; // superseded by a newer load
-      if (window.location.hostname !== 'music.youtube.com') return;
-      if (playerVideoId() === videoId) return; // SPA load succeeded
-      hardLoadFallback(url);
-    }, 3_000);
-    return true;
-  }
-
-  /* ---------- post-load seek/play sync ---------- */
-
-  /** Drops the pending load-sync target and stops its poll timer. */
-  function clearPendingLoadSync() {
-    pendingLoadSync = null;
-    if (pendingLoadSyncTimer) {
-      clearInterval(pendingLoadSyncTimer);
-      pendingLoadSyncTimer = null;
-    }
-  }
-
-  /** Host position a pending load should converge on. When playback is
-   * expected, advance startSeconds by the time elapsed since the dispatch so
-   * a slow stream still lands on — not behind — the host's live position. */
-  function desiredLoadPos(sync) {
-    if (!sync.play) return sync.startSeconds;
-    const elapsedS = Math.max(0, Date.now() - sync.createdAt) / 1000;
-    return Math.max(0, sync.startSeconds + elapsedS);
-  }
-
-  /** One step of a pending load sync. A single fixed-delay seek after a load
-   * dispatch is unreliable: on Firefox the shot often fires before YouTube
-   * Music finishes loading the new stream, so v.currentTime snaps back to 0
-   * and playback never resumes. Instead we retry — from loadedmetadata /
-   * canplay / playing events plus a 500ms poll — until the player's own video
-   * id matches the target, readyState >= 1, the seek has landed and the
-   * play/pause state matches (or the target expires). */
-  function tryPendingLoadSync() {
-    const sync = pendingLoadSync;
-    if (!sync) return;
-    if (Date.now() - sync.createdAt > PENDING_LOAD_SYNC_MS) {
-      clearPendingLoadSync(); // stream never became ready in time — give up
-      return;
-    }
-    const v = findVideo();
-    if (!v || v.readyState < 1) return; // metadata not loaded yet — seeking now would reset to 0
-    // Only act once the player itself reports the target track: URL params and
-    // getVideoId() can flip before the SPA load actually happens.
-    if (playerVideoId() !== sync.videoId) return;
-
-    const desired = desiredLoadPos(sync);
+      ext.runtime.sendMessage({ type: "streamsync:spaNavigate", videoId }).catch(() => {});
+    } catch {}
     try {
-      if (Math.abs(v.currentTime - desired) > 1.0) v.currentTime = desired;
-      const seekLanded = Math.abs(v.currentTime - desired) <= 1.5;
-      let stateOk = false;
-      if (sync.play) {
-        if (v.paused) {
-          activeEchoTypes.add('play');
-          v.play()
-            .then(() => markPlaybackStarted(v))
-            .catch(onPlayRejected);
-        } else {
-          stateOk = true;
-        }
-      } else {
-        if (!v.paused) { activeEchoTypes.add('pause'); v.pause(); }
-        stateOk = v.paused;
+      const app = document.querySelector("ytmusic-app");
+      if (app && typeof app.navigate_ === "function") {
+        app.navigate_(`/watch?v=${encodeURIComponent(videoId)}`);
       }
-      if (seekLanded && stateOk) clearPendingLoadSync();
-    } catch { /* element detached mid-sync — next tick retries */ }
-  }
-
-  /** Event-driven trigger for tryPendingLoadSync (the poll covers missed events). */
-  function onLoadReadyEvent() {
-    if (pendingLoadSync) tryPendingLoadSync();
-  }
-
-  function startPendingLoadSync(sync) {
-    clearPendingLoadSync(); // supersede any earlier target
-    pendingLoadSync = sync;
-    if (!pendingLoadSyncTimer) {
-      pendingLoadSyncTimer = setInterval(tryPendingLoadSync, 500);
-    }
+    } catch {}
+    setTimeout(() => {
+      if (myDispatch !== remoteDispatchId) return;
+      if (window.location.hostname !== "music.youtube.com") return;
+      if (playerVideoId() === videoId) return;
+      hardLoadFallback(url);
+    }, 2_200);
+    return true;
   }
 
   function applyLoad(action) {
@@ -489,12 +575,33 @@
     guard(1500);
     loadAttemptVideoId = videoId;
     loadAttemptAt = Date.now();
+    // A fresh dispatch supersedes any pending track-end signal, and marks the
+    // target so buildSnapshot's radio-advance heuristic stays quiet while the
+    // SPA swaps streams (see declaration block).
+    endedFlag = false;
+    endedVideoId = null;
+    loadTargetVideoId = videoId;
     const myDispatch = ++remoteDispatchId;
+    targetRate = 1; // stale nudge from the old track must not carry over
 
     // Remember where we want to end up; tryPendingLoadSync() keeps retrying
     // (events + 500ms poll) until the seek lands and playback state matches,
     // so a slow SPA load can no longer strand the player at 0:00 paused.
     startPendingLoadSync({ videoId, startSeconds: start, play, createdAt: Date.now() });
+
+    // Kill the old track's audio immediately: without this, the previous song
+    // keeps playing (muted or not) for the 1–2s it takes the SPA load to swap
+    // streams, bleeding into the new track. tryPendingLoadSync() unmutes once
+    // the new stream is ready (unless a mute was explicitly requested).
+    const cur = findVideo();
+    if (cur && playerVideoId() !== videoId) {
+      try {
+        activeEchoTypes.add('pause');
+        if (!cur.paused) cur.pause();
+        transitionMuted = true;
+        cur.muted = true;
+      } catch { /* element detached — the load will replace it anyway */ }
+    }
 
     // Navigate: prefer YTM's internal SPA navigation on music.youtube.com — a
     // full page load triggers YouTube Music's beforeunload prompt in Firefox.
@@ -531,7 +638,15 @@
           guard(800);
           try {
             const r = Number(action.rate);
-            if (Number.isFinite(r) && r > 0) v.playbackRate = Math.min(4, Math.max(0.25, r));
+            if (Number.isFinite(r) && r > 0) {
+              const clamped = Math.min(4, Math.max(0.25, r));
+              v.playbackRate = clamped;
+              // Remember the target so onRateChange can re-apply it if YTM
+              // resets playbackRate to 1 mid-nudge.
+              targetRate = clamped;
+            } else {
+              targetRate = 1;
+            }
           } catch { /* ignore */ }
           break;
         }
@@ -568,12 +683,14 @@
         case 'mute': {
           const v = findVideo();
           if (!v) break;
+          userMuted = true; // explicit — a pending transition must not auto-unmute
           try { v.muted = true; } catch { /* ignore */ }
           break;
         }
         case 'unmute': {
           const v = findVideo();
           if (!v) break;
+          userMuted = false;
           try { v.muted = false; } catch { /* ignore */ }
           break;
         }
@@ -734,6 +851,11 @@
       } catch { /* extension context gone */ }
     } else if (msg.type === 'streamsync:react') {
       floatReaction(msg.emoji);
+    } else if (msg.type === 'streamsync:disableAutoplay') {
+      // v2.3: background saw the Up-Next/autonav toggle on while queue
+      // auto-play is active — flip it off and report the fresh state right away.
+      disableYtAutoplayToggles();
+      sendSnapshot(true);
     }
   });
 
@@ -749,8 +871,46 @@
 
   /* ---------- boot ---------- */
 
+  /** Permanently neutralise YouTube Music's beforeunload prompt on
+   * music.youtube.com (Firefox shows a "Leave site?" dialog otherwise).
+   * Two paths, because each covers the other's gap:
+   *  1. an inline <script> appended to the page — runs in the MAIN world but
+   *     is subject to the page's CSP;
+   *  2. background.js streamsync:clearBeforeUnload — scripting.executeScript
+   *     with world:'MAIN', CSP-exempt, but unsupported on Firefox <128.
+   * Both drop future 'beforeunload' registrations and clear onbeforeunload;
+   * listeners registered before injection cannot be removed (no API for it). */
+  function injectBeforeUnloadNeutralizer() {
+    if (window.location.hostname !== 'music.youtube.com') return;
+    try {
+      const script = document.createElement('script');
+      script.textContent = [
+        '(function(){',
+        '  try { Object.defineProperty(window, "onbeforeunload", {',
+        '    configurable: true,',
+        '    get: function(){ return null; },',
+        '    set: function(){ /* StreamSync: ignore beforeunload handlers */ },',
+        '  }); } catch (e) {}',
+        '  var origAdd = EventTarget.prototype.addEventListener;',
+        '  if (typeof origAdd === "function") {',
+        '    EventTarget.prototype.addEventListener = function(type, listener, opts) {',
+        '      if (type === "beforeunload" && (this === window || this === document)) return;',
+        '      return origAdd.call(this, type, listener, opts);',
+        '    };',
+        '  }',
+        '})();',
+      ].join('\n');
+      (document.head || document.documentElement).appendChild(script);
+      script.remove();
+    } catch { /* ignore */ }
+    try {
+      ext.runtime.sendMessage({ type: 'streamsync:clearBeforeUnload' }).catch(() => {});
+    } catch { /* ignore — inline path may suffice */ }
+  }
+
   function start() {
     attachVideo();
+    injectBeforeUnloadNeutralizer();
     const observer = new MutationObserver(() => {
       attachVideo();
       onLocationChange();
@@ -762,6 +922,10 @@
     });
     // Periodic snapshot keeps host publishing fresh even without events.
     setInterval(() => sendSnapshot(true), 2_000);
+    // Unplayable-video watch: an unavailable page may have no <video> element,
+    // so this timer runs independently of the snapshot pipeline (1s cadence —
+    // two consecutive hits confirm before background is told).
+    setInterval(checkUnavailable, 1_000);
     sendSnapshot(true);
   }
 

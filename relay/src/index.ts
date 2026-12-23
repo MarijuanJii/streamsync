@@ -34,6 +34,8 @@ import {
   validateDirectoryRelayUrl,
   validateDiscordUrl,
   validateDiscordWebhookUrl,
+  validatePlaylistTitle,
+  validatePlaylistUrl,
   validateStreamUrl,
   type DirectoryEntry,
   type DirectoryPayload,
@@ -277,6 +279,18 @@ export class RoomDurableObject {
   private readonly env: Env;
   /** Listener count hysteresis for free-tier poll fallback (SPEC.md §3). */
   private pollFallbackSince: number | null = null;
+  /** Keepalive write-skip optimization (handlePublish): the last packet
+   * broadcast and when. Persisted rows go stale while routine keepalives are
+   * skipped, so pos-progression checks compare against these in-memory values.
+   * After DO hibernation they reset to null and the next publish persists
+   * normally — a safe failure mode. */
+  private lastBroadcastPacket: RoomStatePacket | null = null;
+  private lastBroadcastAt: number | null = null;
+  /** Directory upsert throttle: key (status|now_playing|tag) of the last
+   * routine upsert and its timestamp. A key change or a removal resets it so
+   * meaningful changes always reach the directory immediately. */
+  private lastDirectoryKey: string | null = null;
+  private lastDirectoryUpsertAt: number | null = null;
 
   constructor(ctx: DurableObjectStateLike, env: Env) {
     this.ctx = ctx;
@@ -549,6 +563,13 @@ export class RoomDurableObject {
       accent_color: validateAccentColor(
         host.accent_color !== undefined ? host.accent_color : prev?.accent_color,
       ),
+      // v2.3: optional playlist title + link; same sanitize-and-preserve rules.
+      playlist_title: validatePlaylistTitle(
+        host.playlist_title !== undefined ? host.playlist_title : prev?.playlist_title,
+      ),
+      playlist_url: validatePlaylistUrl(
+        host.playlist_url !== undefined ? host.playlist_url : prev?.playlist_url,
+      ),
     };
   }
 
@@ -650,6 +671,8 @@ export class RoomDurableObject {
       stream_url: null,
       discord_url: null,
       accent_color: null,
+      playlist_title: null,
+      playlist_url: null,
     };
   }
 
@@ -810,6 +833,14 @@ export class RoomDurableObject {
     if (body.discord_url !== undefined && typeof body.discord_url !== "string") {
       return jsonResponse({ error: "invalid_discord_url" }, 400);
     }
+    // v2.3: optional playlist title + link; empty strings clear them (the relay
+    // sanitizes in buildPacket), non-strings are rejected outright.
+    if (body.playlist_title !== undefined && typeof body.playlist_title !== "string") {
+      return jsonResponse({ error: "invalid_playlist_title" }, 400);
+    }
+    if (body.playlist_url !== undefined && typeof body.playlist_url !== "string") {
+      return jsonResponse({ error: "invalid_playlist_url" }, 400);
+    }
     // v2.0: accent color must be `#rrggbb` hex; an empty string is the host's
     // way of clearing it and stays allowed.
     if (
@@ -848,25 +879,66 @@ export class RoomDurableObject {
     const seq = (row?.seq ?? (prev?.seq ?? 0)) + 1;
     const packet = this.buildPacket(room, seq, body, prev, origin);
     const now = Date.now();
+
+    // Routine-keepalive write skip: hosts publish every KEEPALIVE_MS with only
+    // `pos` (plus server-derived fields) changed. Persisting each one burns
+    // SQLite writes for data no consumer needs more often than the 60s live
+    // TTL allows. Skip the row write when ALL of these hold:
+    //  - core fields are unchanged vs the previous packet,
+    //  - `pos` advanced within 2.5s of expected playback progression since the
+    //    last broadcast (a seek or pause/resume mismatch fails this check),
+    //  - the persisted row still has >30s of live TTL remaining, so skipping
+    //    can never let a room expire between writes (writes therefore happen
+    //    roughly every other keepalive and TTL semantics are preserved).
+    // The WebSocket broadcast still happens on EVERY publish — connected
+    // listeners always see fresh pos. Poll clients see state.json refreshed at
+    // the write cadence, which stays well inside the live TTL.
+    const coreUnchanged =
+      prev !== null &&
+      packet.video_id === prev.video_id &&
+      packet.status === prev.status &&
+      packet.is_playing === prev.is_playing &&
+      packet.title === prev.title &&
+      packet.artist === prev.artist &&
+      packet.allow_suggestions === prev.allow_suggestions &&
+      packet.allow_queue === prev.allow_queue &&
+      packet.stream_url === prev.stream_url &&
+      packet.discord_url === prev.discord_url &&
+      packet.accent_color === prev.accent_color &&
+      packet.playlist_title === prev.playlist_title &&
+      packet.playlist_url === prev.playlist_url;
+    let posAdvances = false;
+    if (this.lastBroadcastPacket !== null && this.lastBroadcastAt !== null) {
+      const last = this.lastBroadcastPacket;
+      if (packet.video_id === last.video_id && packet.status === "live") {
+        const elapsedS = (now - this.lastBroadcastAt) / 1000;
+        const expected = packet.is_playing ? last.pos + elapsedS : last.pos;
+        posAdvances = Math.abs(packet.pos - expected) <= 2.5;
+      }
+    }
+    const routineKeepalive = coreUnchanged && posAdvances && row != null && row.live_expires_at - now > 30_000;
+
     const sql = this.ctx.storage.sql;
-    if (row) {
-      sql.exec(
-        "UPDATE rooms SET seq = ?2, state_json = ?3, started_at = ?4, live_expires_at = ?5 WHERE room = ?1",
-        room,
-        seq,
-        JSON.stringify(packet),
-        packet.started_at,
-        now + LIVE_TTL_MS,
-      );
-    } else {
-      sql.exec(
-        "INSERT INTO rooms (room, seq, state_json, started_at, live_expires_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        room,
-        seq,
-        JSON.stringify(packet),
-        packet.started_at,
-        now + LIVE_TTL_MS,
-      );
+    if (!routineKeepalive) {
+      if (row) {
+        sql.exec(
+          "UPDATE rooms SET seq = ?2, state_json = ?3, started_at = ?4, live_expires_at = ?5 WHERE room = ?1",
+          room,
+          seq,
+          JSON.stringify(packet),
+          packet.started_at,
+          now + LIVE_TTL_MS,
+        );
+      } else {
+        sql.exec(
+          "INSERT INTO rooms (room, seq, state_json, started_at, live_expires_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+          room,
+          seq,
+          JSON.stringify(packet),
+          packet.started_at,
+          now + LIVE_TTL_MS,
+        );
+      }
     }
     // First live session extends the claim to last-live + 90 days.
     if (packet.status === "live") {
@@ -877,6 +949,10 @@ export class RoomDurableObject {
     }
     await this.scheduleAlarm(now + LIVE_TTL_MS);
     this.broadcast(packet);
+    // Track for the next publish's pos-progression check (even when the row
+    // write was skipped — that is exactly when these values matter).
+    this.lastBroadcastPacket = packet;
+    this.lastBroadcastAt = now;
 
     // v2.2: store the webhook URL in auxiliary DO storage (never in packets,
     // state.json or WebSocket broadcasts) and fire a "Now Playing" embed when
@@ -889,20 +965,35 @@ export class RoomDurableObject {
     await this.maybePostDiscordEmbed(room, packet, prev);
 
     // Public directory: verified local rooms are upserted on publish/keepalive
-    // with a 90s TTL; delist on listed:false or idle.
+    // with a 90s TTL; delist on listed:false or idle. Routine keepalive
+    // upserts (same status|now_playing|tag) are throttled to once per 30s —
+    // well inside the 90s entry TTL — while any key change, re-list or removal
+    // goes through immediately.
     if (body.listed === false || packet.status === "idle") {
       await this.syncDirectory("remove", { room, relay_url: origin });
+      // Reset the throttle so a later re-list upserts without waiting.
+      this.lastDirectoryKey = null;
+      this.lastDirectoryUpsertAt = null;
     } else if (body.listed === true && isValidDirectoryTag(body.tag)) {
-      await this.syncDirectory("upsert", {
-        room,
-        tag: body.tag,
-        verified: true,
-        listeners: this.totalListeners(now),
-        started_at: packet.started_at,
-        status: packet.status,
-        now_playing: nowPlayingFrom(packet.artist, packet.title),
-        relay_url: origin,
-      });
+      const directoryKey = `${packet.status}|${nowPlayingFrom(packet.artist, packet.title)}|${body.tag}`;
+      const throttled =
+        this.lastDirectoryKey === directoryKey &&
+        this.lastDirectoryUpsertAt !== null &&
+        now - this.lastDirectoryUpsertAt < 30_000;
+      if (!throttled) {
+        await this.syncDirectory("upsert", {
+          room,
+          tag: body.tag,
+          verified: true,
+          listeners: this.totalListeners(now),
+          started_at: packet.started_at,
+          status: packet.status,
+          now_playing: nowPlayingFrom(packet.artist, packet.title),
+          relay_url: origin,
+        });
+        this.lastDirectoryKey = directoryKey;
+        this.lastDirectoryUpsertAt = now;
+      }
     }
     return jsonResponse({ ...packet, listeners: this.totalListeners(now) });
   }

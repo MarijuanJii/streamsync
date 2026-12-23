@@ -20,9 +20,9 @@ const ROOM_ID_RE = /^[a-z0-9_-]{3,32}$/;
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
-const DRIFT_IGNORE_S = 1.5;
-const DRIFT_HARD_SEEK_S = 4.0;
-const DRIFT_SYNCED_S = 0.3;
+const DRIFT_IGNORE_S = 0.75;
+const DRIFT_HARD_SEEK_S = 3.5;
+const DRIFT_SYNCED_S = 0.25;
 const NUDGE_CAP_MS = 10_000;
 const POLL_INTERVAL_MS = 3_000;
 const WS_RETRY_MS = 15_000;
@@ -32,13 +32,14 @@ const CLOCK_PING_INTERVAL_MS = 5 * 60_000;
 /* Feature constants (mirror plugin/stream-sync/protocol.ts) */
 const QUEUE_MAX_ITEMS = 100;
 const BULK_IMPORT_MAX_LINES = 25;
+const SAVED_ROOMS_MAX = 50;
 const PLAYLIST_IMPORT_MAX = 100;
 const PLAYLIST_FETCH_TIMEOUT_MS = 15_000;
 const SUGGESTIONS_MAX = 25;
 const SUGGEST_META_TIMEOUT_MS = 4_000;
 const DIRECTORY_CHECKIN_INTERVAL_MS = 60_000;
 const VOD_EVENTS_MAX = 500;
-const QUEUE_PLAY_VERIFY_MS = 700;
+const HOST_TRACK_VERIFY_MS = 1_500;
 const REACTION_MIN_INTERVAL_MS = 1_500;
 
 const DIRECTORY_TAGS = [
@@ -205,6 +206,7 @@ const DEFAULT_SETTINGS = {
   relayOrigin: DEFAULT_RELAY_ORIGIN,
   saveRelay: false, // persist custom relay origins across browser restarts
   directoryRelay: '', // optional separate directory relay ('' = use relayOrigin)
+  nickname: '', // display name attached to suggestions / queue adds (host + listener)
   streamMode: false,
   // host settings
   listed: false,
@@ -223,6 +225,7 @@ const DEFAULT_SETTINGS = {
   duckShortcut: 'CommandOrControl+Shift+D',
   recordVod: false,
   hintsMode: 'on', // on | hover | off
+  hideSetupOverlay: false, // skip the first-run "open YouTube Music" overlay
   // listener settings
   followHostVolume: false,
 };
@@ -253,7 +256,10 @@ function normalizeSetting(key, value) {
     case 'recordVod':
     case 'followHostVolume':
     case 'saveRelay':
+    case 'hideSetupOverlay':
       return Boolean(value);
+    case 'nickname':
+      return String(value || '').trim().slice(0, 32);
     case 'directoryRelay': {
       const raw = String(value || '').trim();
       if (!raw) return '';
@@ -315,6 +321,140 @@ async function setSavedRooms(rooms) {
   await ext.storage.local.set({ savedRooms: rooms });
 }
 
+/* ---------- per-room host queue snapshots (survive Host→Off→Host toggles) ---------- */
+
+/**
+ * The relay keeps the room queue only while the room is live, so toggling
+ * Host off and back on quickly would lose a hand-curated queue. We snapshot
+ * every mutation locally (keyed by room) and re-add anything missing when the
+ * host claims the room again. See restoreHostQueue().
+ */
+async function getSavedHostQueues() {
+  const stored = await ext.storage.local.get('savedHostQueues');
+  return stored.savedHostQueues && typeof stored.savedHostQueues === 'object' ? stored.savedHostQueues : {};
+}
+
+async function setSavedHostQueue(room, snapshot) {
+  if (!room) return;
+  const all = await getSavedHostQueues();
+  if (snapshot) all[room] = snapshot;
+  else delete all[room];
+  await ext.storage.local.set({ savedHostQueues: all });
+}
+
+/** Record the current local queue mirror as this room's saved snapshot. */
+async function snapshotHostQueue() {
+  const cfg = await getSettings();
+  if (!cfg.room) return;
+  await setSavedHostQueue(cfg.room, {
+    tracks: queue.map((r) => ({
+      video_id: r.video_id,
+      title: r.title || null,
+      artist: r.artist || null,
+      duration_s: Number.isFinite(r.duration_s) ? r.duration_s : null,
+    })),
+    playlistTitle: activePlaylistTitle || '',
+    playlistUrl: activePlaylistUrl || '',
+    updatedAt: Date.now(),
+  });
+}
+
+// While true, queue mutations do NOT refresh the saved snapshot — used around
+// bulk operations (imports, restore, clear) so intermediate states can't
+// clobber the snapshot with a half-applied queue.
+let suppressHostQueueSnapshot = false;
+let lastHostQueueSig = null;
+
+function hostQueueSig() {
+  return JSON.stringify(queue.map((r) => [r.video_id, r.title || '', r.artist || '']));
+}
+
+/** Fire-and-forget snapshot when the live queue mirror actually changed. */
+function maybeSnapshotHostQueue() {
+  if (suppressHostQueueSnapshot) return;
+  if (settings.mode !== 'host' || !status.running) return;
+  const sig = hostQueueSig();
+  if (sig === lastHostQueueSig) return;
+  lastHostQueueSig = sig;
+  snapshotHostQueue().catch(() => {});
+}
+
+/**
+ * Host start: re-add tracks from this room's saved snapshot that the relay no
+ * longer holds. A quick Host→Off→Host toggle can wipe the live queue (the
+ * relay drops it when the room goes idle), so the local snapshot is the
+ * durable copy. Dedupes against whatever the relay still has, paced like the
+ * playlist import so the WS/HTTP path keeps up.
+ */
+async function restoreHostQueue() {
+  const cfg = await getSettings();
+  if (!cfg.room) return { restored: 0 };
+  const all = await getSavedHostQueues();
+  const snap = all[cfg.room];
+  if (!snap || !Array.isArray(snap.tracks) || !snap.tracks.length) return { restored: 0 };
+  suppressHostQueueSnapshot = true;
+  // Protect the live queue while we diff + re-add: an idle publish in this
+  // window would wipe whatever the relay still holds.
+  holdIdlePublishes(30_000);
+  try {
+    // Dedupe against the live relay queue (a quick toggle may not have wiped it).
+    const liveIds = new Set();
+    try {
+      const res = await fetchWithTimeout(stateJsonUrl(cfg.relayOrigin, cfg.room), {}, 6_000);
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && Array.isArray(data.queue)) {
+          for (const r of data.queue) if (r && r.video_id) liveIds.add(r.video_id);
+          applyQueueUpdate(data);
+          emitStatus();
+        }
+      }
+    } catch { /* relay unreachable — restore everything from the snapshot */ }
+
+    const missing = snap.tracks
+      .filter((t) => t && VIDEO_ID_RE.test(t.video_id) && !liveIds.has(t.video_id))
+      .slice(0, QUEUE_MAX_ITEMS);
+    if (!missing.length) return { restored: 0 };
+
+    holdIdlePublishes(30_000 + missing.length * 2_000);
+    for (const t of missing) {
+      await sendQueueAdd(t.video_id, t.title || null, t.artist || null, Number.isFinite(t.duration_s) ? t.duration_s : null, 'Host');
+      holdIdlePublishes(30_000);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    // Refresh the advertised playlist badge if the snapshot had one and none is live.
+    if (snap.playlistUrl && !activePlaylistUrl) setActivePlaylist(snap.playlistTitle, snap.playlistUrl);
+    return { restored: missing.length };
+  } finally {
+    suppressHostQueueSnapshot = false;
+    await snapshotHostQueue().catch(() => {});
+    lastHostQueueSig = hostQueueSig();
+  }
+}
+
+/** Host: remove every queued track and drop the room's saved snapshot. */
+async function clearHostQueue() {
+  const cfg = await getSettings();
+  if (cfg.mode !== 'host') throw new Error('Clearing the queue is host-only.');
+  holdIdlePublishes(30_000);
+  suppressHostQueueSnapshot = true;
+  let removed = 0;
+  try {
+    // The relay has no clear endpoint — remove items one-by-one from a copy
+    // of the local mirror while removals stream out.
+    for (const item of [...queue]) {
+      await removeQueueItem(item.id);
+      removed += 1;
+      holdIdlePublishes(30_000);
+    }
+  } finally {
+    suppressHostQueueSnapshot = false;
+    await setSavedHostQueue(cfg.room, null);
+    lastHostQueueSig = hostQueueSig();
+  }
+  return { removed };
+}
+
 /* ---------- runtime state (NEVER persisted into "settings") ---------- */
 
 let settings = { ...DEFAULT_SETTINGS };
@@ -337,6 +477,73 @@ let ducking = false;
 let hostBaseVolume = 1;
 let roomStartedAt = 0;
 let autoPlayBusy = false;
+// v2.3: throttle for the "force YouTube's Up-Next autoplay off" dispatch —
+// hostTick runs every 2s but a toggle flip + fresh snapshot needs a moment.
+let lastAutoplayDisableAt = 0;
+// While this timestamp is in the future, idle publishes are held back: the
+// relay wipes the ENTIRE Up-Next Queue on any idle publish (v1.4), and during
+// a playlist/bulk import — or while the first imported track loads — the
+// player can legitimately have no videoId yet. Publishing idle there would
+// delete the tracks we just added. Idle rooms are not listed in the public
+// directory anyway, so holding the publish back costs nothing visible.
+let queueImportBusyUntil = 0;
+function holdIdlePublishes(ms) {
+  queueImportBusyUntil = Math.max(queueImportBusyUntil, Date.now() + ms);
+}
+
+// v2.3: playlist currently being played from an import — shown as a clickable
+// badge in listeners' Now Playing (web app + extension panel). Empty strings
+// mean "no playlist"; hostStateBody always publishes both fields and the relay
+// clears them on empty string.
+let activePlaylistTitle = '';
+let activePlaylistUrl = '';
+function setActivePlaylist(title, url) {
+  activePlaylistTitle = String(title || '').trim().slice(0, 120);
+  activePlaylistUrl = String(url || '').trim().slice(0, 256);
+}
+
+// v2.3: session history — tracks that actually played, for the panel's
+// "Session History" card (Copy Tracklist / Clear). Mirrors web/app.js: a track
+// must stay the active video_id for SESSION_TRACK_DEBOUNCE_MS before it counts,
+// consecutive repeats are skipped, and stored entries get metadata backfilled.
+const SESSION_HISTORY_CAP = 100;
+const SESSION_TRACK_DEBOUNCE_MS = 4_000;
+let sessionHistory = []; // newest-first: { videoId, title, artist, at }
+let pendingSessionTrack = null; // { videoId, title, artist, since } awaiting confirmation
+
+function recordSessionTrack(videoId, title, artist) {
+  const id = typeof videoId === 'string' ? videoId : '';
+  if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) {
+    pendingSessionTrack = null; // host idle / no track — drop any pending entry
+    return;
+  }
+  const head = sessionHistory[0];
+  if (head && head.videoId === id) {
+    // Backfill metadata if the first sighting of this track lacked it.
+    if (!head.title && title) head.title = String(title);
+    if (!head.artist && artist) head.artist = String(artist);
+    pendingSessionTrack = null;
+    return;
+  }
+  const pending = pendingSessionTrack;
+  if (!pending || pending.videoId !== id) {
+    // First sighting of a new track — start (or restart) the debounce window.
+    pendingSessionTrack = { videoId: id, title: title ? String(title) : '', artist: artist ? String(artist) : '', since: Date.now() };
+    return;
+  }
+  // Backfill metadata while waiting out the debounce window.
+  if (!pending.title && title) pending.title = String(title);
+  if (!pending.artist && artist) pending.artist = String(artist);
+  if (Date.now() - pending.since < SESSION_TRACK_DEBOUNCE_MS) return;
+  pendingSessionTrack = null;
+  sessionHistory.unshift({ videoId: id, title: pending.title, artist: pending.artist, at: Date.now() });
+  if (sessionHistory.length > SESSION_HISTORY_CAP) sessionHistory.length = SESSION_HISTORY_CAP;
+}
+
+function clearSessionHistory() {
+  sessionHistory = [];
+  pendingSessionTrack = null;
+}
 
 // listener state
 let lastPacket = null;
@@ -347,6 +554,11 @@ let lastLoadVideoId = null; // beginLoadAttempt guard (5s window)
 let lastLoadAt = 0;
 let lastPlayRetryVideoId = null; // autoplay catch-up play guard (3s window per videoId)
 let lastPlayRetryAt = 0;
+// v2.4: active PWA→extension auto-handoff. Set by streamsync:handoffToExtension
+// with { videoId, tabId, created, pwaTabId }; listenerTick watches for the host
+// moving past `videoId` and then ends the handoff (finishHandoff). Cleared in
+// stopEngine so a stopped engine never closes tabs or messages stale PWA tabs.
+let handoffState = null;
 
 // feature state (queue mirror, suggestions, VOD setlist)
 let queue = []; // sorted votes desc, added_at asc — mirrored from packets
@@ -422,7 +634,9 @@ function correctDrift(drift, target) {
     return actions;
   }
 
-  const wanted = drift > 0 ? 1.05 : 0.95;
+  // Gentle rates: a smaller nudge keeps the audible pitch/timing effect low
+  // while still closing sub-second drift within a few seconds.
+  const wanted = drift > 0 ? 1.04 : 0.96;
   if (nudgeStartedAt === null) nudgeStartedAt = Date.now();
   // After the cap expires without syncing, hard seek instead of nudging forever.
   if (Date.now() - nudgeStartedAt > NUDGE_CAP_MS) {
@@ -431,7 +645,13 @@ function correctDrift(drift, target) {
     actions.push({ type: 'seek', seconds: Math.max(0, target) });
     return actions;
   }
-  if (wanted !== currentRate) {
+  // Compare against the player's LIVE rate too, not just our cached intent:
+  // YouTube Music sometimes resets playbackRate to 1 on its own (track
+  // switch, buffer stall), which would silently undo an active nudge while
+  // currentRate still claims it is applied. content.js re-applies the target
+  // rate on 'ratechange', so this only fires until the reset sticks.
+  const snapRate = lastSnapshot && Number.isFinite(lastSnapshot.rate) ? lastSnapshot.rate : 1;
+  if (wanted !== currentRate || Math.abs(snapRate - wanted) > 0.005) {
     currentRate = wanted;
     actions.push({ type: 'rate', rate: wanted });
   }
@@ -569,18 +789,27 @@ function hostStateBody() {
   body.discord_url = String(settings.discordUrl || '').trim().slice(0, 120);
   body.accent_color = String(settings.accentColor || '').trim().slice(0, 7);
   body.discord_webhook_url = String(settings.webhookUrl || '').trim().slice(0, 256);
+  // v2.3: playlist title + link for the listeners' Now Playing badge. Always
+  // published as strings — empty string clears them on the relay.
+  body.playlist_title = activePlaylistTitle;
+  body.playlist_url = activePlaylistUrl;
   return body;
 }
 
 async function publishState() {
   if (!settings.room || !relayKey) return;
+  const body = hostStateBody();
+  // The relay wipes the entire room_queue on any idle publish. While an
+  // import is busy (or its trailing window hasn't elapsed), hold back idle
+  // publishes so freshly added tracks survive until the first track loads.
+  if (body.status === 'idle' && Date.now() < queueImportBusyUntil) return;
   try {
     const res = await fetchWithTimeout(
       `${settings.relayOrigin}/rooms/${settings.room}/state`,
       {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${relayKey}` },
-        body: JSON.stringify(hostStateBody()),
+        body: JSON.stringify(body),
       },
       8_000,
     );
@@ -634,6 +863,7 @@ function applyQueueUpdate(packets) {
     .filter((r) => r && typeof r.id === 'string')
     .sort((a, b) => (b.votes || 0) - (a.votes || 0) || (a.added_at || 0) - (b.added_at || 0))
     .slice(0, QUEUE_MAX_ITEMS);
+  maybeSnapshotHostQueue();
 }
 
 async function sendQueueAdd(videoId, title, artist, durationS, sender) {
@@ -644,28 +874,50 @@ async function sendQueueAdd(videoId, title, artist, durationS, sender) {
   if (artist) msg.artist = String(artist).slice(0, 200);
   if (Number.isFinite(durationS)) msg.duration_s = durationS;
   if (sender) msg.sender = String(sender).slice(0, 32);
+  if (cfg.mode === 'host' && relayKey) {
+    try {
+      const res = await fetch(`${cfg.relayOrigin}/room/${encodeURIComponent(cfg.room)}/queue`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${relayKey}` },
+        body: JSON.stringify({ video_id: videoId, title: msg.title || null, artist: msg.artist || null }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && Array.isArray(data.queue)) {
+          applyQueueUpdate(data);
+          emitStatus();
+        }
+        return;
+      }
+    } catch {}
+  }
   const socket = cfg.mode === 'host' && hostWs ? hostWs : ws;
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify(msg));
-  } else if (cfg.mode === 'host' && relayKey) {
-    // Host fallback: HTTP queue-add (singular path per relay).
-    fetch(`${cfg.relayOrigin}/rooms/${cfg.room}/queue`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${relayKey}` },
-      body: JSON.stringify({ video_id: videoId, title: msg.title || null, artist: msg.artist || null }),
-    }).catch(() => {});
   }
 }
 
 async function sendQueueVote(id) {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: 'queue_vote', id }));
+  // Host mode has no listener socket (`ws`); the relay accepts queue_vote from
+  // any socket in the room, so prefer the host socket there.
+  const cfg = await getSettings();
+  const socket = cfg.mode === 'host' && hostWs ? hostWs : ws;
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: 'queue_vote', id }));
   }
 }
 
 async function removeQueueItem(id) {
   const cfg = await getSettings();
   if (!cfg.room) return;
+  // Optimistic local mirror update so the panel reacts immediately; the relay
+  // echo (raw packet over the host socket) re-syncs authoritatively.
+  const next = queue.filter((r) => r.id !== id);
+  if (next.length !== queue.length) {
+    queue = next;
+    emitStatus();
+    maybeSnapshotHostQueue();
+  }
   if (hostWs && hostWs.readyState === WebSocket.OPEN) {
     hostWs.send(JSON.stringify({ type: 'queue_remove', id }));
     return;
@@ -679,17 +931,65 @@ async function removeQueueItem(id) {
   }
 }
 
-/** Host: plays a queue item locally — remove from queue, load, verify, publish. */
-async function playQueueItem(id) {
-  if (settings.mode !== 'host') return;
-  const item = queue.find((r) => r.id === id);
-  if (!item || !VIDEO_ID_RE.test(item.video_id)) return;
-  await removeQueueItem(id);
-  dispatchRemote({ actions: [{ type: 'load', videoId: item.video_id }, { type: 'rate', rate: 1 }, { type: 'play' }] });
+/** Host: load a track on the music tab and make sure it actually starts.
+ *  Dispatches load/rate/play, then verifies after HOST_TRACK_VERIFY_MS: if the
+ *  SPA navigation didn't land on the video (or no snapshot came back), fall
+ *  back to a hard navigation with YouTube Music's beforeunload handler
+ *  neutralised — otherwise the track silently never loads and queue playback
+ *  stalls. Idle publishes are held while loading so a mid-transition idle
+ *  publish can't wipe the remaining queue on the relay. */
+async function loadHostTrack(videoId) {
+  // Hold idle publishes BEFORE the (potentially slow) tab setup: if the player
+  // is idle right now, a hostTick publish in that window would wipe the queue.
+  holdIdlePublishes(30_000);
+  await ensureMusicTabs().catch(() => {});
+  dispatchRemote({ actions: [{ type: 'load', videoId, play: true }, { type: 'rate', rate: 1 }, { type: 'play' }] });
   setTimeout(async () => {
     const snap = await requestSnapshot(600);
-    if (snap && snap.videoId === item.video_id && !snap.paused) publishState();
-  }, QUEUE_PLAY_VERIFY_MS);
+    if (!snap || snap.videoId !== videoId) {
+      // SPA load failed — hard-navigate the tab with beforeunload cleared.
+      const tabs = await findMusicTabs();
+      if (tabs[0]) {
+        if (ext.scripting && typeof ext.scripting.executeScript === 'function') {
+          await ext.scripting.executeScript({
+            target: { tabId: tabs[0].id },
+            world: 'MAIN',
+            func: () => { try { window.onbeforeunload = null; } catch {} },
+          }).catch(() => {});
+        }
+        const u = new URL('/watch', 'https://music.youtube.com');
+        u.searchParams.set('v', videoId);
+        await ext.tabs.update(tabs[0].id, { url: u.toString() }).catch(() => {});
+      }
+    } else if (!snap.paused) {
+      publishState();
+    }
+  }, HOST_TRACK_VERIFY_MS);
+}
+
+/** Host: plays a queue item locally — remove from queue, load, verify, publish. */
+async function playQueueItem(id) {
+  if (settings.mode !== 'host') throw new Error('Queue playback is host-only.');
+  let item = queue.find((r) => r.id === id);
+  if (!item) {
+    // Local mirror may be stale (e.g. right after startup, before the first
+    // relay broadcast landed): pull the authoritative packet once and retry.
+    const cfg = await getSettings();
+    try {
+      const res = await fetchWithTimeout(stateJsonUrl(cfg.relayOrigin, cfg.room), {}, 6_000);
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && Array.isArray(data.queue)) {
+          applyQueueUpdate(data);
+          emitStatus();
+        }
+      }
+    } catch { /* fall through to the not-found error below */ }
+    item = queue.find((r) => r.id === id);
+  }
+  if (!item || !VIDEO_ID_RE.test(item.video_id)) throw new Error('That track is no longer in the queue.');
+  await removeQueueItem(id);
+  await loadHostTrack(item.video_id);
 }
 
 /** Host: auto-play the top queue track when the current one ends. */
@@ -699,9 +999,21 @@ async function maybeAutoPlayQueue() {
   if (autoPlayBusy) return;
   const s = lastSnapshot;
   if (!s || !s.videoId || s.ad) return;
-  if (!Number.isFinite(s.duration) || s.duration <= 0) return;
-  // Track ended: paused at (or within ~1.5s of) the end.
-  if (!s.paused || Math.abs(s.pos - s.duration) > 1.5) return;
+  // Track ended. Two independent signals, either is sufficient:
+  // 1. A fresh `ended` flag from content.js (set on 'ended', or when a
+  //    radio-advance swap is detected in buildSnapshot). YTM radio can load
+  //    the next video before our pause lands, so the near-end check below
+  //    alone misses that case — the flag catches it. Fresh = within 10s.
+  // 2. Fallback: a paused snapshot within ~2s of the end (content.js freezes
+  //    the element on 'ended', so a finished track shows paused there).
+  const endedFresh = Boolean(s.ended) && Number.isFinite(s.at) && Date.now() - s.at < 10_000;
+  if (!endedFresh) {
+    if (!Number.isFinite(s.duration) || s.duration <= 0) return;
+    if (Math.abs(s.pos - s.duration) > 2.0) return;
+    if (!s.paused) return;
+  }
+  // autoPlayBusy (checked above, set below synchronously) prevents a second
+  // concurrent call from popping the same item twice.
   const top = queue[0];
   if (!top || !VIDEO_ID_RE.test(top.video_id)) return;
   autoPlayBusy = true;
@@ -711,11 +1023,7 @@ async function maybeAutoPlayQueue() {
       return;
     }
     await removeQueueItem(top.id);
-    dispatchRemote({ actions: [{ type: 'load', videoId: top.video_id }, { type: 'rate', rate: 1 }, { type: 'play' }] });
-    setTimeout(async () => {
-      const snap = await requestSnapshot(600);
-      if (snap && snap.videoId === top.video_id && !snap.paused) publishState();
-    }, QUEUE_PLAY_VERIFY_MS);
+    await loadHostTrack(top.video_id);
   } finally {
     setTimeout(() => { autoPlayBusy = false; }, 5_000);
   }
@@ -727,12 +1035,21 @@ async function bulkImportQueue(text) {
   if (cfg.mode !== 'host') throw new Error('Bulk import is host-only.');
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, BULK_IMPORT_MAX_LINES);
   let added = 0;
-  for (const line of lines) {
-    if (queue.length + added >= QUEUE_MAX_ITEMS) break;
-    const meta = await resolveTrackMeta(line);
-    if (!meta) continue;
-    await sendQueueAdd(meta.video_id, meta.title, meta.artist, null, 'Host');
-    added += 1;
+  holdIdlePublishes(30_000);
+  suppressHostQueueSnapshot = true;
+  try {
+    for (const line of lines) {
+      if (queue.length + added >= QUEUE_MAX_ITEMS) break;
+      const meta = await resolveTrackMeta(line);
+      if (!meta) continue;
+      await sendQueueAdd(meta.video_id, meta.title, meta.artist, null, 'Host');
+      added += 1;
+      holdIdlePublishes(30_000);
+    }
+  } finally {
+    suppressHostQueueSnapshot = false;
+    await snapshotHostQueue().catch(() => {});
+    lastHostQueueSig = hostQueueSig();
   }
   return { added };
 }
@@ -803,6 +1120,20 @@ function collectPlaylistTracks(node, out, seen) {
     for (const item of node) collectPlaylistTracks(item, out, seen);
     return;
   }
+  const mr = node.musicResponsiveListItemRenderer;
+  if (mr) {
+    const vid = (mr.playlistItemData && mr.playlistItemData.videoId)
+      || (mr.overlay && mr.overlay.musicItemThumbnailOverlayRenderer && mr.overlay.musicItemThumbnailOverlayRenderer.content && mr.overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer && mr.overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint && mr.overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint && mr.overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint.videoId);
+    if (typeof vid === "string" && VIDEO_ID_RE.test(vid) && !seen.has(vid)) {
+      seen.add(vid);
+      const cols = Array.isArray(mr.flexColumns) ? mr.flexColumns : [];
+      const col0 = cols[0] && cols[0].musicResponsiveListItemFlexColumnRenderer && cols[0].musicResponsiveListItemFlexColumnRenderer.text && cols[0].musicResponsiveListItemFlexColumnRenderer.text.runs;
+      const col1 = cols[1] && cols[1].musicResponsiveListItemFlexColumnRenderer && cols[1].musicResponsiveListItemFlexColumnRenderer.text && cols[1].musicResponsiveListItemFlexColumnRenderer.text.runs;
+      const title = (col0 && col0[0] && col0[0].text) || vid;
+      const artist = (col1 && col1[0] && col1[0].text) || "";
+      out.push({ videoId: vid, title: String(title).slice(0, 200), artist: String(artist).slice(0, 200) });
+    }
+  }
   const r = node.playlistVideoRenderer || node.playlistPanelVideoRenderer;
   if (r && typeof r.videoId === 'string' && VIDEO_ID_RE.test(r.videoId) && !seen.has(r.videoId)) {
     seen.add(r.videoId);
@@ -819,93 +1150,191 @@ function collectPlaylistTracks(node, out, seen) {
   for (const key of Object.keys(node)) collectPlaylistTracks(node[key], out, seen);
 }
 
-/** Fetches a playlist page and returns up to PLAYLIST_IMPORT_MAX { videoId, title, artist }. */
-async function fetchPlaylistTracks(listId) {
-  const url = `https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`;
-  let html;
-  try {
-    const res = await fetchWithTimeout(url, { headers: { accept: 'text/html' } }, PLAYLIST_FETCH_TIMEOUT_MS);
-    if (!res.ok) throw new Error(`YouTube responded with HTTP ${res.status}.`);
-    html = await res.text();
-  } catch (err) {
-    throw new Error(`Could not fetch the playlist page (${err.message || err}).`);
+/** Best-effort playlist title from a fetched playlist page's HTML.
+ *  Prefers ytInitialData's `playlistMetadataRenderer.title`; falls back to the
+ *  <title> tag with the " - YouTube Music" / " - YouTube" suffix stripped. */
+function extractPlaylistTitle(html) {
+  const m = html.match(/"playlistMetadataRenderer"\s*:\s*\{\s*"title"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (m) {
+    try {
+      const title = JSON.parse('"' + m[1] + '"').trim();
+      if (title) return title.slice(0, 120);
+    } catch {}
   }
-  const raw = extractBracedJson(html, 'var ytInitialData =') || extractBracedJson(html, 'window["ytInitialData"] =');
-  if (!raw) {
-    throw new Error('No playlist data found on that page — check that the link is a public or unlisted playlist.');
+  const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (t) {
+    let title = t[1]
+      .replace(/&amp;/g, '&')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .trim();
+    title = title.replace(/\s*-\s*YouTube Music\s*$/, '').replace(/\s*-\s*YouTube\s*$/, '').trim();
+    if (title) return title.slice(0, 120);
   }
-  let data;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    throw new Error('Could not parse the playlist page data.');
-  }
-  const out = [];
-  collectPlaylistTracks(data, out, new Set());
-  return out.slice(0, PLAYLIST_IMPORT_MAX);
+  return '';
 }
 
-/**
- * Host: imports a public YouTube / YT Music playlist into the room queue.
- * Optionally clears the queue first, then starts the first track when the
- * player is idle or paused (continuation between tracks stays governed by
- * the "Auto-play top track" setting).
- */
+/** Fetches a playlist page and returns { tracks, title }: up to PLAYLIST_IMPORT_MAX
+ *  { videoId, title, artist } entries plus the playlist's own title ('' if unknown). */
+async function fetchPlaylistTracks(listId) {
+  const u = new URL("/playlist", "https://www." + "youtube.com");
+  u.searchParams.set("list", listId);
+  const url = u.toString();
+  for (const cred of ["omit", "include"]) {
+    let html;
+    try {
+      const res = await fetchWithTimeout(url, { credentials: cred, headers: { accept: "text/html" } }, PLAYLIST_FETCH_TIMEOUT_MS);
+      if (!res.ok) {
+        if (cred === "omit") continue;
+        throw new Error(`YouTube responded with HTTP ${res.status}.`);
+      }
+      html = await res.text();
+    } catch (err) {
+      if (cred === "omit") continue;
+      throw new Error(`Could not fetch the playlist page (${err.message || err}).`);
+    }
+    const markers = [
+      "var ytInitialData = ",
+      "var ytInitialData=",
+      "window['ytInitialData'] = ",
+      "window['ytInitialData']=",
+    ];
+    let raw = null;
+    for (const m of markers) {
+      raw = extractBracedJson(html, m);
+      if (raw) break;
+    }
+    const out = [];
+    const seen = new Set();
+    let playlistTitle = '';
+    if (raw) {
+      try {
+        const data = JSON.parse(raw);
+        collectPlaylistTracks(data, out, seen);
+      } catch {}
+    }
+    if (!out.length) {
+      const needle = `"playlistId":"${listId}"`;
+      let idx = 0;
+      while ((idx = html.indexOf(needle, idx)) !== -1 && out.length < PLAYLIST_IMPORT_MAX) {
+        const chunk = html.slice(Math.max(0, idx - 120), idx + 120);
+        const vm = chunk.match(/"videoId":"([A-Za-z0-9_-]{11})"/);
+        if (vm && !seen.has(vm[1])) {
+          const vid = vm[1];
+          seen.add(vid);
+          const around = html.slice(Math.max(0, idx - 500), idx + 1800);
+          const tm = around.match(/"title"\s*:\s*\{\s*"runs"\s*:\s*\[\s*\{\s*"text"\s*:\s*"([^"]{1,160})"/);
+          const am = around.match(/"(?:shortBylineText|longBylineText|ownerText)"\s*:\s*\{\s*"runs"\s*:\s*\[\s*\{\s*"text"\s*:\s*"([^"]{1,120})"/);
+          const title = tm ? tm[1] : vid;
+          const artist = am ? am[1] : "";
+          out.push({ videoId: vid, title, artist });
+        }
+        idx += needle.length;
+      }
+    }
+    if (out.length) {
+      playlistTitle = extractPlaylistTitle(html);
+      return { tracks: out.slice(0, PLAYLIST_IMPORT_MAX), title: playlistTitle };
+    }
+  }
+  return { tracks: [], title: '' };
+}
+
 async function importPlaylistUrl(raw, replace) {
   const cfg = await getSettings();
   if (cfg.mode !== 'host') throw new Error('Playlist import is host-only.');
   if (!cfg.room) throw new Error('Join a room first.');
   const listId = extractPlaylistId(raw);
-  const tracks = await fetchPlaylistTracks(listId);
+  const { tracks, title } = await fetchPlaylistTracks(listId);
   if (!tracks.length) throw new Error('That playlist has no playable videos.');
 
+  // Hold back idle publishes for the whole import: the relay wipes the queue
+  // on any idle publish, and this room may legitimately be idle (no video
+  // loaded yet) while we add tracks — which would delete them mid-import.
+  holdIdlePublishes(30_000);
+
   let cleared = 0;
-  if (replace) {
-    // The relay has no clear endpoint — remove items one-by-one from a copy
-    // of the local mirror while removals stream out.
-    for (const item of [...queue]) {
-      await removeQueueItem(item.id);
-      cleared += 1;
-    }
-  }
-
-  const headroom = Math.max(0, QUEUE_MAX_ITEMS - (replace ? 0 : queue.length));
-  const limit = Math.min(tracks.length, PLAYLIST_IMPORT_MAX, headroom);
-  if (!limit) throw new Error('The queue is full — clear it or remove some tracks first.');
-
-  // Start the first track now when nothing is playing; the rest go to the queue.
-  const s = lastSnapshot;
-  const idle = !s || !s.videoId || s.paused || Boolean(s.ad);
   let added = 0;
-  for (const track of idle ? tracks.slice(1) : tracks) {
-    if (added >= limit - (idle ? 1 : 0)) break;
-    await sendQueueAdd(track.videoId, track.title, track.artist, null, 'Host');
-    added += 1;
-  }
-
   let started = false;
-  if (idle) {
-    const first = tracks[0];
-    dispatchRemote({ actions: [{ type: 'load', videoId: first.videoId }, { type: 'rate', rate: 1 }, { type: 'play' }] });
-    setTimeout(async () => {
-      const snap = await requestSnapshot(600);
-      if (snap && snap.videoId === first.videoId && !snap.paused) publishState();
-    }, QUEUE_PLAY_VERIFY_MS);
-    started = true;
+  suppressHostQueueSnapshot = true;
+  try {
+    if (replace) {
+      // The relay has no clear endpoint — remove items one-by-one from a copy
+      // of the local mirror while removals stream out.
+      for (const item of [...queue]) {
+        await removeQueueItem(item.id);
+        cleared += 1;
+      }
+    }
+
+    const maxAllowed = QUEUE_MAX_ITEMS;
+    const headroom = Math.max(0, maxAllowed - (replace ? 0 : queue.length));
+    const limit = Math.min(tracks.length, headroom);
+    if (limit > 0 && !settings.autoPlayQueue) {
+      settings.autoPlayQueue = true;
+      ext.storage.local.set({ settings }).catch(() => {});
+    }
+    if (!limit) throw new Error("The queue is full — clear it or check Replace current queue first.");
+
+    // Start the first track immediately when Replace is checked or the player is idle/paused.
+    const s = lastSnapshot;
+    const startFirst = Boolean(replace) || !s || !s.videoId || s.paused || Boolean(s.ad);
+    const toQueue = startFirst ? tracks.slice(1, limit) : tracks.slice(0, limit);
+    for (const track of toQueue) {
+      let title = track.title;
+      let artist = track.artist;
+      if (!title || title === track.videoId) {
+        // Page parsing fell back to the raw video id (or found no title) —
+        // resolve real metadata via oEmbed so the queue shows titles, not ids.
+        const meta = await resolveTrackMeta(track.videoId);
+        if (meta && meta.title) title = meta.title;
+        if (meta && meta.artist) artist = meta.artist;
+      }
+      await sendQueueAdd(track.videoId, title, artist, null, "Host");
+      added += 1;
+      holdIdlePublishes(30_000); // keep the gate alive across slow oEmbed lookups
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    // v2.3: advertise this playlist to listeners (Now Playing badge). The URL is
+    // always the canonical YT Music playlist link so the relay accepts it; the
+    // title stays empty when the page did not expose one (badge then hidden).
+    setActivePlaylist(
+      title,
+      `https://music.youtube.com/playlist?list=${encodeURIComponent(listId)}`,
+    );
+
+    if (startFirst && tracks[0]) {
+      const first = tracks[0];
+      // Lock auto-advance while the first track loads: during the load the
+      // player is briefly paused near pos 0, and a stale near-end snapshot must
+      // not be mistaken for an ended track (which would burn through the queue).
+      autoPlayBusy = true;
+      setTimeout(() => { autoPlayBusy = false; }, 10_000);
+      // loadHostTrack holds idle publishes until the fallback navigation window
+      // has passed and verifies (or hard-navigates) once the track is up.
+      await loadHostTrack(first.videoId);
+      started = true;
+    }
+  } finally {
+    suppressHostQueueSnapshot = false;
+    await snapshotHostQueue().catch(() => {});
+    lastHostQueueSig = hostQueueSig();
   }
   return { added, cleared, started, total: tracks.length };
 }
 
 /* ---------- suggestions (host-local resolution, relay forwards to host socket) ---------- */
 
-function resolveSuggestion(id) {
+async function resolveSuggestion(id) {
   if (settings.mode !== 'host') return false;
   const idx = suggestions.findIndex((s) => s.id === id);
   if (idx < 0) return false;
   const [item] = suggestions.splice(idx, 1);
-  dispatchRemote({ actions: [{ type: 'load', videoId: item.video_id }, { type: 'rate', rate: 1 }, { type: 'play' }] });
-  setTimeout(() => publishState(), QUEUE_PLAY_VERIFY_MS);
   emitStatus();
+  await loadHostTrack(item.video_id);
   return true;
 }
 
@@ -926,7 +1355,7 @@ async function suggestTrack(query) {
   if (!text) throw new Error('Enter a YouTube link, video id, or "Artist - Title".');
   const meta = await resolveTrackMeta(text);
   if (!meta) throw new Error('Could not resolve that track.');
-  ws.send(JSON.stringify({ type: 'suggest', video_id: meta.video_id, title: meta.title || undefined }));
+  ws.send(JSON.stringify({ type: 'suggest', video_id: meta.video_id, title: meta.title || undefined, sender: cfg.nickname || undefined }));
   return { video_id: meta.video_id, title: meta.title };
 }
 
@@ -1072,6 +1501,12 @@ function handlePacket(parsed) {
   status.packet = packet;
   applyQueueUpdate(packet);
   dispatchFollowVolume(packet);
+  // v2.3: in listener mode the relay packet is the source of truth for what is
+  // playing (host mode tracks via snapshots in hostTick instead — hooking both
+  // would fight over the debounce window during transitions).
+  if (settings.mode === 'listener') {
+    recordSessionTrack(packet.video_id, packet.title, packet.artist);
+  }
   emitStatus();
 }
 
@@ -1221,37 +1656,49 @@ function connectHostWs() {
     } catch {
       return;
     }
-    if (!parsed || typeof parsed.type !== 'string') return;
-    if (parsed.type === 'hello_ok') {
-      status.listeners = Number(parsed.listeners) || 0;
-      emitStatus();
-      return;
-    }
-    if (parsed.type === 'suggestion') {
-      if (!settings.allowSuggestions) return;
-      const id = typeof parsed.id === 'string' ? parsed.id : String(Date.now());
-      suggestions.push({
-        id,
-        video_id: String(parsed.video_id || ''),
-        title: parsed.title ? String(parsed.title).slice(0, 200) : null,
-        sender: parsed.sender ? String(parsed.sender).slice(0, 32) : null,
-        received_at: Date.now(),
-      });
-      if (suggestions.length > SUGGESTIONS_MAX) suggestions.shift();
-      emitStatus();
-      return;
-    }
-    if (parsed.type === 'reaction') {
-      // Host also sees reactions; forward to content tab for the floating bar.
-      if (typeof parsed.emoji === 'string' && isValidReaction(parsed.emoji)) {
-        dispatchToContentTabs({ type: 'streamsync:react', emoji: parsed.emoji, sender: parsed.sender || null });
+    if (!parsed || typeof parsed !== 'object') return;
+    // Typed frames first: a forwarded suggestion carries a video_id string, so
+    // it must be handled before the raw-packet heuristic below.
+    if (typeof parsed.type === 'string') {
+      if (parsed.type === 'hello_ok') {
+        status.listeners = Number(parsed.listeners) || 0;
+        emitStatus();
+        return;
       }
-      return;
+      if (parsed.type === 'suggestion') {
+        if (!settings.allowSuggestions) return;
+        const id = typeof parsed.id === 'string' ? parsed.id : String(Date.now());
+        suggestions.push({
+          id,
+          video_id: String(parsed.video_id || ''),
+          title: parsed.title ? String(parsed.title).slice(0, 200) : null,
+          sender: parsed.sender ? String(parsed.sender).slice(0, 32) : null,
+          received_at: Date.now(),
+        });
+        if (suggestions.length > SUGGESTIONS_MAX) suggestions.shift();
+        emitStatus();
+        return;
+      }
+      if (parsed.type === 'reaction') {
+        // Host also sees reactions; forward to content tab for the floating bar.
+        if (typeof parsed.emoji === 'string' && isValidReaction(parsed.emoji)) {
+          dispatchToContentTabs({ type: 'streamsync:react', emoji: parsed.emoji, sender: parsed.sender || null });
+        }
+        return;
+      }
     }
-    if (parsed.type === 'state' || parsed.packet || Array.isArray(parsed.queue)) {
+    // The relay broadcasts raw RoomStatePacket objects (publishQueueUpdate and
+    // state publishes) carrying `v` / `status` / `video_id` / `seq` but no
+    // `type`. Mirrors the listener handler: without this the host never sees
+    // queue updates, so play/remove/vote echoes never reach the local mirror.
+    if (
+      parsed.packet ||
+      Array.isArray(parsed.queue) ||
+      typeof parsed.video_id === 'string' ||
+      typeof parsed.status === 'string' ||
+      typeof parsed.seq === 'number'
+    ) {
       handlePacket(parsed);
-      // Keep the published state fresh (listeners field, queue mirror).
-      if (parsed.type === 'state') publishState();
     }
   };
 
@@ -1393,6 +1840,52 @@ async function focusMusicTab() {
   return { ok: true };
 }
 
+/* ---------- music.youtube.com → www.youtube.com fallback ---------- */
+
+// Listener tabs prefer music.youtube.com, but some videos are region-locked,
+// owner-restricted or simply broken there. content.js reports those via
+// streamsync:loadFailed; the videoId is remembered here so every later
+// navigation for it goes straight to www.youtube.com instead. The timestamp
+// doubles as a loop guard: www can be unavailable too, and re-navigating a
+// tab that already sits on the www copy would just reload it forever.
+const wwwFallbackNavAt = new Map(); // videoId → Date.now() of last fallback nav
+
+function usesWwwFallback(videoId) {
+  return wwwFallbackNavAt.has(videoId);
+}
+
+function watchUrlFor(videoId, origin) {
+  const u = new URL('/watch', origin);
+  u.searchParams.set('v', videoId);
+  return u.toString();
+}
+
+/** Move a listener tab to the www.youtube.com copy of `videoId`. Skips the
+ * navigation when the tab already sits on that www URL (or, when its URL is
+ * unknown, when we fell back for this video moments ago). */
+async function useWwwFallback(videoId, preferredTabId, senderUrl) {
+  if (!VIDEO_ID_RE.test(videoId)) return;
+  const lastAt = wwwFallbackNavAt.get(videoId) || 0;
+  if (typeof senderUrl === 'string') {
+    try {
+      const u = new URL(senderUrl);
+      if (u.origin === 'https://www.youtube.com' && u.searchParams.get('v') === videoId) return;
+    } catch { /* unparseable — fall through to the timestamp guard */ }
+  } else if (Date.now() - lastAt < 30_000) {
+    return; // URL unknown but we just fell back for this video — assume still there
+  }
+  wwwFallbackNavAt.set(videoId, Date.now());
+  let tabId = typeof preferredTabId === 'number' ? preferredTabId : null;
+  if (tabId === null) {
+    const tabs = await findMusicTabs();
+    tabId = tabs.length ? tabs[0].id : null;
+  }
+  if (typeof tabId !== 'number') return; // no tab to move — next tick picks www
+  try {
+    await ext.tabs.update(tabId, { url: watchUrlFor(videoId, 'https://www.youtube.com') });
+  } catch { /* tab closed mid-flight */ }
+}
+
 let snapshotResolve = null;
 let snapshotTimer = null;
 
@@ -1472,8 +1965,35 @@ async function listenerTick() {
     if (!packet) { emitStatus(); return; }
     if (packet.status !== 'live' || manualPause) { emitStatus(); return; }
 
+    // v2.4: the auto-handed-off blocked track finished — the host moved on to a
+    // new video id. End the handoff: close the music tab we opened for it, then
+    // bring the PWA tab back and let it resume playback there. One-shot: clear
+    // the state before acting so a follow-up handoff can't double-fire this.
+    if (handoffState && packet.video_id && packet.video_id !== handoffState.videoId) {
+      const st = handoffState;
+      handoffState = null;
+      finishHandoff(st).catch(() => {});
+    }
+
     if (packet.video_id && (!lastSnapshot || lastSnapshot.videoId !== packet.video_id)) {
-      if (!beginLoadAttempt(packet.video_id)) { emitStatus(); return; }
+      if (!beginLoadAttempt(packet.video_id)) {
+        // If content.js did not switch the tab within 3.2s, navigate the music tab directly via tabs.update.
+        if (lastLoadVideoId === packet.video_id && Date.now() - lastLoadAt > 3_200) {
+          lastLoadAt = Date.now();
+          findMusicTabs().then((tabs) => {
+            if (tabs[0]) {
+              // Listener tabs prefer music.youtube.com; videos YouTube Music
+              // refused to play go straight to the www.youtube.com fallback.
+              const origin = usesWwwFallback(packet.video_id)
+                ? 'https://www.youtube.com'
+                : 'https://music.youtube.com';
+              ext.tabs.update(tabs[0].id, { url: watchUrlFor(packet.video_id, origin) }).catch(() => {});
+            }
+          }).catch(() => {});
+        }
+        emitStatus();
+        return;
+      }
       const target = clockSynced ? targetPosFor(packet, Date.now()) : packet.pos;
       resetNudge();
       dispatchRemote({
@@ -1521,6 +2041,50 @@ async function listenerTick() {
   } finally {
     tickInFlight = false;
   }
+}
+
+/**
+ * v2.4: end an auto-handoff whose blocked track just finished. Closes the
+ * music tab only when this handoff created it and it still serves the handoff
+ * (a YouTube watch page) — a reused or repurposed tab belongs to the user /
+ * listener mode and is left alone. When the tab is gone, the PWA has no
+ * extension-side playback left, so bring its tab to the front and send it
+ * streamsync:handoffEnded (content-web.js forwards that to app.js as a DOM
+ * event) so the web player unmutes/unpauses and takes over again. Once control
+ * is back with the PWA, switch the extension to Off so it doesn't stay silently
+ * active in Listener mode in the background.
+ */
+async function finishHandoff(st) {
+  let closed = false;
+  if (st.created && typeof st.tabId === 'number') {
+    try {
+      const tab = await ext.tabs.get(st.tabId);
+      if (!tab) {
+        closed = true; // already gone — nothing left driving playback
+      } else if (typeof tab.url === 'string' && /^https?:\/\/(music\.|www\.)?youtube\.com\/watch/.test(tab.url)) {
+        await ext.tabs.remove(st.tabId);
+        closed = true;
+      }
+    } catch { closed = true; /* tab already gone */ }
+  }
+  if (!closed || typeof st.pwaTabId !== 'number') return;
+  try {
+    const pwa = await ext.tabs.get(st.pwaTabId);
+    if (pwa) {
+      await ext.tabs.update(st.pwaTabId, { active: true });
+      if (typeof pwa.windowId === 'number' && ext.windows && typeof ext.windows.update === 'function') {
+        await ext.windows.update(pwa.windowId, { focused: true });
+      }
+    }
+  } catch { /* PWA tab closed */ }
+  try {
+    await ext.tabs.sendMessage(st.pwaTabId, { type: 'streamsync:handoffEnded', videoId: st.videoId });
+  } catch { /* content script not attached — the page can't be resumed remotely */ }
+  // v2.4: control is back with the Web PWA — switch the extension to Off so it
+  // doesn't stay silently active in Listener mode in the background. stopEngine()
+  // tears down the WebSocket/polling/timers started for this handoff.
+  await saveSettings({ mode: 'off' });
+  stopEngine();
 }
 
 function startListenerTick() {
@@ -1612,7 +2176,24 @@ async function hostTick() {
   }
   lastSnapshot = snap;
   recordVodTransition();
+  // v2.3: session history — snapshot is the host's source of truth for what
+  // is actually playing (4s debounce per videoId, see recordSessionTrack).
+  recordSessionTrack(snap.videoId, snap.title, snap.artist);
   maybeAutoPlayQueue().catch(() => {});
+  // v2.3: keep YouTube's own Up-Next/autonav autoplay OFF while queue auto-play
+  // is on — otherwise the player advances to unmanaged tracks that compete with
+  // maybeAutoPlayQueue (and YTM sometimes re-enables the toggle by itself).
+  if (settings.mode === 'host' && settings.autoPlayQueue && snap.ytAutoplayOn
+      && Date.now() - lastAutoplayDisableAt > 5_000) {
+    lastAutoplayDisableAt = Date.now();
+    dispatchToContentTabs({ type: 'streamsync:disableAutoplay' });
+  }
+  // v2.3: once the imported queue has been fully consumed there is no playlist
+  // left to advertise — clear the Now Playing badge (hostStateBody publishes
+  // empty strings, which the relay turns into nulls).
+  if (activePlaylistUrl && queue.length === 0) {
+    setActivePlaylist('', '');
+  }
   await publishState();
 }
 
@@ -1677,6 +2258,9 @@ async function saveCurrentRoom() {
   const rooms = await getSavedRooms();
   const key = `${cfg.room}@${cfg.relayOrigin}`;
   if (!rooms.some((r) => `${r.room}@${r.relayOrigin}` === key)) {
+    if (rooms.length >= SAVED_ROOMS_MAX) {
+      throw new Error(`Saved rooms limit (${SAVED_ROOMS_MAX}) reached — remove an old room first.`);
+    }
     rooms.push({ room: cfg.room, relayOrigin: cfg.relayOrigin, savedAt: Date.now() });
     await setSavedRooms(rooms);
   }
@@ -1710,7 +2294,14 @@ async function fetchDirectory() {
 
 /* ---------- start / stop / configure (user actions ONLY write settings) ---------- */
 
-async function startEngine() {
+/**
+ * Start the sync engine. opts.skipEnsureTab === true suppresses the
+ * ensureMusicTabs() call: v2.4 auto-handoff creates/navigates the target
+ * music tab itself before calling startEngine, and that tab's URL may still
+ * be pending during tabs.query — letting ensureMusicTabs() run concurrently
+ * would open a second bare music.youtube.com tab for one handoff.
+ */
+async function startEngine(opts = {}) {
   const cfg = await getSettings();
   settings = cfg;
   epoch += 1;
@@ -1731,6 +2322,8 @@ async function startEngine() {
 
   await ensureKeys();
   lastSnapshot = null;
+  pendingSessionTrack = null; // v2.3: don't carry a debounce window across rooms
+  handoffState = null; // v2.4: don't carry a finished handoff's cleanup into a new engine run
   status.running = true;
   status.mode = cfg.mode;
   status.error = null;
@@ -1745,10 +2338,19 @@ async function startEngine() {
     }
     status.connected = true;
     status.transport = "http+ws";
+    // Re-add any tracks from this room's saved snapshot that the relay no
+    // longer holds (a quick Host→Off→Host toggle can wipe the live queue).
+    // Pre-hold idle publishes when a snapshot exists so the publishState()
+    // below can't wipe the live queue before restoreHostQueue diffs it; the
+    // restore itself is fire-and-forget and keeps holding while re-adding.
+    const savedQueues = await getSavedHostQueues();
+    if (savedQueues[cfg.room]) holdIdlePublishes(30_000);
+    restoreHostQueue().catch(() => {});
     // Make sure a YouTube Music tab exists and its content script is attached
     // (auto-opens one in the background if none is open). Fire-and-forget: the
-    // first hostTick re-checks and repairs as well.
-    ensureMusicTabs().catch(() => {});
+    // first hostTick re-checks and repairs as well. Skipped when the caller
+    // already resolved the music tab itself (v2.4 handoff).
+    if (opts.skipEnsureTab !== true) ensureMusicTabs().catch(() => {});
     await publishState();
     connectHostWs();
     startKeepalive();
@@ -1759,8 +2361,11 @@ async function startEngine() {
   } else {
     // Listener mode needs a YouTube Music tab too: content.js in those tabs
     // applies the remote actions (load/play/seek/volume). Auto-open one if
-    // none is open; listenerTick re-checks and repairs as well.
-    ensureMusicTabs().catch(() => {});
+    // none is open; listenerTick re-checks and repairs as well. Skipped when
+    // the caller already created/navigated the tab itself (v2.4 handoff) —
+    // its URL may still be pending during tabs.query, so ensureMusicTabs()
+    // would not see it and would open a duplicate.
+    if (opts.skipEnsureTab !== true) ensureMusicTabs().catch(() => {});
     connectWs();
     pollState().catch(() => {});
     startPolling();
@@ -1799,6 +2404,7 @@ async function configure(patch) {
 
 async function stopEngine() {
   epoch += 1;
+  handoffState = null; // v2.4: a stopped engine must not close tabs or message PWA tabs later
   closeWs();
   closeHostWs();
   stopPolling();
@@ -1807,6 +2413,8 @@ async function stopEngine() {
   stopHostTickLoop();
   stopListenerTick();
   stopWsPingTimer();
+  // v2.3: leaving a room clears the advertised playlist.
+  setActivePlaylist('', '');
   settings = await getSettings();
   settings.mode = 'off';
   await ext.storage.local.set({ settings });
@@ -1852,6 +2460,10 @@ function getStatePayload() {
     savedRooms: roomStatusList(),
     ducking,
     vodChapters: buildVodChapters(),
+    // v2.3: playlist currently advertised for this hosted room (host panel badge).
+    playlist: { title: activePlaylistTitle, url: activePlaylistUrl },
+    // v2.3: session history (newest-first) for the panel's Session History card.
+    sessionHistory: sessionHistory.slice(),
   };
 }
 
@@ -1926,6 +2538,41 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
 
     case 'streamsync:refreshRooms':
       return refreshSavedRoomsStatus().then(() => getStatePayload());
+
+    case 'streamsync:spaNavigate': {
+      const tabId = sender && sender.tab && sender.tab.id;
+      const videoId = typeof msg.videoId === 'string' && VIDEO_ID_RE.test(msg.videoId) ? msg.videoId : null;
+      if (!tabId || !videoId || !ext.scripting || typeof ext.scripting.executeScript !== 'function') {
+        return Promise.resolve({ ok: false });
+      }
+      return ext.scripting.executeScript({
+        target: { tabId },
+        world: 'MAIN',
+        func: (vid) => {
+          try {
+            const app = document.querySelector('ytmusic-app');
+            if (app && typeof app.navigate_ === 'function') {
+              app.navigate_('/watch?v=' + encodeURIComponent(vid));
+              return true;
+            }
+          } catch {}
+          return false;
+        },
+        args: [videoId],
+      }).then((res) => ({ ok: Boolean(res && res[0] && res[0].result) })).catch(() => ({ ok: false }));
+    }
+
+    case 'streamsync:loadFailed': {
+      // content.js found the current video unplayable on music.youtube.com
+      // (error screen / MediaError). Move this tab to the www.youtube.com
+      // copy; the videoId is remembered so later navigations skip music too.
+      const vid = typeof msg.videoId === 'string' && VIDEO_ID_RE.test(msg.videoId) ? msg.videoId : null;
+      if (vid) {
+        useWwwFallback(vid, sender && sender.tab && sender.tab.id, sender && sender.tab && sender.tab.url)
+          .catch(() => {});
+      }
+      return undefined;
+    }
 
     case 'streamsync:clearBeforeUnload': {
       // content.js is about to hard-navigate away from YouTube Music and asks
@@ -2003,8 +2650,10 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
     case 'streamsync:suggest':
       return suggestTrack(msg.query).catch((err) => ({ error: String(err.message || err) }));
 
-    case 'streamsync:resolveSuggestion':
-      return resolveSuggestion(msg.id) ? { ok: true } : { error: 'Suggestion not found.' };
+    case 'streamsync:resolveSuggestion': {
+      const resolved = await resolveSuggestion(msg.id);
+      return resolved ? { ok: true } : { error: 'Suggestion not found.' };
+    }
 
     case 'streamsync:dismissSuggestion':
       return dismissSuggestion(msg.id) ? { ok: true } : { error: 'Suggestion not found.' };
@@ -2023,9 +2672,14 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
       if (!cfg.room) return { error: 'Join a room first.' };
       const meta = await resolveTrackMeta(msg.text);
       if (!meta) return { error: 'Could not resolve that track.' };
-      await sendQueueAdd(meta.video_id, meta.title, meta.artist, null, null);
+      // Pass the configured nickname so listener adds are attributed in the queue.
+      await sendQueueAdd(meta.video_id, meta.title, meta.artist, null, cfg.nickname || undefined);
       return { ok: true, videoId: meta.video_id, title: meta.title };
     }
+
+    case 'streamsync:clearQueue':
+      // Host-only: remove every queued track + drop this room's saved snapshot.
+      return clearHostQueue().catch((err) => ({ error: String(err.message || err) }));
 
     case 'streamsync:queueVote':
       return sendQueueVote(msg.id).then(() => ({ ok: true }));
@@ -2055,6 +2709,68 @@ ext.runtime.onMessage.addListener(async (msg, sender) => {
       clearVodSetlist();
       return { ok: true };
 
+    case 'streamsync:sessionHistoryClear':
+      // v2.3: panel "Clear" button — wipe the session history + pending track.
+      clearSessionHistory();
+      return { ok: true, sessionHistory: [] };
+
+    case 'streamsync:handoffToExtension': {
+      // Web PWA (workers.dev) hit an embed-blocked video (error 101/150):
+      // configure Listener mode for the room the PWA stamped on its banner,
+      // remember the Now Playing tab preference, start the listener sync engine
+      // so it connects immediately, then play the same track in a real YouTube
+      // Music tab so the extension can play it in sync.
+      const videoId = String(msg.videoId || '').trim();
+      if (!VIDEO_ID_RE.test(videoId)) return { error: 'Invalid video id.' };
+      const patch = { mode: 'listener', panelTab: 'now' };
+      const room = String(msg.room || '').trim().toLowerCase();
+      if (ROOM_ID_RE.test(room)) patch.room = room;
+      const relay = validateRelayOrigin(String(msg.relayOrigin || '').trim(), true);
+      if (relay && relay !== DEFAULT_RELAY_ORIGIN) {
+        patch.relayOrigin = relay;
+        patch.saveRelay = true; // keep a custom relay across restarts (init() resets it otherwise)
+      }
+      settings = await saveSettings(patch); // explicit user action — safe settings write
+
+      // v2.4: resolve the target tab BEFORE startEngine(), then start the
+      // engine with skipEnsureTab so it never calls ensureMusicTabs(): that
+      // fires un-awaited and opens a bare music.youtube.com tab when tabs.query
+      // doesn't see the one created/navigated just above (its URL may still be
+      // pending). Reuse an existing YouTube tab when there is one; only create
+      // a watch tab when there isn't — exactly one music tab per handoff.
+      const watchOrigin = usesWwwFallback(videoId) ? 'https://www.youtube.com' : 'https://music.youtube.com';
+      const watchUrl = watchUrlFor(videoId, watchOrigin);
+      let handoffTabId = null;
+      let createdTab = false;
+      try {
+        const existing = await findMusicTabs();
+        if (existing.length > 0) {
+          // Prefer a tab already sitting on a music.youtube.com watch page.
+          const target = existing.find((t) => typeof t.url === 'string' && t.url.includes('music.youtube.com/watch')) || existing[0];
+          await ext.tabs.update(target.id, { url: watchUrl, active: true });
+          handoffTabId = target.id;
+        }
+      } catch { /* fall through to create */ }
+      if (handoffTabId === null) {
+        try {
+          const created = await ext.tabs.create({ url: watchUrl, active: true });
+          handoffTabId = typeof created?.id === 'number' ? created.id : null;
+          createdTab = handoffTabId !== null;
+        } catch { /* engine still starts; listenerTick's repair path takes over */ }
+      }
+
+      // Connect the WebSocket + start listener polling right away. skipEnsureTab:
+      // handoffTabId above is already the music tab for this handoff (created or
+      // reused), so ensureMusicTabs() must not open another one.
+      await startEngine({ skipEnsureTab: true });
+      // v2.4: remember the handoff so listenerTick can end it when the blocked
+      // track finishes (close our tab, return control to the PWA). pwaTabId is
+      // the page that sent this message — the one to resume later.
+      const pwaTabId = sender && sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
+      handoffState = { videoId, tabId: handoffTabId, created: createdTab, pwaTabId };
+      return { ok: true };
+    }
+
     default:
       return undefined;
   }
@@ -2073,6 +2789,35 @@ function configureSidePanelBehavior() {
 
 ext.runtime.onInstalled.addListener(() => configureSidePanelBehavior());
 configureSidePanelBehavior();
+
+/* Permanently neutralise YouTube Music's beforeunload prompt: a MAIN-world
+ * script registered at document_start drops onbeforeunload and any future
+ * 'beforeunload' listener before YTM's own code can register one, so track-
+ * change hard navigations never trigger Firefox's "Leave site?" dialog.
+ * Dynamic registrations survive SW restarts, so the duplicate-id rejection
+ * on re-register is expected and ignored; older Firefox without `world`
+ * support rejects too — both are harmless no-ops here. */
+if (ext.scripting && typeof ext.scripting.registerContentScripts === 'function') {
+  ext.scripting.registerContentScripts([
+    {
+      id: 'streamsync-no-beforeunload',
+      matches: ['*://music.youtube.com/*'],
+      js: ['content-main.js'],
+      world: 'MAIN',
+      runAt: 'document_start',
+    },
+    {
+      // Web PWA handoff: inject a "Continue in Extension" button when the page
+      // reports an embed-blocked video (YT error 101/150). Registered dynamically
+      // so manifest permissions stay untouched; workers.dev is already in
+      // host_permissions.
+      id: 'streamsync-web-handoff',
+      matches: ['*://*.workers.dev/*'],
+      js: ['content-web.js'],
+      runAt: 'document_idle',
+    },
+  ]).catch(() => {});
+}
 
 /* ---------- init (FIXED: never resets user config) ---------- */
 

@@ -244,7 +244,7 @@ export interface ReactionBroadcast {
 // ---------------------------------------------------------------------------
 
 /** Maximum number of items kept in a room's Up-Next Queue. */
-export const QUEUE_MAX_ITEMS = 25;
+export const QUEUE_MAX_ITEMS = 100;
 
 /** One entry in the collaborative Up-Next Queue (lives in the relay, not the host). */
 export interface QueueItem {

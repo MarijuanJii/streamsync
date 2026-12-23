@@ -473,6 +473,12 @@ details .relay-body { padding: 2px 12px 12px; }
 
 .banner-dismiss:hover { opacity: 1; }
 
+/* v2.4: one-time YouTube sign-in tip + auto-handoff toggle */
+.yt-signin-notice { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.yt-signin-notice > span { flex: 1 1 260px; }
+.yt-signin-gotit { flex: 0 0 auto; white-space: nowrap; }
+.auto-ext-handoff-toggle { margin: -4px 0 12px; }
+
 /* YouTube IFrame API minimum-viewport compliance: the shell keeps a 16/9
    ratio but never collapses below 210px tall on narrow screens. */
 .player-shell {
@@ -529,6 +535,22 @@ details .relay-body { padding: 2px 12px 12px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* v2.3: clickable playlist badge under the artist line */
+.playlist-badge {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 4px;
+  font-size: 0.85rem;
+  color: var(--accent, #7aa2ff);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.playlist-badge:hover { text-decoration: underline; }
 
 .progress-row {
   display: flex;

@@ -37,6 +37,12 @@
     <button id="quota-dismiss" class="banner-dismiss" type="button" aria-label="Dismiss quota warning">×</button>
   </div>
 
+  <!-- v2.4: one-time YouTube sign-in tip (dismissed forever via "Got it") -->
+  <div id="yt-signin-notice" class="banner banner-warn yt-signin-notice" hidden>
+    <span>Tip: Sign into YouTube in this browser (and install the StreamSync extension) so age-restricted or embed-blocked tracks automatically open in YouTube Music and stay in sync.</span>
+    <button id="yt-signin-dismiss" class="btn btn-primary btn-small yt-signin-gotit" type="button">Got it</button>
+  </div>
+
   <!-- ================================================================ room -->
   <section id="room-view" hidden>
     <div class="card room-head-card">
@@ -77,6 +83,13 @@
         <a href="https://music.youtube.com" target="_blank" rel="noopener noreferrer">music.youtube.com</a>
         instead.
       </div>
+
+      <!-- v2.4: when enabled, embed-blocked tracks hand off to the extension
+           automatically (once per videoId) instead of waiting for a click.
+           On by default — app.js unchecks it only if the user opted out ("0"). -->
+      <label class="notify-toggle auto-ext-handoff-toggle" title="Automatically open embed-blocked tracks in the StreamSync extension (Listener mode) — once per track">
+        <input type="checkbox" id="auto-ext-handoff" checked> Auto-handoff blocked tracks to extension
+      </label>
 
       <div id="stream-card" class="card stream-card" hidden>
         <div class="stream-card-head">
@@ -120,6 +133,8 @@
       <div class="now-playing">
         <span id="track-title" class="track-title">Nothing playing yet</span>
         <div id="track-artist" class="track-artist"></div>
+        <!-- v2.3: clickable badge linking to the host's source playlist -->
+        <a id="playlist-badge" class="playlist-badge" target="_blank" rel="noopener noreferrer" hidden></a>
 
         <div class="progress-row">
           <span id="ts-current" class="timestamp">0:00</span>

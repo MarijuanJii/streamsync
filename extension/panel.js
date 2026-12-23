@@ -305,6 +305,20 @@ function switchTab(name) {
   if (name === 'directory') refreshDirectory();
 }
 
+/* v2.4: the background saves a panelTab preference during web-PWA handoff
+ * (always 'now' — open on Now Playing in Listener mode). Apply it once, on
+ * the first state payload, so the panel opens where the user expects. */
+const PANEL_TABS = ['now', 'friends', 'directory', 'queue', 'settings'];
+let panelTabApplied = false;
+function applyPanelTabPref() {
+  if (panelTabApplied || !state || !state.settings) return;
+  const pref = state.settings.panelTab;
+  if (PANEL_TABS.includes(pref)) {
+    panelTabApplied = true;
+    switchTab(pref);
+  }
+}
+
 /* ---------- share links (mirror web/app.js buildRoomUrl) ---------- */
 
 function currentRoom() {
@@ -332,6 +346,15 @@ function buildDiscordMessage() {
   const url = buildShortLink();
   if (!room || !url) return '';
   return `🎧 **StreamSync — Room: ${room}** — Listen in sync (iOS / Android / Web / Desktop): ${url}`;
+}
+
+function buildWebListenerUrl() {
+  const room = currentRoom();
+  const relay = currentRelay();
+  const u = new URL(WEB_ORIGIN);
+  if (room) u.searchParams.set("room", room);
+  if (relay && relay !== DEFAULT_RELAY_ORIGIN) u.searchParams.set("relay", relay);
+  return u.toString();
 }
 
 function buildOverlayUrl() {
@@ -373,6 +396,53 @@ function snapshotNow() {
   return null;
 }
 
+/* ---------- playlist badge (v2.3) ---------- */
+
+/** True only for plain https:// YouTube playlist links we are willing to link to. */
+function isSafePlaylistUrl(value) {
+  try {
+    const u = new URL(String(value));
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return host === 'music.youtube.com' || host === 'www.youtube.com';
+  } catch {
+    return false;
+  }
+}
+
+/** The playlist currently advertised for the room: host mode reads state.playlist,
+ *  listener mode reads the latest relay packet. Null when absent/incomplete. */
+function currentPlaylist() {
+  if (!state) return null;
+  let title = '';
+  let url = '';
+  if (activeMode() === 'listener') {
+    const pkt = state.lastPacket;
+    if (pkt && typeof pkt.playlist_title === 'string') title = pkt.playlist_title.trim();
+    if (pkt && typeof pkt.playlist_url === 'string') url = pkt.playlist_url.trim();
+  } else {
+    const pl = state.playlist;
+    if (pl && typeof pl.title === 'string') title = pl.title.trim();
+    if (pl && typeof pl.url === 'string') url = pl.url.trim();
+  }
+  return title && url ? { title, url } : null;
+}
+
+function renderPlaylistBadge() {
+  const el = $('np-playlist');
+  if (!el) return;
+  const pl = currentPlaylist();
+  if (!pl || !isSafePlaylistUrl(pl.url)) {
+    el.classList.add('hidden');
+    el.removeAttribute('href');
+    el.textContent = '';
+    return;
+  }
+  el.textContent = `Playlist: ${pl.title} ↗`;
+  el.href = pl.url;
+  el.classList.remove('hidden');
+}
+
 function renderNowPlaying() {
   const snap = snapshotNow();
   const titleEl = $('np-title');
@@ -381,6 +451,8 @@ function renderNowPlaying() {
   const artEl = $('np-art');
   const adBadge = $('np-ad-badge');
   const duckBadge = $('np-duck-badge');
+
+  renderPlaylistBadge();
 
   if (!snap || !snap.videoId) {
     titleEl.textContent = 'Nothing playing';
@@ -551,18 +623,23 @@ async function fetchLyricsFromLrclib(p) {
 /** Load + render lyrics for the current snapshot, cached in memory per videoId. */
 function loadLyricsFor(snap) {
   const videoId = snap && snap.videoId;
+  const title = (snap && snap.title ? String(snap.title) : "").trim();
+  const artist = (snap && snap.artist ? String(snap.artist) : "").trim();
   if (!videoId || !LYRIC_VIDEO_ID_RE.test(videoId)) return;
-  if (lyricsVideoId === videoId) return; // already rendered or fetching this track
-  lyricsVideoId = videoId;
-  const cached = lyricsCache.get(videoId);
+  // Wait until real track metadata arrives so an early blank title never caches a false miss.
+  if (!title || title === "Untitled" || title === "Loading track…") return;
+  const cacheKey = `${videoId}:${title}:${artist}`;
+  if (lyricsVideoId === cacheKey) return;
+  lyricsVideoId = cacheKey;
+  const cached = lyricsCache.get(cacheKey);
   if (cached !== undefined) {
-    renderLyrics(cached); // cache hit — including a previous "no lyrics" miss
+    renderLyrics(cached);
     return;
   }
-  lyricsCache.set(videoId, null); // placeholder while the fetch is in flight
+  lyricsCache.set(cacheKey, null);
   fetchLyricsFromLrclib(snap).then((lines) => {
-    lyricsCache.set(videoId, lines);
-    if (lyricsVideoId === videoId) renderLyrics(lines); // discard stale results
+    lyricsCache.set(cacheKey, lines);
+    if (lyricsVideoId === cacheKey) renderLyrics(lines);
   }).catch(() => { /* ignore */ });
 }
 
@@ -966,23 +1043,50 @@ async function joinRandomRoom() {
 
 /* ---------- Up-Next queue ---------- */
 
+// Signature of everything the queue DOM shows (ids, votes, order, host mode).
+// renderQueue() skips the rebuild when it is unchanged, so a periodic refresh
+// never destroys buttons mid-click (mousedown on ▶ / ✕, then click — the old
+// per-render addEventListener wiring lost those clicks whenever a re-render
+// landed in between). Clicks are handled by one delegated listener on the
+// persistent #q-list container instead (see bindTabsAndLists).
+let lastQueueSig = null;
+
 function renderQueue() {
   const list = $('q-list');
   const empty = $('q-empty');
-  clearEl(list);
   const rows = (state && state.queue) || [];
   const isHost = activeMode() === 'host';
+
+  // Listener gating: mirror the host's live allow_queue flag from the relay
+  // packet (falls back to our own setting pre-connect). Hosts and Off mode
+  // keep the add row visible exactly as before — only listeners get gated.
+  const s = (state && state.settings) || {};
+  const isListener = activeMode() === 'listener';
+  const queueAllowed = !isListener || liveHostAllow('allow_queue', s.allowQueue);
+  const addRow = $('q-add-row');
+  const qNote = $('q-disabled-note');
+  if (addRow) addRow.classList.toggle('hidden', !queueAllowed);
+  if (qNote) qNote.classList.toggle('hidden', queueAllowed);
+
+  const sig = JSON.stringify([isHost, rows.map((r) => [r.id, r.votes || 0])]);
+  if (sig === lastQueueSig && list.children.length === rows.length) return;
+  lastQueueSig = sig;
+
+  // Preserve scroll position across the rebuild.
+  const scrollTop = list.scrollTop;
+  clearEl(list);
   empty.classList.toggle('hidden', rows.length > 0);
 
   for (const item of rows) {
     const li = make('li', 'queue-item');
 
-    // Vote column.
+    // Vote column — delegated click via data-action/data-id.
     const votes = make('div', 'queue-votes');
     const up = make('button', 'vote-btn', '▲');
     up.type = 'button';
     up.title = 'Upvote';
-    up.addEventListener('click', () => send('streamsync:queueVote', { id: item.id }));
+    up.dataset.action = 'vote';
+    up.dataset.id = item.id;
     votes.appendChild(up);
     votes.appendChild(make('span', 'vote-count', String(item.votes || 0)));
     li.appendChild(votes);
@@ -996,22 +1100,21 @@ function renderQueue() {
     main.appendChild(make('span', 'room-sub', bits.join(' · ') || '—'));
     li.appendChild(main);
 
-    // Host-only actions.
+    // Host-only actions — also delegated.
     if (isHost) {
       const actions = make('div', 'queue-actions');
       const playBtn = make('button', 'secondary small', '▶');
       playBtn.type = 'button';
       playBtn.title = 'Play now (removes from queue)';
-      playBtn.addEventListener('click', async () => {
-        const res = await send('streamsync:queuePlay', { id: item.id });
-        if (res && res.error) flashStatus($('q-feedback'), String(res.error), true);
-      });
+      playBtn.dataset.action = 'play';
+      playBtn.dataset.id = item.id;
       actions.appendChild(playBtn);
 
       const rmBtn = make('button', 'danger small', '✕');
       rmBtn.type = 'button';
       rmBtn.title = 'Remove from queue';
-      rmBtn.addEventListener('click', () => send('streamsync:queueRemove', { id: item.id }));
+      rmBtn.dataset.action = 'remove';
+      rmBtn.dataset.id = item.id;
       actions.appendChild(rmBtn);
 
       li.appendChild(actions);
@@ -1019,9 +1122,13 @@ function renderQueue() {
 
     list.appendChild(li);
   }
+  list.scrollTop = scrollTop;
 }
 
 async function addQueueTrack() {
+  // Mirror the live host toggle (the add row is hidden when disallowed).
+  const s = (state && state.settings) || {};
+  if (activeMode() !== 'host' && !liveHostAllow('allow_queue', s.allowQueue)) return;
   const input = $('q-add-input');
   const text = input.value.trim();
   if (!text) return;
@@ -1037,9 +1144,19 @@ async function addQueueTrack() {
 
 async function bulkImportQueue() {
   const ta = $('q-bulk');
+  const btn = $('q-bulk-btn');
   const text = ta.value.trim();
   if (!text) return;
-  const res = await send('streamsync:queueBulkImport', { text });
+  // Loading progress: the import resolves track metadata per line, which can
+  // take a while — show feedback and lock the button until it settles.
+  flashStatus($('q-feedback'), 'Loading queue…');
+  btn.disabled = true;
+  let res;
+  try {
+    res = await send('streamsync:queueBulkImport', { text });
+  } finally {
+    btn.disabled = false;
+  }
   if (res && res.error) {
     flashStatus($('q-feedback'), String(res.error), true);
     return;
@@ -1052,10 +1169,20 @@ async function bulkImportQueue() {
 
 async function importPlaylist() {
   const input = $('q-playlist-input');
+  const btn = $('q-playlist-btn');
   const url = input.value.trim();
   if (!url) return;
   const replace = $('q-playlist-replace').checked;
-  const res = await send('streamsync:importPlaylistUrl', { url, replace });
+  // Loading progress: playlist parsing + per-track metadata can take tens of
+  // seconds — show feedback and lock the button until it settles.
+  flashStatus($('q-feedback'), 'Loading queue…');
+  btn.disabled = true;
+  let res;
+  try {
+    res = await send('streamsync:importPlaylistUrl', { url, replace });
+  } finally {
+    btn.disabled = false;
+  }
   if (res && res.error) {
     flashStatus($('q-feedback'), String(res.error), true);
     return;
@@ -1071,13 +1198,44 @@ async function importPlaylist() {
   flashStatus($('q-feedback'), `Playlist: ${bits.join(', ')}.`);
 }
 
+async function clearQueue() {
+  const btn = $('q-clear');
+  btn.disabled = true;
+  flashStatus($('q-feedback'), 'Clearing queue…');
+  let res;
+  try {
+    res = await send('streamsync:clearQueue', {});
+  } finally {
+    btn.disabled = false;
+  }
+  if (res && res.error) {
+    flashStatus($('q-feedback'), String(res.error), true);
+    return;
+  }
+  const n = res && Number.isFinite(res.removed) ? res.removed : 0;
+  flashStatus($('q-feedback'), n ? `Cleared ${n} track(s) from the queue.` : 'Queue is already empty.');
+}
+
 /* ---------- Suggestions ---------- */
+
+/**
+ * Live host-toggle mirroring: in listener mode the relay packet carries the
+ * host's current allow_suggestions / allow_queue flags, so gate the UI on
+ * those (they update as the host flips the switches). Fall back to our own
+ * settings when no packet is available yet (host mode, or pre-connect).
+ */
+function liveHostAllow(key, fallback) {
+  const pk = state && state.lastPacket;
+  if (pk && typeof pk[key] === 'boolean') return pk[key];
+  return Boolean(fallback);
+}
 
 function renderSuggestions() {
   // Listener view: show the suggest input only when the host allows it,
   // otherwise explain why the card is inert. (Host-only list visibility is
   // handled by the .host-only / .listener-only classes in renderModeUI.)
-  const allowed = Boolean(state && state.settings && state.settings.allowSuggestions);
+  const s = (state && state.settings) || {};
+  const allowed = liveHostAllow('allow_suggestions', s.allowSuggestions);
   const note = $('sug-disabled-note');
   const formRow = $('sug-form-row');
   if (note) note.classList.toggle('hidden', allowed);
@@ -1117,6 +1275,10 @@ function renderSuggestions() {
 }
 
 async function sendSuggestion() {
+  // Mirror the live host toggle as a belt-and-braces guard (the form row is
+  // hidden when disallowed, but Enter-key races could still slip through).
+  const s = (state && state.settings) || {};
+  if (!liveHostAllow('allow_suggestions', s.allowSuggestions)) return;
   const input = $('sug-input');
   const query = input.value.trim();
   if (!query) return;
@@ -1136,6 +1298,7 @@ const TEXT_SETTINGS = [
   ['set-discord', 'discordUrl'],
   ['set-stream', 'streamUrl'],
   ['set-webhook', 'webhookUrl'],
+  ['set-nickname', 'nickname'],
 ];
 
 const CHECK_SETTINGS = [
@@ -1149,6 +1312,7 @@ const CHECK_SETTINGS = [
   ['set-vod', 'recordVod'],
   ['set-followvol', 'followHostVolume'],
   ['q-autoplay', 'autoPlayQueue'],
+  ['set-hide-setup', 'hideSetupOverlay'],
 ];
 
 const debounceTimers = new Map(); // key -> timer
@@ -1202,6 +1366,17 @@ function renderSettings() {
     const label = hintsMode.charAt(0).toUpperCase() + hintsMode.slice(1);
     hintsBtn.title = `Hints: ${label} — click to cycle On → Hover → Off`;
     hintsBtn.classList.toggle('dim', hintsMode === 'off');
+  }
+
+  // Role-specific nickname copy: say who sees the name and where it shows up.
+  const nickHint = $('nickname-hint');
+  if (nickHint) {
+    const mode = activeMode();
+    nickHint.textContent = mode === 'host'
+      ? 'Listeners see this name next to your suggestions, queue adds, and reactions in the room.'
+      : mode === 'listener'
+        ? 'The host and other listeners see this name next to your suggestions and queue adds.'
+        : 'Shown to others in the room next to your suggestions and queue adds.';
   }
 
   const maxdur = $('set-maxdur');
@@ -1312,6 +1487,41 @@ function renderStatusLine() {
 }
 
 let lastReactionSig = '';
+
+/* ---------- Session History + autoplay hint (v2.3) ---------- */
+
+// Signature guard so periodic refreshes never rebuild the list mid-interaction.
+let lastSessionSig = null;
+
+/** Renders the Session History card (host + listener). Newest-first. */
+function renderSessionHistory() {
+  const list = $('sh-list');
+  const empty = $('sh-empty');
+  const rows = (state && state.sessionHistory) || [];
+  empty.classList.toggle('hidden', rows.length > 0);
+
+  const sig = JSON.stringify(rows.map((r) => [r.videoId, r.title, r.artist]));
+  if (sig === lastSessionSig && list.children.length === rows.length) return;
+  lastSessionSig = sig;
+
+  clearEl(list);
+  for (const item of rows) {
+    const title = item.title || item.videoId;
+    const li = make('li', null, item.artist ? `${item.artist} — ${title}` : title);
+    list.appendChild(li);
+  }
+}
+
+/** Shows the "turn off YouTube Autoplay" hint while YTM's own Up-Next autoplay
+ *  toggle is on (host mode only — snapshots come from the hosted tab). */
+function updateAutoplayHint() {
+  const hint = $('q-autoplay-hint');
+  if (!hint) return;
+  const snap = state && state.snapshot;
+  const on = activeMode() === 'host' && Boolean(snap && snap.ytAutoplayOn);
+  hint.classList.toggle('hidden', !on);
+}
+
 function renderAll() {
   renderConnPill();
   renderStatusLine();
@@ -1320,6 +1530,8 @@ function renderAll() {
   renderNowPlaying();
   renderFriends();
   renderQueue();
+  renderSessionHistory();
+  updateAutoplayHint();
   renderSuggestions();
 
   const s = (state && state.settings) || {};
@@ -1350,6 +1562,7 @@ async function refresh(force) {
     const res = await send('streamsync:getState');
     if (res && !res.error) {
       state = res;
+      applyPanelTabPref();
       renderAll();
     }
   } catch {
@@ -1421,6 +1634,9 @@ function bindConnection() {
       else await refresh();
     });
   }
+  $('listener-open-web').addEventListener('click', () => {
+    window.open(buildWebListenerUrl(), '_blank', 'noopener,noreferrer');
+  });
   $('stop-btn').addEventListener('click', async () => {
     const res = await send('streamsync:stop');
     if (res && !res.error) {
@@ -1475,6 +1691,24 @@ function bindTabsAndLists() {
     if (ev.key === 'Enter') addQueueTrack();
   });
 
+  // One delegated listener for every queue row button (▲ / ▶ / ✕). Rows are
+  // rebuilt on refresh, but #q-list itself is persistent — so a click always
+  // lands even if a re-render happens between mousedown and click.
+  $('q-list').addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    if (!id) return;
+    if (btn.dataset.action === 'play') {
+      const res = await send('streamsync:queuePlay', { id });
+      if (res && res.error) flashStatus($('q-feedback'), String(res.error), true);
+    } else if (btn.dataset.action === 'remove') {
+      await send('streamsync:queueRemove', { id });
+    } else if (btn.dataset.action === 'vote') {
+      await send('streamsync:queueVote', { id });
+    }
+  });
+
   const qBulk = $('q-bulk');
   trackEdits(qBulk);
   $('q-bulk-btn').addEventListener('click', bulkImportQueue);
@@ -1484,6 +1718,32 @@ function bindTabsAndLists() {
   $('q-playlist-btn').addEventListener('click', importPlaylist);
   qPlaylist.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') importPlaylist();
+  });
+
+  // Host-only: wipe the whole queue (relay + saved snapshot via background).
+  $('q-clear').addEventListener('click', clearQueue);
+
+  // v2.3: Session History — Copy Tracklist / Clear.
+  $('sh-copy-btn').addEventListener('click', async () => {
+    const rows = (state && state.sessionHistory) || [];
+    if (rows.length === 0) return flashStatus($('q-feedback'), 'Nothing played yet this session.', true);
+    // Chronological order (oldest first) — the list itself is newest-first.
+    // Line format matches the Web PWA export: "Artist - Title" (title alone
+    // when the artist is unknown).
+    const lines = rows.slice().reverse().map((item) => {
+      const title = item.title || item.videoId;
+      return item.artist ? `${item.artist} - ${title}` : title;
+    });
+    const ok = await copyText(lines.join('\n'));
+    flashStatus($('q-feedback'), ok ? 'Tracklist copied.' : 'Copy failed.', !ok);
+  });
+
+  $('sh-clear-btn').addEventListener('click', async () => {
+    await send('streamsync:sessionHistoryClear');
+    if (state) state.sessionHistory = [];
+    lastSessionSig = null;
+    renderSessionHistory();
+    flashStatus($('q-feedback'), 'Session history cleared.');
   });
 
   const sugInput = $('sug-input');
@@ -1699,16 +1959,31 @@ async function ensureMusicTab() {
   } catch { /* tabs API unavailable — nothing to do */ }
 }
 
-function bindSetupOverlay() {
+async function bindSetupOverlay() {
   const overlay = $('setup-overlay');
-  // Shown on every panel open; the panel behind it is blurred via body.setup-open.
-  document.body.classList.add('setup-open');
-  overlay.classList.remove('hidden');
   $('setup-dismiss').addEventListener('click', async () => {
     overlay.classList.add('hidden');
     document.body.classList.remove('setup-open');
     await ensureMusicTab();
   });
+
+  // hideSetupOverlay: skip the modal entirely (the panel behind stays usable,
+  // so still make sure a music tab exists). The setting is only in background
+  // storage at init time, so read it before deciding — the overlay ships
+  // hidden in the HTML, so there is no flash while this resolves.
+  let hide = false;
+  try {
+    const stored = await ext.storage.local.get('settings');
+    hide = Boolean(stored && stored.settings && stored.settings.hideSetupOverlay);
+  } catch { /* storage unavailable — show the overlay */ }
+  if (hide) {
+    await ensureMusicTab();
+    return;
+  }
+
+  // Shown on every panel open; the panel behind it is blurred via body.setup-open.
+  document.body.classList.add('setup-open');
+  overlay.classList.remove('hidden');
   const dismiss = $('setup-dismiss');
   if (typeof dismiss.focus === 'function') dismiss.focus();
 }
