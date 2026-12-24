@@ -90,6 +90,20 @@ let hasTrackIdentity = false;
 let lastVideoId: string | null = null;
 let lastTitle: string | null = null;
 
+// Track-end tracking for queue auto-play (v2.3). `endedFlag` is set when the
+// current track ends (or when a radio-advance swap is detected) and rides
+// along in every snapshot until cleared — the backend consumes it to advance
+// the queue even when YTM's radio already swapped to a new video before our
+// 'ended' pause landed. `loadTargetVideoId` suppresses the radio-advance
+// heuristic while one of OUR loads is swapping the track, so an auto-played
+// next track is never mistaken for another ended track.
+let endedFlag = false;
+let endedVideoId: string | null = null;
+let loadTargetVideoId: string | null = null;
+let loadAttemptAt = 0;
+let lastSampleVideoId: string | null = null;
+let lastSampleNearEnd = false;
+
 let domListeners: Array<{ type: string; listener: EventListener }> = [];
 let apiListenersAttached = false;
 let videoDataListener: (() => void) | null = null;
@@ -485,6 +499,28 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
     if (Number.isFinite(fromApi) && fromApi > 0) playbackRate = fromApi;
   }
 
+  // Radio-advance detection (v2.3): if the previous sample sat within ~3s of
+  // its end and the videoId has now changed, YTM's radio/autoplay queue swapped
+  // tracks before our 'ended' pause landed (or 'ended' never fired at all
+  // because the element was swapped). Mark it ended so the backend can still
+  // advance the queue. Skipped while one of our own loads is in flight — that
+  // swap is a StreamSync dispatch, not a track ending (the 20s bound re-arms
+  // the heuristic if the load never lands).
+  const loadInFlight =
+    loadTargetVideoId !== null && Date.now() - loadAttemptAt < 20_000;
+  if (
+    lastSampleVideoId &&
+    lastSampleNearEnd &&
+    videoId !== lastSampleVideoId &&
+    !loadInFlight
+  ) {
+    endedFlag = true;
+    endedVideoId = lastSampleVideoId;
+  }
+  lastSampleVideoId = videoId;
+  lastSampleNearEnd =
+    duration > 0 && Number.isFinite(duration) && currentTime >= duration - 3;
+
   const snapshot: PlayerSnapshot = {
     videoId,
     title,
@@ -495,6 +531,7 @@ function buildSnapshot(reason?: string): PlayerSnapshot {
     playbackRate:
       Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1,
     isAd: isAdPlaying(),
+    ended: endedFlag,
     at: Date.now(),
   };
   // v1.5: report player volume so the backend can publish host_volume.
@@ -569,8 +606,41 @@ function attachDomListeners(): void {
     (event: Event) => {
       const target = event.target;
       if (!(target instanceof HTMLVideoElement)) return;
+      if (type === 'play') {
+        // A genuine play of the SAME track that ended (user hit replay) clears
+        // the ended flag. A play of a DIFFERENT video is YTM's radio advancing —
+        // keep the flag so the backend auto-plays the next queue track instead.
+        if (endedFlag && getVideoId() === endedVideoId) {
+          endedFlag = false;
+          endedVideoId = null;
+        }
+        if (loadTargetVideoId && getVideoId() === loadTargetVideoId) {
+          // Our load landed and playback started on the target track.
+          loadTargetVideoId = null;
+        }
+      }
       emitPlayerEvent(type);
     };
+
+  // The moment a track ends, freeze it (v2.3): pause immediately so YTM's
+  // radio cannot continue unattended — any further movement must come through
+  // an explicit StreamSync dispatch — and report the ended flag right away so
+  // the backend can advance the queue. Emitted as 'state' (not 'pause') so a
+  // track end is never recorded as a genuine manual pause.
+  const onEnded: EventListener = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLVideoElement)) return;
+    endedFlag = true;
+    endedVideoId = getVideoId();
+    try {
+      target.pause();
+    } catch {
+      // Element may already be detached by an SPA swap.
+    }
+    emitPlayerEvent('state');
+  };
+  document.addEventListener('ended', onEnded, true);
+  domListeners.push({ type: 'ended', listener: onEnded });
 
   const map: Array<[string, PlayerEventType]> = [
     ['play', 'play'],
@@ -789,6 +859,13 @@ async function executeRemoteAction(
   dispatchId: number,
 ): Promise<void> {
   if (action.type === 'load') {
+    // A fresh dispatch supersedes any pending track-end signal, and marks the
+    // target so buildSnapshot's radio-advance heuristic stays quiet while the
+    // SPA swaps streams.
+    endedFlag = false;
+    endedVideoId = null;
+    loadTargetVideoId = action.videoId;
+    loadAttemptAt = Date.now();
     const watchHref = `/watch?v=${encodeURIComponent(action.videoId)}`;
     const ytApp = document.querySelector('ytmusic-app');
     if (ytApp) {
@@ -2427,7 +2504,8 @@ function createPanel(): void {
     ui.npSeekTip.style.left = `${Math.round(e.clientX)}px`;
     ui.npSeekTip.style.top = `${Math.round(rect.top - 26)}px`;
     ui.npSeekTip.style.opacity = '1';
-    ui.npTime.textContent = `${formatClock(nowPlayingPos(status?.nowPlaying ?? null))} / ${formatClock(res.duration)}  →  ${formatClock(res.target)}`;
+    const np = status?.nowPlaying;
+    ui.npTime.textContent = `${formatClock(np ? nowPlayingPos(np) : 0)} / ${formatClock(res.duration)}  →  ${formatClock(res.target)}`;
   });
   ui.npProgressBar.addEventListener('mouseleave', () => {
     hoveringProgress = false;
@@ -3051,6 +3129,12 @@ function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
   hasTrackIdentity = false;
   lastVideoId = null;
   lastTitle = null;
+  endedFlag = false;
+  endedVideoId = null;
+  loadTargetVideoId = null;
+  loadAttemptAt = 0;
+  lastSampleVideoId = null;
+  lastSampleNearEnd = false;
   ctx = null;
 }
 

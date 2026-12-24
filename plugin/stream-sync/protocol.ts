@@ -114,6 +114,10 @@ export interface RoomStatePacket {
   discord_url?: string | null;
   /** v2.0: optional room accent color as `#rrggbb` hex, used to theme listener UIs. */
   accent_color?: string | null;
+  /** v2.3: title of the playlist the host is playing (null when not from a playlist). */
+  playlist_title?: string | null;
+  /** v2.3: link to that playlist (YouTube Music / YouTube playlist URL, or null). */
+  playlist_url?: string | null;
 }
 
 /** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
@@ -148,6 +152,10 @@ export interface HostStatePublish {
   accent_color?: string;
   /** v2.2: optional Discord webhook URL for Now Playing embeds (empty string clears). Never broadcast to listeners. */
   discord_webhook_url?: string;
+  /** v2.3: optional playlist title shown to listeners (empty string clears). */
+  playlist_title?: string;
+  /** v2.3: optional playlist link (YouTube Music / YouTube playlist URL; empty string clears). */
+  playlist_url?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -512,6 +520,61 @@ export function validateDiscordUrl(value: unknown): string | null {
 
 export function isValidDiscordUrl(value: unknown): boolean {
   return validateDiscordUrl(value) !== null;
+}
+
+/** Max length of a `playlist_title` value. */
+export const PLAYLIST_TITLE_MAX_LEN = 120;
+
+/**
+ * Validate an optional room `playlist_title`: plain text, at most 120 chars.
+ * Returns the trimmed title or null when invalid/empty.
+ */
+export function validatePlaylistTitle(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > PLAYLIST_TITLE_MAX_LEN) return null;
+  return trimmed;
+}
+
+export function isValidPlaylistTitle(value: unknown): boolean {
+  return validatePlaylistTitle(value) !== null;
+}
+
+/** Max length of a `playlist_url` value. */
+export const PLAYLIST_URL_MAX_LEN = 256;
+
+/** Hosts allowed in a room's `playlist_url` (YouTube playlist links only). */
+export const PLAYLIST_URL_HOSTS = ['music.youtube.com', 'www.youtube.com'] as const;
+
+/**
+ * Validate an optional room `playlist_url`: must be a plain https:// YouTube
+ * playlist link — host music.youtube.com or www.youtube.com, path `/playlist`
+ * with a non-empty `list=` parameter (i.e. it starts with
+ * `https://music.youtube.com/playlist?list=` or
+ * `https://www.youtube.com/playlist?list=`) — at most 256 chars. Returns the
+ * trimmed URL or null when invalid/empty.
+ */
+export function validatePlaylistUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > PLAYLIST_URL_MAX_LEN) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  if (url.username !== '' || url.password !== '') return null;
+  const host = url.hostname.toLowerCase();
+  if (!(PLAYLIST_URL_HOSTS as readonly string[]).includes(host)) return null;
+  if (!url.pathname.startsWith('/playlist')) return null;
+  if (!url.searchParams.get('list')) return null;
+  return trimmed;
+}
+
+export function isValidPlaylistUrl(value: unknown): boolean {
+  return validatePlaylistUrl(value) !== null;
 }
 
 /** Shape of a valid room accent color: `#` followed by six hex digits. */

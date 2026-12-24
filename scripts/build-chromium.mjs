@@ -4,7 +4,7 @@
  * Reads extension/ (the Firefox-flavored MV3 source), transforms manifest.json
  * into a Chromium Manifest V3 manifest, then:
  *   1. emits an unpacked testing directory at dist-chromium/
- *   2. packages dist-releases/streamsync-chromium-extension-v2.2.0.zip
+ *   2. packages dist-releases/streamsync-chromium-extension-v<manifest.version>.zip
  *   3. ensures dist-chromium/ is gitignored
  *
  * Zero external dependencies — pure Node.js (node:fs, node:path, node:zlib). */
@@ -27,7 +27,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = join(ROOT, 'extension');
 const DIST_DIR = join(ROOT, 'dist-chromium');
 const RELEASES_DIR = join(ROOT, 'dist-releases');
-const ZIP_NAME = 'streamsync-chromium-extension-v2.2.0.zip';
+const VERSION = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8')).version;
+const ZIP_NAME = `streamsync-chromium-extension-v${VERSION}.zip`;
 
 /* ---------- manifest transform (Firefox MV3 → Chromium MV3) ---------- */
 

@@ -32,4 +32,9 @@ export interface MusicPlayer {
     listener: (...args: any[]) => void,
     options?: boolean | AddEventListenerOptions,
   ) => void;
+  removeEventListener: (
+    type: string,
+    listener: (...args: any[]) => void,
+    options?: boolean | EventListenerOptions,
+  ) => void;
 }

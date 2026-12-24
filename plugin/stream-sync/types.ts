@@ -29,6 +29,25 @@ export const DEFAULT_RELAY_ORIGIN =
 
 export type StreamSyncMode = 'off' | 'host' | 'listener';
 
+/** One persisted host queue track (v2.3 parity with the extension). */
+export interface SavedHostQueueTrack {
+  videoId: string;
+  title: string | null;
+  artist: string | null;
+  durationS: number | null;
+}
+
+/**
+ * A host's queue as it was when hosting stopped, keyed per room in the plugin
+ * config so Host → Off → Host toggles restore the queue (extension v2.2+).
+ */
+export interface SavedHostQueue {
+  tracks: SavedHostQueueTrack[];
+  playlistTitle: string;
+  playlistUrl: string;
+  updatedAt: number;
+}
+
 export interface StreamSyncConfig extends PluginConfig {
   /** Execution mode. `off` keeps the plugin loaded but makes no network calls. */
   mode: StreamSyncMode;
@@ -77,6 +96,12 @@ export interface StreamSyncConfig extends PluginConfig {
   accentColor: string;
   /** v2.2 host setting: optional Discord webhook URL for Now Playing embeds (empty = disabled). */
   discordWebhookUrl: string;
+  /**
+   * v2.3: per-room saved host queues, persisted so Host → Off → Host toggles
+   * restore the queue (extension parity). Optional for backward compat with
+   * configs saved before this field existed.
+   */
+  savedHostQueues?: Record<string, SavedHostQueue>;
 }
 
 export const defaultConfig: StreamSyncConfig = {
@@ -174,9 +199,10 @@ export function normalizeConfig(
     allowSpicyEmotes: raw.allowSpicyEmotes === true,
     maxQueueDurationS: normalizeMaxQueueDuration(raw.maxQueueDurationS),
     autoPlayQueue: raw.autoPlayQueue === true,
+    // v2.3: wire sender cap is 32 chars (relay + extension normalizeSetting).
     displayName:
       typeof raw.displayName === 'string'
-        ? raw.displayName.trim().slice(0, 24)
+        ? raw.displayName.trim().slice(0, 32)
         : '',
     syncHostVolume: raw.syncHostVolume === true,
     duckLevel: normalizeDuckLevel(raw.duckLevel),
@@ -197,7 +223,52 @@ export function normalizeConfig(
       typeof raw.discordWebhookUrl === 'string'
         ? raw.discordWebhookUrl.trim().slice(0, 256)
         : '',
+    savedHostQueues: normalizeSavedHostQueues(raw.savedHostQueues),
   };
+}
+
+/** Cap for a persisted per-room host queue. */
+const SAVED_QUEUE_MAX_ITEMS = 25;
+
+/** Validate/trim a persisted saved-host-queue map; drops malformed entries. */
+function normalizeSavedHostQueues(
+  input: unknown,
+): Record<string, SavedHostQueue> | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined;
+  const out: Record<string, SavedHostQueue> = {};
+  let any = false;
+  for (const [room, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue;
+    const raw = value as Record<string, unknown>;
+    const tracksRaw = Array.isArray(raw.tracks) ? raw.tracks : [];
+    const tracks: SavedHostQueueTrack[] = [];
+    for (const t of tracksRaw) {
+      if (!t || typeof t !== 'object') continue;
+      const tr = t as Record<string, unknown>;
+      const videoId = typeof tr.videoId === 'string' ? tr.videoId.trim() : '';
+      if (!videoId) continue;
+      tracks.push({
+        videoId,
+        title: typeof tr.title === 'string' ? tr.title.slice(0, 200) : null,
+        artist: typeof tr.artist === 'string' ? tr.artist.slice(0, 200) : null,
+        durationS:
+          typeof tr.durationS === 'number' && isFinite(tr.durationS)
+            ? tr.durationS
+            : null,
+      });
+      if (tracks.length >= SAVED_QUEUE_MAX_ITEMS) break;
+    }
+    out[room] = {
+      tracks,
+      playlistTitle:
+        typeof raw.playlistTitle === 'string' ? raw.playlistTitle.slice(0, 120) : '',
+      playlistUrl:
+        typeof raw.playlistUrl === 'string' ? raw.playlistUrl.slice(0, 256) : '',
+      updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
+    };
+    any = true;
+  }
+  return any ? out : undefined;
 }
 
 /** `{ type, snapshot }` rendered on the main <video> element. */
@@ -213,6 +284,8 @@ export interface PlayerSnapshot {
   at: number;
   /** v1.5: local player volume in [0, 1]; used for host volume publishing. */
   volume?: number;
+  /** v2.3: true right after the video fired `ended` (autoplay queue advance). */
+  ended?: boolean;
   /** Optional reason supplied by the renderer for diagnostics. */
   reason?: string;
 }
@@ -272,6 +345,12 @@ export const IPC = {
   queuePlay: 'stream-sync:queue-play',
   /** v2.0: host bulk-imports a pasted tracklist into the Up-Next Queue. */
   queueImportBulk: 'stream-sync:queue-import-bulk',
+  /** v2.3: host imports a YouTube/YTM playlist URL into the Up-Next Queue. */
+  playlistImport: 'stream-sync:playlist-import',
+  /** v2.3: host clears the entire Up-Next Queue (and its saved snapshot). */
+  clearQueue: 'stream-sync:clear-queue',
+  /** v2.3: wipe the local session track history. */
+  sessionHistoryClear: 'stream-sync:session-history-clear',
   /** v1.5: host toggles Duck Audio (fade local volume + publish state). */
   toggleDuck: 'stream-sync:toggle-duck',
   /** v1.5: renderer reports the applied ducked/volume change back to engine. */
@@ -300,6 +379,14 @@ export interface NowPlayingInfo {
   paused: boolean;
   /** Wall-clock ms (Date.now()) when this summary was captured. */
   updatedAt: number;
+}
+
+export interface SessionTrackEntry {
+  videoId: string;
+  title: string | null;
+  artist: string | null;
+  /** Wall-clock ms (Date.now()) when the track was recorded. */
+  at: number;
 }
 
 export interface EngineStatus {
@@ -349,6 +436,12 @@ export interface EngineStatus {
   inviteLink: string;
   /** v1.8: optional Discord invite link published with the room state (host side). */
   discordUrl: string;
+  /** v2.3: active playlist badge title ("", none). Host: own state; listener: last relay packet. */
+  playlistTitle: string;
+  /** v2.3: active playlist URL ("", none). Same split as playlistTitle. */
+  playlistUrl: string;
+  /** v2.3: tracks played this session, newest first (host snapshot + listener packets). */
+  sessionHistory: SessionTrackEntry[];
 }
 
 export type DirectorySort = 'popular' | 'new';

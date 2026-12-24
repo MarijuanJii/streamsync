@@ -15,6 +15,18 @@ export interface MenuItemConstructorOptions {
   click?: (menuItem: { checked: boolean }) => void;
 }
 
+export const app: {
+  on: (event: string, listener: (...args: any[]) => void) => void;
+  off: (event: string, listener: (...args: any[]) => void) => void;
+} = {
+  on() {
+    // The shim is never executed; it exists only for type-checking.
+  },
+  off() {
+    // The shim is never executed; it exists only for type-checking.
+  },
+};
+
 export const clipboard: {
   writeText: (text: string) => void;
 } = {
