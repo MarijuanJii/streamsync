@@ -5,15 +5,15 @@ Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Deskt
 ## Quick Downloads & Setup (Windows, macOS, Linux & Mobile)
 
 - **1. Firefox Add-on (Desktop & Android — Easiest, No Desktop App Needed):**
-  - Download `streamsync-firefox-extension-v2.2.1.zip` / `.xpi` from the [**Releases page**](https://https://github.com/streamsync/releases) (or load `extension/manifest.json` via `about:debugging`).
+  - Download `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` from the [**Releases page**](https://github.com) (or load `extension/manifest.json` via `about:debugging`).
   - Works directly on `https://music.youtube.com` and `https://www.youtube.com` across Windows, macOS, Linux, and Firefox for Android with full Host/Listener sync, Saved Rooms (Friends list with live status badges), Collaborative Queue, Live Reactions, and a dockable Firefox Sidebar.
 - **2. Chromium Extension (Chrome, Edge, Brave, Opera — MV3):**
-  - Download `streamsync-chromium-extension-v2.2.0.zip` from the [**Releases page**](https://https://github.com/streamsync/releases), extract it, then in `chrome://extensions` enable **Developer mode** and click **Load unpacked** on the extracted folder (see [Browser Extensions](#browser-extensions-chromium--firefox-mv3) below for building from source).
+  - Download `streamsync-chromium-extension-v2.2.2.zip` from the [**Releases page**](https://github.com), extract it, then in `chrome://extensions` enable **Developer mode** and click **Load unpacked** on the extracted folder (see [Browser Extensions](#browser-extensions-chromium--firefox-mv3) below for building from source).
   - Same Host/Listener sync, playlist importer, active-playlist badge, and session history as the Firefox build.
 - **3. Web & Mobile Listener App (iOS, Android, Chrome, Edge, Brave — Zero Install):**
   - Open [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev) in any browser and join any room immediately.
 - **4. Pear Desktop Plugin (Windows, macOS & Linux):**
-  - Download `stream-sync-pear-plugin-v2.2.0.zip` from the [**Releases page**](https://https://github.com/streamsync/releases), extract the `stream-sync/` folder into Pear Desktop's `src/plugins/` directory, and build Pear Desktop (`pnpm dist`).
+  - Download `stream-sync-pear-plugin-v2.2.2.zip` from the [**Releases page**](https://github.com), extract the `stream-sync/` folder into Pear Desktop's `src/plugins/` directory, and build Pear Desktop (`pnpm dist`).
 
 ## Web & Mobile PWA Companion (iOS, Android, & Web)
 
@@ -153,7 +153,13 @@ Both extensions share one MV3 source tree in `extension/` and are built with zer
 - **Chromium (`dist-chromium/`):** run `node scripts/build-chromium.mjs`. It transforms the Firefox manifest into a Chromium MV3 manifest (service-worker background, side panel instead of sidebar), emits an unpacked build at `dist-chromium/`, and packages a `.zip` into `dist-releases/`.
   - **Load unpacked:** open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `dist-chromium/` folder.
 
-Both builds are gitignored output directories; the packaged releases in `dist-releases/` (e.g. `streamsync-firefox-extension-v2.2.1.zip` / `.xpi`, `streamsync-chromium-extension-v2.2.0.zip`) are what you hand to users.
+Both builds are gitignored output directories; the packaged releases in `dist-releases/` (e.g. `streamsync-firefox-extension-v2.2.2.zip` / `.xpi`, `streamsync-chromium-extension-v2.2.2.zip`) are what you hand to users.
+
+## v2.2.2 Highlights
+
+- **Full Pear Desktop Parity (`plugin/stream-sync/`):** Brings the YouTube & YouTube Music Playlist URL Importer (`…?list=PL…` / `OLAK…`), persistent host queue snapshots across **Host → Off → Host** toggles, **Clear Queue**, shared active-playlist badge, collapsible **Played this session** tracklist, and HTTP-paced queue dispatch with stale-mirror retry into Pear Desktop.
+- **Startup Panel & Welcome Overlay Controls:** Added **Open Panel on Startup** (panel & menu) and **Don't show welcome overlay on startup** (persisted across launches).
+- **Extension PWA Handoff:** Added an always-visible **Open Web PWA ↗** button in both Host and Listener modes for instant handoff into the Web/Mobile PWA.
 
 ## v2.2.1 Highlights
 
