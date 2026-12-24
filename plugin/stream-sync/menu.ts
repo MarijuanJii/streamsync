@@ -129,6 +129,14 @@ export const menu = async (
       },
     },
     {
+      label: 'Open Panel on Startup',
+      type: 'checkbox',
+      checked: config.openPanelOnStartup,
+      click(item) {
+        update({ openPanelOnStartup: item.checked });
+      },
+    },
+    {
       label: `Directory Tag: ${tagLabel(config.tag)}`,
       type: 'submenu',
       submenu: tagItems,

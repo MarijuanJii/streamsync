@@ -187,6 +187,7 @@ interface PanelUI {
   npTitle: HTMLElement;
   npArtist: HTMLElement;
   npBadge: HTMLElement;
+  npPlaylist: HTMLAnchorElement;
   npProgressBar: HTMLElement;
   npProgressFill: HTMLElement;
   npSeekTip: HTMLElement;
@@ -213,6 +214,7 @@ interface PanelUI {
   inviteText: HTMLElement;
   hostOptions: HTMLElement;
   streamMode: HTMLInputElement;
+  openPanelOnStartup: HTMLInputElement;
   listed: HTMLInputElement;
   allowSuggestions: HTMLInputElement;
   allowQueue: HTMLInputElement;
@@ -253,6 +255,17 @@ interface PanelUI {
   suggestSend: HTMLButtonElement;
   queueCard: HTMLElement;
   queueList: HTMLElement;
+  queueControls: HTMLElement;
+  clearQueueBtn: HTMLButtonElement;
+  playlistImportInput: HTMLInputElement;
+  playlistImportBtn: HTMLButtonElement;
+  playlistImportReplace: HTMLInputElement;
+  playlistImportStatus: HTMLElement;
+  sessionHistoryCard: HTMLElement;
+  sessionHistoryList: HTMLElement;
+  sessionHistoryEmpty: HTMLElement;
+  sessionHistoryCount: HTMLElement;
+  sessionHistoryClear: HTMLButtonElement;
   copyDebug: HTMLButtonElement;
   vodSection: HTMLElement;
   vodToggle: HTMLButtonElement;
@@ -1136,6 +1149,7 @@ function syncConfigUI(): void {
   ui.vodSection.style.display = config.mode === 'host' ? '' : 'none';
   if (config.mode !== 'host' && vodRecording) stopVodRecording();
   ui.saveRelay.checked = config.saveRelay;
+  ui.openPanelOnStartup.checked = config.openPanelOnStartup;
   ui.streamMode.checked = config.streamMode;
   ui.listed.checked = config.listed;
   ui.allowSuggestions.checked = config.allowSuggestions;
@@ -1282,6 +1296,116 @@ function bulkImportQueue(): void {
     })
     .finally(() => {
       if (ui) ui.bulkImportSend.disabled = false;
+    });
+}
+
+/** True only for plain https:// YouTube/YT Music links we are willing to link to. */
+function isSafePlaylistUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return host === 'music.youtube.com' || host === 'www.youtube.com';
+  } catch {
+    return false;
+  }
+}
+
+/** Host: import a YouTube/YT Music playlist URL into the Up-Next Queue (v2.3). */
+function importPlaylistFromUrl(): void {
+  if (!ctx || !ui) return;
+  const url = ui.playlistImportInput.value.trim();
+  if (!url) {
+    ui.playlistImportStatus.textContent = 'Paste a playlist link first.';
+    return;
+  }
+  const replace = ui.playlistImportReplace.checked;
+  // Playlist parsing + per-track metadata can take tens of seconds — show
+  // feedback and lock the button until it settles.
+  ui.playlistImportBtn.disabled = true;
+  ui.playlistImportStatus.textContent = 'Loading playlist…';
+  Promise.resolve(ctx.ipc.invoke(IPC.playlistImport, { url, replace }))
+    .then((raw: unknown) => {
+      if (!ui) return;
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) {
+        const added = typeof result.added === 'number' ? result.added : 0;
+        const total = typeof result.total === 'number' ? result.total : null;
+        const cleared = typeof result.cleared === 'number' ? result.cleared : 0;
+        const bits: string[] = [];
+        if (cleared > 0) {
+          bits.push(`cleared ${cleared} queued track${cleared === 1 ? '' : 's'}`);
+        }
+        bits.push(
+          total !== null && added < total
+            ? `queued ${added} of ${total} tracks`
+            : `imported ${added} track${added === 1 ? '' : 's'}`,
+        );
+        if (result.started === true) bits.push('started playing the first track');
+        const message = `Playlist: ${bits.join(', ')}.`;
+        ui.playlistImportStatus.textContent = message;
+        showFeedback(message);
+        ui.playlistImportInput.value = '';
+      } else {
+        const message =
+          typeof result?.error === 'string' ? result.error : 'Playlist import failed.';
+        ui.playlistImportStatus.textContent = message;
+        showFeedback(message);
+      }
+    })
+    .catch((err: unknown) => {
+      if (!ui) return;
+      const message = `Playlist import failed: ${err instanceof Error ? err.message : String(err)}`;
+      ui.playlistImportStatus.textContent = message;
+      showFeedback(message);
+    })
+    .finally(() => {
+      if (ui) ui.playlistImportBtn.disabled = false;
+    });
+}
+
+/** Host: clear the entire Up-Next Queue and its persisted host snapshot. */
+function clearQueueRemote(): void {
+  if (!ctx || !ui) return;
+  ui.clearQueueBtn.disabled = true;
+  Promise.resolve(ctx.ipc.invoke(IPC.clearQueue))
+    .then((raw: unknown) => {
+      if (!ui) return;
+      const result = isRecord(raw) ? raw : null;
+      if (result && result.ok === true) {
+        const removed = typeof result.removed === 'number' ? result.removed : 0;
+        showFeedback(
+          removed > 0
+            ? `Cleared ${removed} track${removed === 1 ? '' : 's'} from the queue.`
+            : 'Queue is already empty.',
+        );
+      } else {
+        const message =
+          typeof result?.error === 'string' ? result.error : 'Could not clear the queue.';
+        showFeedback(message);
+      }
+    })
+    .catch((err: unknown) => {
+      showFeedback(
+        `Could not clear the queue: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    })
+    .finally(() => {
+      if (ui) ui.clearQueueBtn.disabled = false;
+    });
+}
+
+/** Wipe the local session track history; the backend pushes fresh status. */
+function clearSessionHistory(): void {
+  if (!ctx) return;
+  Promise.resolve(ctx.ipc.invoke(IPC.sessionHistoryClear))
+    .then(() => {
+      showFeedback('Session history cleared.');
+    })
+    .catch((err: unknown) => {
+      showFeedback(
+        `Could not clear session history: ${err instanceof Error ? err.message : String(err)}`,
+      );
     });
 }
 
@@ -1507,6 +1631,9 @@ function renderQueue(s: EngineStatus | null): void {
   if (!ui) return;
   const queue = s?.queue ?? [];
   const allowVote = s !== null && s.allowQueue === true;
+  const isHost = s !== null && s.mode === 'host';
+  // v2.3: host-only Clear Queue control, shown while the queue holds tracks.
+  ui.queueControls.style.display = isHost && queue.length > 0 ? '' : 'none';
   const show = allowVote || queue.length > 0;
   ui.queueCard.style.display = show ? '' : 'none';
   if (!show) {
@@ -1518,7 +1645,6 @@ function renderQueue(s: EngineStatus | null): void {
       '<div class=\"ss-queue-empty ss-hint\">No tracks queued yet — the top voted track plays next.</div>';
     return;
   }
-  const isHost = s !== null && s.mode === 'host';
   ui.queueList.innerHTML = queue
     .map((item) => {
       const label =
@@ -1573,6 +1699,34 @@ function renderQueue(s: EngineStatus | null): void {
   }
 }
 
+/**
+ * v2.3: "Played this session" — collapsible list of tracks played since
+ * StreamSync started, newest first. Built with safe DOM APIs only.
+ */
+function renderSessionHistory(s: EngineStatus | null): void {
+  if (!ui) return;
+  const entries = [...(s?.sessionHistory ?? [])].sort((a, b) => b.at - a.at);
+  ui.sessionHistoryCard.style.display = '';
+  ui.sessionHistoryCount.textContent =
+    entries.length > 0
+      ? `${entries.length} track${entries.length === 1 ? '' : 's'}`
+      : '';
+  ui.sessionHistoryEmpty.style.display = entries.length === 0 ? '' : 'none';
+  ui.sessionHistoryList.textContent = '';
+  for (const entry of entries) {
+    const title =
+      entry.title && entry.title.length > 0 ? entry.title : entry.videoId;
+    const row = document.createElement('div');
+    row.className = 'ss-session-history-row';
+    row.textContent =
+      entry.artist && entry.artist.length > 0
+        ? `${entry.artist} — ${title}`
+        : title;
+    row.title = row.textContent;
+    ui.sessionHistoryList.appendChild(row);
+  }
+}
+
 function renderNowPlaying(s: EngineStatus | null): void {
   if (!ui) return;
   const live = s !== null && s.running && s.mode !== 'off';
@@ -1595,6 +1749,21 @@ function renderNowPlaying(s: EngineStatus | null): void {
     ui.npBadge.style.display = '';
   } else {
     ui.npBadge.style.display = 'none';
+  }
+
+  // v2.3: playlist badge — pill shown when the host plays from a playlist;
+  // only becomes a clickable link for plain https:// YouTube/YT Music URLs.
+  const playlistTitle = s?.playlistTitle ?? '';
+  if (playlistTitle.length > 0) {
+    ui.npPlaylist.textContent = `Playlist: ${playlistTitle} ↗`;
+    ui.npPlaylist.title = playlistTitle;
+    const safe = isSafePlaylistUrl(s?.playlistUrl ?? '');
+    if (safe) ui.npPlaylist.setAttribute('href', s?.playlistUrl ?? '');
+    else ui.npPlaylist.removeAttribute('href');
+    ui.npPlaylist.classList.toggle('ss-now-playlist-link', safe);
+    ui.npPlaylist.style.display = '';
+  } else {
+    ui.npPlaylist.style.display = 'none';
   }
 
   // Thumbnail + track identity.
@@ -1763,6 +1932,7 @@ function renderStatus(): void {
   renderNowPlaying(s);
   renderSuggestions(s);
   renderQueue(s);
+  renderSessionHistory(s);
 }
 
 function renderDirectory(): void {
@@ -2035,6 +2205,10 @@ function createPanel(): void {
           <li><strong>Generate a Master Secret once</strong> (if Hosting) — click <em>Generate</em> one time only; it stays saved on this device to protect your room.</li>
           <li><strong>Pick your Relay</strong> — use the default global relay out of the box, or self-host your own free Cloudflare relay and paste its URL.</li>
         </ol>
+        <label class="ss-check" style="margin: 8px 0 4px;">
+          <input type="checkbox" data-el="onboardNeverShow" />
+          <span>Don't show welcome overlay on startup</span>
+        </label>
         <button type="button" class="ss-button ss-primary ss-onboard-dismiss" data-el="onboardDismiss">Got it — Open StreamSync</button>
       </div>
     </div>
@@ -2048,6 +2222,7 @@ function createPanel(): void {
             <div class="ss-now-artist" data-el="npArtist"></div>
             <div class="ss-now-progress" data-el="npProgressBar"><div class="ss-now-progress-fill" data-el="npProgressFill"></div></div>
             <div class="ss-now-time" data-el="npTime">0:00</div>
+            <a class="ss-now-playlist" data-el="npPlaylist" style="display:none" target="_blank" rel="noopener noreferrer"></a>
           </div>
         </div>
         <div class="ss-now-actions">
@@ -2098,7 +2273,20 @@ function createPanel(): void {
       <div class="ss-section ss-queue-card" data-el="queueCard" style="display:none">
         <div class="ss-label">Up-Next Queue</div>
         <div class="ss-queue-list" data-el="queueList"></div>
+        <div class="ss-queue-controls" data-el="queueControls" style="display:none">
+          <button type="button" class="ss-button ss-small ss-queue-clear" data-el="clearQueueBtn" title="Remove every track from the Up-Next Queue">🗑 Clear Queue</button>
+        </div>
       </div>
+
+      <details class="ss-section ss-session-history" data-el="sessionHistoryCard" style="display:none">
+        <summary class="ss-label ss-label-row">
+          <span>Played this session</span>
+          <span class="ss-hint" data-el="sessionHistoryCount"></span>
+          <button type="button" class="ss-button ss-small ss-sh-clear" data-el="sessionHistoryClear" title="Forget the tracks played since StreamSync started">Clear</button>
+        </summary>
+        <div class="ss-session-history-list" data-el="sessionHistoryList"></div>
+        <div class="ss-hint" data-el="sessionHistoryEmpty" style="display:none">Nothing played yet this session.</div>
+      </details>
 
       <div class="ss-section ss-compact-hide">
         <div class="ss-label">Mode</div>
@@ -2149,6 +2337,14 @@ function createPanel(): void {
           <input type="checkbox" data-el="streamMode" />
           <span><strong>Stream Mode</strong> (-2.5s offset)</span>
         </label>
+        <label class="ss-check">
+          <input type="checkbox" data-el="openPanelOnStartup" />
+          <span>Open Panel on Startup</span>
+        </label>
+        <label class="ss-check">
+          <input type="checkbox" data-el="hideOnboardOverlay" />
+          <span>Don't show welcome overlay on startup</span>
+        </label>
         <div class="ss-host-options" data-el="hostOptions">
           <label class="ss-check">
             <input type="checkbox" data-el="listed" />
@@ -2178,6 +2374,20 @@ function createPanel(): void {
             <input type="checkbox" data-el="autoPlayQueue" />
             <span>Auto-play Top Queued Track</span>
           </label>
+          <details class="ss-playlist-wrap">
+            <summary class="ss-label ss-label-row"><span>Import a YouTube playlist (up to 100 tracks)</span></summary>
+            <label class="ss-field"><span>Playlist link</span>
+              <input type="text" data-el="playlistImportInput" placeholder="YouTube / YT Music playlist link (…?list=PL…)" spellcheck="false" autocomplete="off" maxlength="500" />
+            </label>
+            <div class="ss-row">
+              <button type="button" class="ss-button ss-small" data-el="playlistImportBtn" title="Fetch the playlist and add its tracks to the Up-Next Queue">Load Playlist</button>
+              <label class="ss-check ss-inline-check">
+                <input type="checkbox" data-el="playlistImportReplace" />
+                <span>Replace existing queue</span>
+              </label>
+            </div>
+            <div class="ss-hint" data-el="playlistImportStatus"></div>
+          </details>
           <div class="ss-row">
             <button type="button" class="ss-button ss-small" data-el="bulkImportToggle" title="Paste a tracklist to add up to 25 songs to the Up-Next Queue at once">📋 Bulk Import Tracklist…</button>
           </div>
@@ -2292,6 +2502,17 @@ function createPanel(): void {
 
   document.body.appendChild(panel);
   const root = panel;
+  // v2.3: when openPanelOnStartup is disabled, start collapsed so the panel
+  // does not pop open at launch — menu clicks still expand it via openPanel().
+  if (!config.openPanelOnStartup) {
+    panel.classList.add('ss-collapsed');
+    const collapseBtn = panel.querySelector<HTMLElement>('[data-el="collapse"]');
+    if (collapseBtn) {
+      collapseBtn.textContent = '+';
+      collapseBtn.setAttribute('aria-label', 'Expand StreamSync panel');
+      collapseBtn.title = 'Expand panel';
+    }
+  }
   const modeButtons = Array.from(
     root.querySelectorAll<HTMLButtonElement>('.ss-mode'),
   );
@@ -2314,6 +2535,7 @@ function createPanel(): void {
     npTitle: requireEl<HTMLElement>(root, '[data-el="npTitle"]'),
     npArtist: requireEl<HTMLElement>(root, '[data-el="npArtist"]'),
     npBadge: requireEl<HTMLElement>(root, '[data-el="npBadge"]'),
+    npPlaylist: requireEl<HTMLAnchorElement>(root, '[data-el="npPlaylist"]'),
     npProgressBar: requireEl<HTMLElement>(root, '[data-el="npProgressBar"]'),
     npProgressFill: requireEl<HTMLElement>(root, '[data-el="npProgressFill"]'),
     npSeekTip: (() => { const tip = document.createElement('div'); tip.className = 'ss-seek-tip'; document.body.appendChild(tip); return tip; })(),
@@ -2349,6 +2571,10 @@ function createPanel(): void {
     inviteText: requireEl<HTMLElement>(root, '[data-el="inviteText"]'),
     hostOptions: requireEl<HTMLElement>(root, '[data-el="hostOptions"]'),
     streamMode: requireEl<HTMLInputElement>(root, '[data-el="streamMode"]'),
+    openPanelOnStartup: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="openPanelOnStartup"]',
+    ),
     listed: requireEl<HTMLInputElement>(root, '[data-el="listed"]'),
     allowSuggestions: requireEl<HTMLInputElement>(
       root,
@@ -2462,6 +2688,23 @@ function createPanel(): void {
     suggestSend: requireEl<HTMLButtonElement>(root, '[data-el="suggestSend"]'),
     queueCard: requireEl<HTMLElement>(root, '[data-el="queueCard"]'),
     queueList: requireEl<HTMLElement>(root, '[data-el="queueList"]'),
+    queueControls: requireEl<HTMLElement>(root, '[data-el="queueControls"]'),
+    clearQueueBtn: requireEl<HTMLButtonElement>(root, '[data-el="clearQueueBtn"]'),
+    playlistImportInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="playlistImportInput"]',
+    ),
+    playlistImportBtn: requireEl<HTMLButtonElement>(root, '[data-el="playlistImportBtn"]'),
+    playlistImportReplace: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="playlistImportReplace"]',
+    ),
+    playlistImportStatus: requireEl<HTMLElement>(root, '[data-el="playlistImportStatus"]'),
+    sessionHistoryCard: requireEl<HTMLElement>(root, '[data-el="sessionHistoryCard"]'),
+    sessionHistoryList: requireEl<HTMLElement>(root, '[data-el="sessionHistoryList"]'),
+    sessionHistoryEmpty: requireEl<HTMLElement>(root, '[data-el="sessionHistoryEmpty"]'),
+    sessionHistoryCount: requireEl<HTMLElement>(root, '[data-el="sessionHistoryCount"]'),
+    sessionHistoryClear: requireEl<HTMLButtonElement>(root, '[data-el="sessionHistoryClear"]'),
     copyDebug: requireEl<HTMLButtonElement>(root, '[data-el="copyDebug"]'),
     vodSection: requireEl<HTMLElement>(root, '[data-el="vodSection"]'),
     vodToggle: requireEl<HTMLButtonElement>(root, '[data-el="vodToggle"]'),
@@ -2582,6 +2825,9 @@ function createPanel(): void {
   ui.relayInput.addEventListener('blur', commitRelayInput);
   ui.saveRelay.addEventListener('change', () => {
     updateConfig({ saveRelay: Boolean(ui?.saveRelay.checked) });
+  });
+  ui.openPanelOnStartup.addEventListener('change', () => {
+    updateConfig({ openPanelOnStartup: Boolean(ui?.openPanelOnStartup.checked) });
   });
   let dirEmptyTimer: number | null = null;
   const commitDirectoryInput = (): void => {
@@ -2724,6 +2970,21 @@ function createPanel(): void {
   ui.bulkImportSend.addEventListener('click', () => {
     bulkImportQueue();
   });
+  ui.playlistImportBtn.addEventListener('click', () => {
+    importPlaylistFromUrl();
+  });
+  ui.playlistImportInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      importPlaylistFromUrl();
+    }
+  });
+  ui.clearQueueBtn.addEventListener('click', () => {
+    clearQueueRemote();
+  });
+  ui.sessionHistoryClear.addEventListener('click', () => {
+    clearSessionHistory();
+  });
   ui.syncHostVolume.addEventListener('change', () => {
     updateConfig({ syncHostVolume: ui?.syncHostVolume.checked ?? false });
   });
@@ -2838,9 +3099,41 @@ function createPanel(): void {
       showFeedback(ok ? 'YouTube chapters copied.' : 'Could not copy chapters.');
     });
   });
-  root.querySelector('[data-el="onboardDismiss"]')?.addEventListener('click', () => {
+  const dismissOnboard = (): void => {
     root.classList.remove('ss-onboarding-active');
     root.querySelector<HTMLElement>('[data-el="onboardOverlay"]')?.remove();
+  };
+  const onboardNeverEl = root.querySelector<HTMLInputElement>('[data-el="onboardNeverShow"]');
+  const hideOnboardSettingEl = root.querySelector<HTMLInputElement>('[data-el="hideOnboardOverlay"]');
+  let onboardHidden = false;
+  try {
+    onboardHidden = localStorage.getItem('streamsync_onboard_dismissed') === '1';
+  } catch {
+    /* ignore */
+  }
+  const setOnboardHidden = (hide: boolean): void => {
+    try {
+      if (hide) localStorage.setItem('streamsync_onboard_dismissed', '1');
+      else localStorage.removeItem('streamsync_onboard_dismissed');
+    } catch {
+      /* ignore */
+    }
+    if (onboardNeverEl) onboardNeverEl.checked = hide;
+    if (hideOnboardSettingEl) hideOnboardSettingEl.checked = hide;
+  };
+  setOnboardHidden(onboardHidden);
+  if (onboardHidden) {
+    dismissOnboard();
+  }
+  onboardNeverEl?.addEventListener('change', () => {
+    setOnboardHidden(Boolean(onboardNeverEl.checked));
+  });
+  hideOnboardSettingEl?.addEventListener('change', () => {
+    setOnboardHidden(Boolean(hideOnboardSettingEl.checked));
+  });
+  root.querySelector('[data-el="onboardDismiss"]')?.addEventListener('click', () => {
+    if (onboardNeverEl?.checked) setOnboardHidden(true);
+    dismissOnboard();
   });
   ui.collapse.addEventListener('click', () => {
     const collapsed = root.classList.toggle('ss-collapsed');
@@ -2902,6 +3195,7 @@ function createPanel(): void {
     ['[data-mode="listener"]', 'Listener: follow a host\x27s room in sync.'],
     ['[data-el="copyInvite"]', 'Copy the shareable invite link for friends and mobile listeners.'],
     ['[data-el="streamMode"]', 'Delay synced audio by 2.5 seconds so music aligns with Twitch/YouTube stream latency.'],
+    ['[data-el="openPanelOnStartup"]', 'Open the StreamSync panel automatically at launch. Turn off to start collapsed — open it anytime from the menu.'],
     ['[data-el="listed"]', 'Show this room in the public directory so others can discover and join it.'],
     ['[data-el="allowSuggestions"]', 'Let listeners pitch tracks one-by-one for you to accept into the queue.'],
     ['[data-el="allowQueue"]', 'Enable the collaborative Up-Next Queue where listeners add and upvote songs.'],

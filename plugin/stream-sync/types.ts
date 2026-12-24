@@ -97,6 +97,11 @@ export interface StreamSyncConfig extends PluginConfig {
   /** v2.2 host setting: optional Discord webhook URL for Now Playing embeds (empty = disabled). */
   discordWebhookUrl: string;
   /**
+   * v2.3: when false, the StreamSync panel starts collapsed at launch instead
+   * of opening automatically (menu clicks still open it anytime).
+   */
+  openPanelOnStartup: boolean;
+  /**
    * v2.3: per-room saved host queues, persisted so Host → Off → Host toggles
    * restore the queue (extension parity). Optional for backward compat with
    * configs saved before this field existed.
@@ -129,6 +134,7 @@ export const defaultConfig: StreamSyncConfig = {
   discordUrl: '',
   accentColor: '',
   discordWebhookUrl: '',
+  openPanelOnStartup: true,
   saveRelay: false,
 };
 
@@ -223,6 +229,8 @@ export function normalizeConfig(
       typeof raw.discordWebhookUrl === 'string'
         ? raw.discordWebhookUrl.trim().slice(0, 256)
         : '',
+    // Defaults to true for configs saved before this field existed.
+    openPanelOnStartup: raw.openPanelOnStartup !== false,
     savedHostQueues: normalizeSavedHostQueues(raw.savedHostQueues),
   };
 }

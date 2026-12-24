@@ -1012,3 +1012,101 @@
   justify-content: center;
   font-weight: 600;
 }
+
+/* v2.3: Now Playing playlist badge (pill; link styling only when safe). */
+.stream-sync-panel .ss-now-playlist {
+  display: inline-block;
+  box-sizing: border-box;
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  background: rgba(129, 140, 248, 0.12);
+  color: #a5b4fc;
+  font-size: 10px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.stream-sync-panel .ss-now-playlist.ss-now-playlist-link {
+  cursor: pointer;
+}
+.stream-sync-panel .ss-now-playlist.ss-now-playlist-link:hover {
+  background: rgba(129, 140, 248, 0.22);
+  color: #c7d2fe;
+  text-decoration: underline;
+}
+
+/* v2.3: host-only queue controls row (Clear Queue). */
+.stream-sync-panel .ss-queue-controls {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.stream-sync-panel .ss-queue-clear {
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+.stream-sync-panel .ss-queue-clear:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.14);
+}
+
+/* v2.3: collapsible host playlist importer + session history. */
+.stream-sync-panel details.ss-playlist-wrap,
+.stream-sync-panel details.ss-session-history {
+  margin-bottom: 8px;
+}
+.stream-sync-panel .ss-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.stream-sync-panel .ss-label-row::-webkit-details-marker {
+  display: none;
+}
+.stream-sync-panel .ss-label-row::before {
+  content: '▸';
+  font-size: 9px;
+  color: rgba(242, 242, 245, 0.45);
+  transition: transform 0.12s ease;
+}
+.stream-sync-panel details[open] > .ss-label-row::before {
+  transform: rotate(90deg);
+}
+.stream-sync-panel .ss-label-row .ss-hint {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.stream-sync-panel .ss-inline-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+.stream-sync-panel .ss-session-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+.stream-sync-panel .ss-session-history-row {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #d6d8e5;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
