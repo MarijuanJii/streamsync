@@ -1,8 +1,8 @@
 # StreamSync
 
-[![Get the Firefox Add-on](https://img.shields.io/badge/Firefox_Add--on-Install_Now-FF7139?logo=firefox-browser&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-Install_Now-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) [![Firefox Add-ons](https://img.shields.io/badge/Firefox_Add--ons-Install_Now-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-> **Official Firefox Add-on:** [Install StreamSync on Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
+> **Official Store Listings:** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
 Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobile PWA (iOS & Android)**, and **OBS Studio**: one person hosts, everyone else follows through a lightweight Cloudflare Workers relay with automatic clock-drift correction.
 
