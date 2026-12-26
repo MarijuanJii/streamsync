@@ -1,5 +1,9 @@
 # StreamSync
 
+[![Get the Firefox Add-on](https://img.shields.io/badge/Firefox_Add--on-Install_Now-FF7139?logo=firefox-browser&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
+
+> **Official Firefox Add-on:** [Install StreamSync on Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
+
 Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobile PWA (iOS & Android)**, and **OBS Studio**: one person hosts, everyone else follows through a lightweight Cloudflare Workers relay with automatic clock-drift correction.
 
 ## Quick Downloads & Setup (Windows, macOS, Linux & Mobile)
