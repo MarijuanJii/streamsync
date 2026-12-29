@@ -160,7 +160,7 @@ test("background modules exist, are small, safe and pulled in via importScripts"
     for (const n of names) assert.match(src, new RegExp(`function ${n}\\b`), `${rel} missing ${n}`);
   }
   const bg = read("extension/background.js");
-  assert.match(bg, /importScripts\('bg-relay\.js', 'bg-playback\.js', 'bg-tabs\.js'\)/);
+  assert.match(bg, /importScripts\('bg-relay\.js', 'bg-playback\.js', 'bg-tabs\.js', 'bg-storage\.js', 'bg-playlist\.js', 'bg-directory\.js', 'bg-vod\.js', 'bg-suggestions\.js', 'bg-commands\.js'\)/);
   assert.doesNotMatch(read("extension/manifest.json"), /"type":\s*"module"/, "background must be a classic script");
 });
 
