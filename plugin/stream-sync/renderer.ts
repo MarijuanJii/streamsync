@@ -57,6 +57,9 @@ import {
 import type { RendererContext } from '@/types/contexts';
 import type { MusicPlayer } from '@/types/music-player';
 
+import { createUiControls } from './ui-controls';
+import { createUiQueue, isSafePlaylistUrl } from './ui-queue';
+
 // ---------------------------------------------------------------------------
 // Module state (single plugin instance)
 // ---------------------------------------------------------------------------
@@ -127,9 +130,6 @@ let nowPlayingTimer: number | null = null;
 /** Cap on simultaneously floating emojis over the Now Playing card. */
 const MAX_FLOATING_EMOJI = 24;
 
-/** Maximum lines accepted by the bulk tracklist importer (v2.0). */
-const BULK_IMPORT_MAX_LINES = 25;
-
 // ---------------------------------------------------------------------------
 // VOD setlist recorder (Host mode)
 // ---------------------------------------------------------------------------
@@ -149,18 +149,6 @@ let vodEvents: VodSetlistEvent[] = [];
 let vodRecordStartedAt = 0;
 // Key of the last recorded state so only genuine transitions are captured.
 let lastVodKey: string | null = null;
-
-// ---------------------------------------------------------------------------
-// v1.5 host volume sync + audio ducking
-// ---------------------------------------------------------------------------
-
-/** Unducked local volume captured when a host duck fade starts. */
-let duckBaseVolume: number | null = null;
-/** Listener ceiling captured when "Follow Host Volume" is enabled. */
-let followBaseVolume: number | null = null;
-/** Last applied listener follow target (avoids restarting the ramp). */
-let lastFollowTarget: number | null = null;
-let volumeRampTimer: ReturnType<typeof setInterval> | null = null;
 
 // ---------------------------------------------------------------------------
 // Mini/Compact gaming view (v1.9)
@@ -284,177 +272,25 @@ function isApplyingRemote(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// v1.5 host volume + ducking (renderer side)
+// Extracted UI modules (volume/duck controls + Up-Next Queue panel)
 // ---------------------------------------------------------------------------
 
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value));
-}
+const uiControls = createUiControls({
+  getConfig: () => config,
+  getStatus: () => status,
+  showFeedback,
+  renderStatus,
+  invokeDuckToggle: () => (ctx ? ctx.ipc.invoke(IPC.toggleDuck) : null),
+});
 
-/** Smoothly ramps video.volume to `target` over ~300ms. */
-function rampVideoVolume(target: number): void {
-  if (volumeRampTimer) {
-    clearInterval(volumeRampTimer);
-    volumeRampTimer = null;
-  }
-  const video = getVideoElement();
-  if (!video) return;
-  const clamped = clamp01(target);
-  const start = video.volume;
-  const delta = clamped - start;
-  if (Math.abs(delta) < 0.005) {
-    video.volume = clamped;
-    return;
-  }
-  const steps = 6; // ~300ms at 50ms intervals
-  let step = 0;
-  volumeRampTimer = setInterval(() => {
-    const el = getVideoElement();
-    if (!el) {
-      if (volumeRampTimer) {
-        clearInterval(volumeRampTimer);
-        volumeRampTimer = null;
-      }
-      return;
-    }
-    step += 1;
-    const t = Math.min(1, step / steps);
-    el.volume = clamp01(start + delta * t);
-    if (t >= 1 && volumeRampTimer) {
-      clearInterval(volumeRampTimer);
-      volumeRampTimer = null;
-    }
-  }, 50);
-}
-
-/** Host: fades local playback volume when the duck state changes. */
-function applyDuckState(ducking: boolean, duckLevel: number): void {
-  const video = getVideoElement();
-  if (!video) return;
-  if (ducking) {
-    if (duckBaseVolume === null) duckBaseVolume = clamp01(video.volume);
-    rampVideoVolume(duckBaseVolume * clamp01(duckLevel));
-  } else {
-    const base = duckBaseVolume ?? clamp01(video.volume);
-    duckBaseVolume = null;
-    rampVideoVolume(base);
-  }
-}
-
-/** Listener: applies host_volume (when following) under the local ceiling. */
-function applyFollowVolume(): void {
-  const s = status;
-  if (
-    !config.followHostVolume ||
-    config.mode !== 'listener' ||
-    !s ||
-    typeof s.hostVolume !== 'number' ||
-    !Number.isFinite(s.hostVolume)
-  ) {
-    return;
-  }
-  const video = getVideoElement();
-  if (!video) return;
-  if (followBaseVolume === null) followBaseVolume = clamp01(video.volume);
-  const target = clamp01(followBaseVolume * clamp01(s.hostVolume));
-  if (
-    lastFollowTarget !== null &&
-    Math.abs(lastFollowTarget - target) < 0.005
-  ) {
-    return;
-  }
-  lastFollowTarget = target;
-  rampVideoVolume(target);
-}
-
-/** Stops following the host volume and restores the pre-follow ceiling. */
-function clearFollowVolume(): void {
-  const restore = followBaseVolume;
-  followBaseVolume = null;
-  lastFollowTarget = null;
-  if (restore !== null) rampVideoVolume(restore);
-}
-
-/** Invokes the backend duck toggle (button, shortcut, menu action). */
-function invokeToggleDuck(): void {
-  if (!ctx) return;
-  Promise.resolve(ctx.ipc.invoke(IPC.toggleDuck))
-    .then((raw: unknown) => {
-      const res = isRecord(raw) ? raw : null;
-      if (res && res.ok === false) {
-        showFeedback(String(res.error ?? 'Duck toggle failed.'));
-      }
-      renderStatus();
-    })
-    .catch((err: unknown) => {
-      showFeedback(
-        `Duck toggle failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    });
-}
-
-/** Parses an Electron-style accelerator such as "CommandOrControl+Shift+D". */
-function duckShortcutMatches(event: KeyboardEvent): boolean {
-  const raw = config.duckShortcut.trim();
-  if (!raw) return false;
-  const parts = raw
-    .split('+')
-    .map((part) => part.trim())
-    .filter(Boolean);
-  if (parts.length < 2) return false;
-  const keyPart = parts[parts.length - 1];
-  if (!keyPart) return false;
-  let needMod = false;
-  let needMeta = false;
-  let needCtrl = false;
-  let needShift = false;
-  let needAlt = false;
-  for (const part of parts.slice(0, -1)) {
-    switch (part.toLowerCase()) {
-      case 'commandorcontrol':
-      case 'cmdorctrl':
-        needMod = true;
-        break;
-      case 'command':
-      case 'cmd':
-      case 'meta':
-        needMeta = true;
-        break;
-      case 'control':
-      case 'ctrl':
-        needCtrl = true;
-        break;
-      case 'shift':
-        needShift = true;
-        break;
-      case 'alt':
-      case 'option':
-        needAlt = true;
-        break;
-    }
-  }
-  let modOk: boolean;
-  if (needMod) {
-    modOk = event.metaKey || event.ctrlKey;
-  } else if (needMeta) {
-    modOk = event.metaKey;
-  } else if (needCtrl) {
-    modOk = event.ctrlKey;
-  } else {
-    // No modifier requested: an exact match forbids extra modifiers.
-    modOk = !event.metaKey && !event.ctrlKey;
-  }
-  modOk = modOk && needShift === event.shiftKey && needAlt === event.altKey;
-  if (!modOk) return false;
-  const key = event.key;
-  if (keyPart.length === 1) {
-    return key.toUpperCase() === keyPart.toUpperCase();
-  }
-  if (keyPart.toLowerCase() === 'space') {
-    return key === ' ' || key === 'Space';
-  }
-  return key.toLowerCase() === keyPart.toLowerCase();
-}
+const uiQueue = createUiQueue({
+  getCtx: () => ctx,
+  getUi: () => ui,
+  showFeedback,
+  onPlay: queuePlayRemote,
+  onRemove: queueRemoveRemote,
+  onVote: queueVoteRemote,
+});
 
 // ---------------------------------------------------------------------------
 // Local snapshot + event reporting
@@ -676,7 +512,7 @@ function attachDomListeners(): void {
   const duckKey = (rawEvent: Event): void => {
     if (!(rawEvent instanceof KeyboardEvent)) return;
     const event = rawEvent;
-    if (!duckShortcutMatches(event)) return;
+    if (!uiControls.duckShortcutMatches(event)) return;
     const target = event.target;
     if (
       target instanceof HTMLInputElement ||
@@ -687,7 +523,7 @@ function attachDomListeners(): void {
       return;
     }
     event.preventDefault();
-    invokeToggleDuck();
+    uiControls.invokeToggleDuck();
   };
   document.addEventListener('keydown', duckKey, true);
   domListeners.push({ type: 'keydown', listener: duckKey });
@@ -1251,165 +1087,8 @@ function updateNowProgress(): void {
 }
 
 /** Listener: send the typed track (URL or video id) to the host via the backend. */
-/** Host: bulk-import a pasted tracklist into the Up-Next Queue (v2.0). */
-function bulkImportQueue(): void {
-  if (!ctx || !ui) return;
-  const lines = ui.bulkImportInput.value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  if (lines.length === 0) {
-    ui.bulkImportStatus.textContent = 'Paste at least one link or track.';
-    return;
-  }
-  const capped = lines.slice(0, BULK_IMPORT_MAX_LINES);
-  const truncated = lines.length > capped.length;
-  ui.bulkImportSend.disabled = true;
-  ui.bulkImportStatus.textContent = `Importing ${capped.length} track${capped.length === 1 ? '' : 's'}…`;
-  Promise.resolve(ctx.ipc.invoke(IPC.queueImportBulk, { lines: capped }))
-    .then((raw: unknown) => {
-      if (!ui) return;
-      const result = isRecord(raw) ? raw : null;
-      if (result && result.ok === true) {
-        const added = typeof result.added === 'number' ? result.added : 0;
-        const skipped = typeof result.skipped === 'number' ? result.skipped : 0;
-        let message = `Added ${added} track${added === 1 ? '' : 's'} to the queue.`;
-        if (skipped > 0) message += ` Skipped ${skipped} unmatched line${skipped === 1 ? '' : 's'}.`;
-        if (truncated) message += ` Only the first ${BULK_IMPORT_MAX_LINES} lines were used.`;
-        ui.bulkImportStatus.textContent = message;
-        showFeedback(message);
-        if (added > 0) ui.bulkImportInput.value = '';
-      } else {
-        const message =
-          typeof result?.error === 'string'
-            ? result.error
-            : 'Bulk import failed.';
-        ui.bulkImportStatus.textContent = message;
-        showFeedback(message);
-      }
-    })
-    .catch((err: unknown) => {
-      if (!ui) return;
-      const message = `Bulk import failed: ${err instanceof Error ? err.message : String(err)}`;
-      ui.bulkImportStatus.textContent = message;
-      showFeedback(message);
-    })
-    .finally(() => {
-      if (ui) ui.bulkImportSend.disabled = false;
-    });
-}
-
-/** True only for plain https:// YouTube/YT Music links we are willing to link to. */
-function isSafePlaylistUrl(value: string): boolean {
-  try {
-    const u = new URL(value);
-    if (u.protocol !== 'https:') return false;
-    const host = u.hostname.toLowerCase();
-    return host === 'music.youtube.com' || host === 'www.youtube.com';
-  } catch {
-    return false;
-  }
-}
-
-/** Host: import a YouTube/YT Music playlist URL into the Up-Next Queue (v2.3). */
-function importPlaylistFromUrl(): void {
-  if (!ctx || !ui) return;
-  const url = ui.playlistImportInput.value.trim();
-  if (!url) {
-    ui.playlistImportStatus.textContent = 'Paste a playlist link first.';
-    return;
-  }
-  const replace = ui.playlistImportReplace.checked;
-  // Playlist parsing + per-track metadata can take tens of seconds — show
-  // feedback and lock the button until it settles.
-  ui.playlistImportBtn.disabled = true;
-  ui.playlistImportStatus.textContent = 'Loading playlist…';
-  Promise.resolve(ctx.ipc.invoke(IPC.playlistImport, { url, replace }))
-    .then((raw: unknown) => {
-      if (!ui) return;
-      const result = isRecord(raw) ? raw : null;
-      if (result && result.ok === true) {
-        const added = typeof result.added === 'number' ? result.added : 0;
-        const total = typeof result.total === 'number' ? result.total : null;
-        const cleared = typeof result.cleared === 'number' ? result.cleared : 0;
-        const bits: string[] = [];
-        if (cleared > 0) {
-          bits.push(`cleared ${cleared} queued track${cleared === 1 ? '' : 's'}`);
-        }
-        bits.push(
-          total !== null && added < total
-            ? `queued ${added} of ${total} tracks`
-            : `imported ${added} track${added === 1 ? '' : 's'}`,
-        );
-        if (result.started === true) bits.push('started playing the first track');
-        const message = `Playlist: ${bits.join(', ')}.`;
-        ui.playlistImportStatus.textContent = message;
-        showFeedback(message);
-        ui.playlistImportInput.value = '';
-      } else {
-        const message =
-          typeof result?.error === 'string' ? result.error : 'Playlist import failed.';
-        ui.playlistImportStatus.textContent = message;
-        showFeedback(message);
-      }
-    })
-    .catch((err: unknown) => {
-      if (!ui) return;
-      const message = `Playlist import failed: ${err instanceof Error ? err.message : String(err)}`;
-      ui.playlistImportStatus.textContent = message;
-      showFeedback(message);
-    })
-    .finally(() => {
-      if (ui) ui.playlistImportBtn.disabled = false;
-    });
-}
-
-/** Host: clear the entire Up-Next Queue and its persisted host snapshot. */
-function clearQueueRemote(): void {
-  if (!ctx || !ui) return;
-  ui.clearQueueBtn.disabled = true;
-  Promise.resolve(ctx.ipc.invoke(IPC.clearQueue))
-    .then((raw: unknown) => {
-      if (!ui) return;
-      const result = isRecord(raw) ? raw : null;
-      if (result && result.ok === true) {
-        const removed = typeof result.removed === 'number' ? result.removed : 0;
-        showFeedback(
-          removed > 0
-            ? `Cleared ${removed} track${removed === 1 ? '' : 's'} from the queue.`
-            : 'Queue is already empty.',
-        );
-      } else {
-        const message =
-          typeof result?.error === 'string' ? result.error : 'Could not clear the queue.';
-        showFeedback(message);
-      }
-    })
-    .catch((err: unknown) => {
-      showFeedback(
-        `Could not clear the queue: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    })
-    .finally(() => {
-      if (ui) ui.clearQueueBtn.disabled = false;
-    });
-}
-
-/** Wipe the local session track history; the backend pushes fresh status. */
-function clearSessionHistory(): void {
-  if (!ctx) return;
-  Promise.resolve(ctx.ipc.invoke(IPC.sessionHistoryClear))
-    .then(() => {
-      showFeedback('Session history cleared.');
-    })
-    .catch((err: unknown) => {
-      showFeedback(
-        `Could not clear session history: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    });
-}
-
 function sendTrackSuggestion(): void {
+
   if (!ctx || !ui) return;
   const value = ui.suggestInput.value.trim();
   if (!value) return;
@@ -1621,112 +1300,6 @@ function renderSuggestions(s: EngineStatus | null): void {
   ui.suggestCard.style.display = showSuggestInput ? '' : 'none';
 }
 
-/**
- * Up-Next Queue card (v1.4), rendered in BOTH host and listener panels.
- * Shown when the queue is enabled (host toggle / relay allow_queue) or when
- * it already holds tracks. Hosts get Play Now + remove; listeners get a ▲
- * vote button whenever the host allows voting.
- */
-function renderQueue(s: EngineStatus | null): void {
-  if (!ui) return;
-  const queue = s?.queue ?? [];
-  const allowVote = s !== null && s.allowQueue === true;
-  const isHost = s !== null && s.mode === 'host';
-  // v2.3: host-only Clear Queue control, shown while the queue holds tracks.
-  ui.queueControls.style.display = isHost && queue.length > 0 ? '' : 'none';
-  const show = allowVote || queue.length > 0;
-  ui.queueCard.style.display = show ? '' : 'none';
-  if (!show) {
-    ui.queueList.innerHTML = '';
-    return;
-  }
-  if (queue.length === 0) {
-    ui.queueList.innerHTML =
-      '<div class=\"ss-queue-empty ss-hint\">No tracks queued yet — the top voted track plays next.</div>';
-    return;
-  }
-  ui.queueList.innerHTML = queue
-    .map((item) => {
-      const label =
-        item.title && item.title.length > 0 ? item.title : item.video_id;
-      const artistLabel =
-        item.artist && item.artist.length > 0
-          ? ` · ${escapeHtml(item.artist)}`
-          : '';
-      const byLabel =
-        item.added_by && item.added_by.length > 0 && item.added_by !== 'Listener'
-          ? `<span class="ss-queue-by" title="Added by ${escapeHtml(item.added_by)}">by ${escapeHtml(item.added_by)}</span>`
-          : '';
-      const thumbUrl = `https://i.ytimg.com/vi/${encodeURIComponent(item.video_id)}/default.jpg`;
-      const votesLabel = `▲ ${item.votes}`;
-      let btns: string;
-      if (isHost) {
-        btns =
-          `<button type="button" class="ss-button ss-small ss-queue-play" data-id="${escapeHtml(item.id)}" title="Load and play this track now">▶ Play Now</button>` +
-          `<button type="button" class="ss-button ss-small ss-queue-remove" data-id="${escapeHtml(item.id)}" title="Remove from queue" aria-label="Remove from queue">✕</button>`;
-      } else if (allowVote) {
-        btns = `<button type="button" class="ss-button ss-small ss-queue-vote" data-id="${escapeHtml(item.id)}" title="Upvote this track (tap again to undo)" aria-label="Upvote">${votesLabel}</button>`;
-      } else {
-        btns = `<span class="ss-queue-votes" title="Voting is turned off by the host">${votesLabel}</span>`;
-      }
-      return (
-        '<div class="ss-queue-row">' +
-        `<img class="ss-queue-thumb" src="${thumbUrl}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
-        '<div class="ss-queue-body">' +
-        `<div class="ss-queue-title" title="${escapeHtml(label)}">${escapeHtml(label)}${artistLabel}</div>` +
-        '<div class="ss-queue-foot">' +
-        byLabel +
-        `<div class="ss-queue-btns">${btns}</div>` +
-        '</div>' +
-        '</div>' +
-        '</div>'
-      );
-    })
-    .join('');
-  for (const button of Array.from(
-    ui.queueList.querySelectorAll<HTMLButtonElement>('button[data-id]'),
-  )) {
-    button.addEventListener('click', () => {
-      const id = button.dataset.id;
-      if (!id) return;
-      if (button.classList.contains('ss-queue-play')) queuePlayRemote(id);
-      else if (button.classList.contains('ss-queue-remove')) {
-        queueRemoveRemote(id);
-      } else if (button.classList.contains('ss-queue-vote')) {
-        queueVoteRemote(id);
-      }
-    });
-  }
-}
-
-/**
- * v2.3: "Played this session" — collapsible list of tracks played since
- * StreamSync started, newest first. Built with safe DOM APIs only.
- */
-function renderSessionHistory(s: EngineStatus | null): void {
-  if (!ui) return;
-  const entries = [...(s?.sessionHistory ?? [])].sort((a, b) => b.at - a.at);
-  ui.sessionHistoryCard.style.display = '';
-  ui.sessionHistoryCount.textContent =
-    entries.length > 0
-      ? `${entries.length} track${entries.length === 1 ? '' : 's'}`
-      : '';
-  ui.sessionHistoryEmpty.style.display = entries.length === 0 ? '' : 'none';
-  ui.sessionHistoryList.textContent = '';
-  for (const entry of entries) {
-    const title =
-      entry.title && entry.title.length > 0 ? entry.title : entry.videoId;
-    const row = document.createElement('div');
-    row.className = 'ss-session-history-row';
-    row.textContent =
-      entry.artist && entry.artist.length > 0
-        ? `${entry.artist} — ${title}`
-        : title;
-    row.title = row.textContent;
-    ui.sessionHistoryList.appendChild(row);
-  }
-}
-
 function renderNowPlaying(s: EngineStatus | null): void {
   if (!ui) return;
   const live = s !== null && s.running && s.mode !== 'off';
@@ -1841,7 +1414,7 @@ function renderStatus(): void {
     ui.duckBadge.style.display = 'none';
     renderNowPlaying(null);
     renderSuggestions(null);
-    renderQueue(null);
+    uiQueue.renderQueue(null);
     return;
   }
   const stateLabel = s.running ? 'running' : 'stopped';
@@ -1928,11 +1501,11 @@ function renderStatus(): void {
       : '';
   ui.duckBadge.style.display =
     ducking && config.mode === 'listener' ? '' : 'none';
-  applyFollowVolume();
+  uiControls.applyFollowVolume();
   renderNowPlaying(s);
   renderSuggestions(s);
-  renderQueue(s);
-  renderSessionHistory(s);
+  uiQueue.renderQueue(s);
+  uiQueue.renderSessionHistory(s);
 }
 
 function renderDirectory(): void {
@@ -2968,22 +2541,22 @@ function createPanel(): void {
     if (!open) ui.bulkImportInput.focus();
   });
   ui.bulkImportSend.addEventListener('click', () => {
-    bulkImportQueue();
+    uiQueue.bulkImportQueue();
   });
   ui.playlistImportBtn.addEventListener('click', () => {
-    importPlaylistFromUrl();
+    uiQueue.importPlaylistFromUrl();
   });
   ui.playlistImportInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      importPlaylistFromUrl();
+      uiQueue.importPlaylistFromUrl();
     }
   });
   ui.clearQueueBtn.addEventListener('click', () => {
-    clearQueueRemote();
+    uiQueue.clearQueueRemote();
   });
   ui.sessionHistoryClear.addEventListener('click', () => {
-    clearSessionHistory();
+    uiQueue.clearSessionHistory();
   });
   ui.syncHostVolume.addEventListener('change', () => {
     updateConfig({ syncHostVolume: ui?.syncHostVolume.checked ?? false });
@@ -2999,20 +2572,15 @@ function createPanel(): void {
     updateConfig({ globalDuckShortcut: ui?.globalDuckShortcut.checked ?? false });
   });
   ui.duckToggle.addEventListener('click', () => {
-    invokeToggleDuck();
+    uiControls.invokeToggleDuck();
   });
   ui.followHostVolume.addEventListener('change', () => {
     const enabled = ui?.followHostVolume.checked ?? false;
     updateConfig({ followHostVolume: enabled });
     if (enabled) {
-      const video = getVideoElement();
-      if (video && followBaseVolume === null) {
-        followBaseVolume = clamp01(video.volume);
-      }
-      lastFollowTarget = null;
-      applyFollowVolume();
+      uiControls.enableFollowHostVolume();
     } else {
-      clearFollowVolume();
+      uiControls.clearFollowVolume();
     }
   });
   ui.suggestSend.addEventListener('click', () => {
@@ -3285,13 +2853,7 @@ async function startRenderer(
   directoryLoading = false;
   directoryError = null;
   // v1.5: reset duck/follow volume state for the new session.
-  duckBaseVolume = null;
-  followBaseVolume = null;
-  lastFollowTarget = null;
-  if (volumeRampTimer) {
-    clearInterval(volumeRampTimer);
-    volumeRampTimer = null;
-  }
+  uiControls.resetVolumeState();
 
   attachDomListeners();
   createPanel();
@@ -3316,7 +2878,7 @@ async function startRenderer(
       joinRandomRoom().catch(() => {});
     } else if (section === 'duck') {
       // Menu action: toggle audio ducking through the backend engine.
-      invokeToggleDuck();
+      uiControls.invokeToggleDuck();
     }
   });
   context.ipc.on(IPC.reaction, (raw: unknown) => {
@@ -3329,7 +2891,7 @@ async function startRenderer(
       typeof raw.duckLevel === 'number' && Number.isFinite(raw.duckLevel)
         ? raw.duckLevel
         : config.duckLevel;
-    applyDuckState(ducking, level);
+    uiControls.applyDuckState(ducking, level);
   });
 
   try {
@@ -3373,13 +2935,7 @@ function stopRenderer(context: RendererContext<StreamSyncConfig>): void {
   ]) {
     context.ipc.removeAllListeners(channel);
   }
-  if (volumeRampTimer) {
-    clearInterval(volumeRampTimer);
-    volumeRampTimer = null;
-  }
-  duckBaseVolume = null;
-  followBaseVolume = null;
-  lastFollowTarget = null;
+  uiControls.resetVolumeState();
   if (rateAdjusted) {
     setPlaybackRate(1);
     rateAdjusted = false;
@@ -3437,12 +2993,10 @@ function onConfigChange(newConfig: StreamSyncConfig): void {
   const wasOff = config.mode === 'off';
   config = normalizeConfig(newConfig);
   // Leaving listener mode or disabling follow must not leave the volume
-  // stuck at a ducked/scaled value.
-  if (
-    (!config.followHostVolume || config.mode !== 'listener') &&
-    followBaseVolume !== null
-  ) {
-    clearFollowVolume();
+  // stuck at a ducked/scaled value. (clearFollowVolume is a no-op when no
+  // follow ceiling was captured.)
+  if (!config.followHostVolume || config.mode !== 'listener') {
+    uiControls.clearFollowVolume();
   }
   syncConfigUI();
   renderStatus();
