@@ -26,6 +26,8 @@ import { deflateRawSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = join(ROOT, 'extension');
+const SHARED_DIR = join(ROOT, 'shared');
+const WEB_DIR = join(ROOT, 'web');
 const DIST_DIR = join(ROOT, 'dist-firefox');
 const RELEASES_DIR = join(ROOT, 'dist-releases');
 
@@ -170,6 +172,16 @@ function ensureGitignored(repoRoot, entry) {
 
 /* ---------- main ---------- */
 
+/* ---------- shared classic-script modules ---------- */
+
+/** Copy shared/*.js (host-key guard, supporter pass) into a target directory. */
+function copySharedScripts(destDir) {
+  mkdirSync(destDir, { recursive: true });
+  for (const name of readdirSync(SHARED_DIR)) {
+    if (name.endsWith('.js')) cpSync(join(SHARED_DIR, name), join(destDir, name));
+  }
+}
+
 function main() {
   const sourceManifest = JSON.parse(readFileSync(join(SRC_DIR, 'manifest.json'), 'utf8'));
   if (typeof sourceManifest.version !== 'string' || !sourceManifest.version) {
@@ -181,6 +193,11 @@ function main() {
   rmSync(DIST_DIR, { recursive: true, force: true });
   mkdirSync(DIST_DIR, { recursive: true });
   cpSync(SRC_DIR, DIST_DIR, { recursive: true });
+
+  // Shared JS ships inside the extension (dist/shared/) and stays mirrored in
+  // web/shared/ so wrangler (which serves ./web) always has current copies.
+  copySharedScripts(join(DIST_DIR, 'shared'));
+  copySharedScripts(join(WEB_DIR, 'shared'));
 
   validateFirefoxManifest(sourceManifest, DIST_DIR);
 

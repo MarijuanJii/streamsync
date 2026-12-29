@@ -2408,6 +2408,18 @@ async function boot() {
   renderTagChips();
   loadDirectory();
 
+  // Host-key guard (shared/host-key-guard.js): the web app never writes a
+  // master secret itself, but one may exist in localStorage from an older
+  // build or manual import — surface it with Copy/Backup when present.
+  const keyGuard = globalThis.StreamSyncHostKeyGuard;
+  const keySlot = document.getElementById("key-guard-slot");
+  if (keyGuard && keySlot) {
+    const note = document.createElement("p");
+    note.className = "hint";
+    await keyGuard.mount(keySlot, (msg) => { note.textContent = msg; });
+    if (keySlot.style.display !== "none") keySlot.appendChild(note);
+  }
+
   // v2.0: restore the Focus Mode preference.
   try {
     if (localStorage.getItem(FOCUS_MODE_KEY) === "1") applyFocusMode(true);

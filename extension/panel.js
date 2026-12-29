@@ -221,7 +221,11 @@ async function applyConnection() {
   const patch = { mode: activeMode(), room };
   if (relay) patch.relayOrigin = relay;
   if (activeMode() === 'host' && secretEl.value.trim()) {
-    patch.masterSecret = secretEl.value.trim();
+    // Host-key guard: never silently replace an already-saved master key.
+    const incoming = secretEl.value.trim();
+    const guard = globalThis.StreamSyncHostKeyGuard;
+    if (guard && !(await guard.confirmBeforeOverwrite(incoming))) return;
+    patch.masterSecret = incoming;
   }
   const res = await send('streamsync:configure', { patch });
   if (res && res.error) {
@@ -238,6 +242,7 @@ async function applyConnection() {
     secretEl.value = '';
   }
   flashStatus($('status-line'), 'Saved.');
+  await refreshKeyGuard();
   await refresh();
 }
 
@@ -247,6 +252,13 @@ async function generateSecret() {
     const el = $('secret-input');
     el.value = res.secret;
     lastEditAt.set(el, Date.now());
+    // Host-key guard: a generated key must not overwrite a saved one without
+    // explicit confirmation — otherwise show it but keep the saved key.
+    const guard = globalThis.StreamSyncHostKeyGuard;
+    if (guard && !(await guard.confirmBeforeOverwrite(res.secret))) {
+      flashStatus($('status-line'), 'Generated, but NOT saved — existing master key kept.', true);
+      return;
+    }
     // Persist right away so a misclick doesn't lose it.
     await send('streamsync:setSetting', { key: 'masterSecret', value: res.secret });
     const errEl = $('error-line');
@@ -255,7 +267,16 @@ async function generateSecret() {
       errEl.style.color = 'var(--accent, #7c6cff)';
       errEl.classList.remove('hidden');
     }
+    await refreshKeyGuard();
   }
+}
+
+/* ---------- host-key guard wiring (shared/host-key-guard.js) ---------- */
+
+async function refreshKeyGuard() {
+  const guard = globalThis.StreamSyncHostKeyGuard;
+  if (!guard) return;
+  await guard.mount($('key-guard-slot'), (msg, isError) => flashStatus($('status-line'), msg, Boolean(isError)));
 }
 
 let relayValidateTimer = null;
@@ -2003,6 +2024,7 @@ function init() {
   renderReactions();
   bindSetupOverlay();
   bindCustomTooltips();
+  refreshKeyGuard(); // "Master Key Saved" card + Copy/Backup (no-op if absent)
   if ($('relay-input') && !$('relay-input').value) $('relay-input').value = DEFAULT_RELAY_ORIGIN;
   if ($('dir-relay-input') && !$('dir-relay-input').value) $('dir-relay-input').value = DEFAULT_RELAY_ORIGIN;
 

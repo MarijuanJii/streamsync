@@ -25,6 +25,8 @@ import { deflateRawSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = join(ROOT, 'extension');
+const SHARED_DIR = join(ROOT, 'shared');
+const WEB_DIR = join(ROOT, 'web');
 const DIST_DIR = join(ROOT, 'dist-chromium');
 const RELEASES_DIR = join(ROOT, 'dist-releases');
 const VERSION = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8')).version;
@@ -203,6 +205,16 @@ function ensureGitignored(repoRoot, entry) {
   return true;
 }
 
+/* ---------- shared classic-script modules ---------- */
+
+/** Copy shared/*.js (host-key guard, supporter pass) into a target directory. */
+function copySharedScripts(destDir) {
+  mkdirSync(destDir, { recursive: true });
+  for (const name of readdirSync(SHARED_DIR)) {
+    if (name.endsWith('.js')) cpSync(join(SHARED_DIR, name), join(destDir, name));
+  }
+}
+
 /* ---------- main ---------- */
 
 function main() {
@@ -213,6 +225,11 @@ function main() {
   rmSync(DIST_DIR, { recursive: true, force: true });
   mkdirSync(DIST_DIR, { recursive: true });
   cpSync(SRC_DIR, DIST_DIR, { recursive: true });
+
+  // Shared JS ships inside the extension (dist/shared/) and stays mirrored in
+  // web/shared/ so wrangler (which serves ./web) always has current copies.
+  copySharedScripts(join(DIST_DIR, 'shared'));
+  copySharedScripts(join(WEB_DIR, 'shared'));
 
   // 2. Overwrite the copied manifest with the transformed Chromium one.
   writeFileSync(join(DIST_DIR, 'manifest.json'), `${JSON.stringify(chromiumManifest, null, 2)}\n`);
