@@ -49,6 +49,7 @@ import {
   type RoomStatus,
   type SuggestionForward,
 } from "../../shared/protocol";
+import { verifySupporterPass } from "../../shared/supporter-pass.js";
 
 const LIVE_TTL_MS = 60_000; // wipe live state 60s after last heartbeat
 const UNUSED_CLAIM_TTL_MS = 24 * 60 * 60 * 1_000;
@@ -109,6 +110,8 @@ export interface Env {
   ROOMS: DurableObjectNamespaceLike;
   DIRECTORY: DurableObjectNamespaceLike;
   RELAY_TIER?: string;
+  /** Comma-separated supporter-pass jti values to reject (revocation list). */
+  SUPPORTER_REVOKED?: string;
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -216,6 +219,52 @@ interface RoomSocketAttachment {
   last_queue_vote_at?: number;
   /** Queue item ids this socket has upvoted (toggles +1/−1 per id). */
   voted?: string[];
+  /** Set when the socket connected with a valid ?pass= supporter token. */
+  supporter?: { jti: string; label: string };
+}
+
+/** Max concurrent room sockets per supporter pass jti (dead-man's-switch tier). */
+const SUPPORTER_MAX_CONNECTIONS = 5;
+const SUPPORTER_SLOT_TTL_MS = 30 * 60 * 1_000; // prune stale slot entries after 30 min idle
+/** Best-effort per-isolate counter; close/error handlers decrement it. */
+const supporterSlots = new Map<string, { n: number; at: number }>();
+
+function pruneSupporterSlots(): void {
+  const cutoff = Date.now() - SUPPORTER_SLOT_TTL_MS;
+  for (const [jti, slot] of supporterSlots) if (slot.at < cutoff) supporterSlots.delete(jti);
+}
+
+/** Try to reserve one of the 5 concurrent slots for this jti. */
+function acquireSupporterSlot(jti: string): boolean {
+  pruneSupporterSlots();
+  const slot = supporterSlots.get(jti);
+  if (!slot) {
+    supporterSlots.set(jti, { n: 1, at: Date.now() });
+    return true;
+  }
+  if (slot.n >= SUPPORTER_MAX_CONNECTIONS) {
+    slot.at = Date.now();
+    return false;
+  }
+  slot.n += 1;
+  slot.at = Date.now();
+  return true;
+}
+
+/** Release a supporter slot (no-op when the counter is already gone). */
+function releaseSupporterSlot(jti: string): void {
+  const slot = supporterSlots.get(jti);
+  if (!slot) return;
+  slot.n -= 1;
+  slot.at = Date.now();
+  if (slot.n <= 0) supporterSlots.delete(jti);
+}
+
+function revokedSupporterIds(env: Env): string[] {
+  return String(env.SUPPORTER_REVOKED ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 function randomSuggestionId(): string {
@@ -1092,9 +1141,22 @@ export class RoomDurableObject {
     return jsonResponse(this.idlePacket(room, origin, row?.seq ?? 0));
   }
 
-  private handleWebSocket(request: Request, room: string): Response {
+  private async handleWebSocket(request: Request, room: string): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return jsonResponse({ error: "websocket_upgrade_required" }, 426);
+    }
+    // Portable supporter pass: ?pass=ss_sup_<payload>.<sig> is verified here; a bad
+    // token is rejected before the socket is accepted, and valid ones get at most
+    // SUPPORTER_MAX_CONNECTIONS concurrent sockets per jti.
+    const passToken = new URL(request.url).searchParams.get("pass");
+    let supporter: { jti: string; label: string } | null = null;
+    if (passToken) {
+      const result = await verifySupporterPass(passToken, { revokedIds: revokedSupporterIds(this.env) });
+      if (!result.ok) return jsonResponse({ error: `invalid_supporter_pass:${result.reason}` }, 401);
+      supporter = { jti: result.payload.jti, label: result.payload.label };
+      if (!acquireSupporterSlot(supporter.jti)) {
+        return jsonResponse({ error: "supporter_connection_limit" }, 429);
+      }
     }
     const pair = new WebSocketPair();
     const server = pair[1] as unknown as WebSocketLike;
@@ -1110,6 +1172,7 @@ export class RoomDurableObject {
       last_queue_vote_at: 0,
       voted: [],
     };
+    if (supporter) attachment.supporter = supporter;
     server.serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: pair[0] } as unknown as ResponseInit);
   }
@@ -1735,6 +1798,7 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
   }
 
   webSocketClose(ws: WebSocketLike): void {
+    this.releaseSupporterSlotIfAttached(ws);
     // v1.9: if this was the last authenticated host socket, start the
     // disconnect grace window (best-effort; expiry is re-checked on alarm).
     void this.handleHostDisconnect(ws).catch(() => {
@@ -1743,10 +1807,17 @@ private handleSuggest(ws: WebSocketLike, videoId: unknown, title: unknown, sende
   }
 
   webSocketError(ws: WebSocketLike): void {
+    this.releaseSupporterSlotIfAttached(ws);
     // Socket will be closed by the runtime; treat like a close for grace purposes.
     void this.handleHostDisconnect(ws).catch(() => {
       // Grace scheduling failed — the 60s live TTL still prunes the room.
     });
+  }
+
+  /** Give back one of the pass's concurrent-connection slots when the socket dies. */
+  private releaseSupporterSlotIfAttached(ws: WebSocketLike): void {
+    const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    if (att?.supporter?.jti) releaseSupporterSlot(att.supporter.jti);
   }
 }
 
@@ -2126,6 +2197,8 @@ export default {
     }
     const url = new URL(request.url);
     if (url.pathname === "/healthz") return jsonResponse({ ok: true, tier: tierOf(env) });
+    // Dead-man's-switch probe target for clients (see shared/supporter-pass.js).
+    if (url.pathname === "/probe") return jsonResponse({ ok: true, relay: RELAY_VERSION, tier: tierOf(env) });
 
     if (url.pathname === "/directory.json") {
       if (request.method !== "GET") return jsonResponse({ error: "method_not_allowed" }, 405);

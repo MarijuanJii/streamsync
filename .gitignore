@@ -7,3 +7,4 @@ node_modules/
 dist-releases/
 dist-chromium/
 dist-firefox/
+scripts/.supporter-pass-private.key

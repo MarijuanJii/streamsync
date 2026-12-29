@@ -150,11 +150,42 @@ function stateJsonUrl(origin, room) {
   return origin + "/rooms/" + encodeURIComponent(room) + "/state.json";
 }
 
+/* ------------------------------------------------- supporter pass (v2.5) */
+
+const SUPPORTER_PASS_KEY = "streamsync-supporter-pass";
+
+/** Stored portable supporter pass (ss_sup_...) or "" when none is saved. */
+function getStoredSupporterPass() {
+  try { return localStorage.getItem(SUPPORTER_PASS_KEY) || ""; } catch { return ""; }
+}
+
+function storeSupporterPass(token) {
+  try { localStorage.setItem(SUPPORTER_PASS_KEY, token); } catch { /* private mode */ }
+}
+
+/**
+ * Dead-man's-switch relay selection: probe the preferred origin (GET /probe,
+ * hard 2.5s timeout) and fail over to the Cloudflare community relay when it is
+ * unreachable. Results are cached 5 minutes inside shared/supporter-pass.js.
+ * Probing is skipped when primary === fallback (nothing to fail over to).
+ */
+async function resolveRelayOrigin(preferred) {
+  const api = globalThis.StreamSyncSupporterPass;
+  if (!api || !preferred || preferred === DEFAULT_RELAY_ORIGIN) return preferred;
+  try {
+    return await api.probePrimaryWithFallback(preferred, DEFAULT_RELAY_ORIGIN, 2500);
+  } catch {
+    return preferred; // probe module failed: keep the user's choice
+  }
+}
+
 function roomWsUrl(origin, room) {
   const u = new URL(origin);
   u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
   u.pathname = "/rooms/" + encodeURIComponent(room) + "/ws";
   u.search = "";
+  const pass = getStoredSupporterPass();
+  if (pass) u.searchParams.set("pass", pass); // relay verifies Ed25519 signature + expiry
   return u.toString();
 }
 
@@ -1881,7 +1912,7 @@ function showJoinError(message) {
   }
 }
 
-el.joinForm.addEventListener("submit", (e) => {
+el.joinForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const room = el.roomInput.value.trim().toLowerCase();
   if (!ROOM_ID_RE.test(room)) {
@@ -1899,7 +1930,8 @@ el.joinForm.addEventListener("submit", (e) => {
     origin = validated;
   }
   showJoinError(null);
-  enterRoom(room, origin);
+  setConn("connecting", "Checking relay…");
+  enterRoom(room, await resolveRelayOrigin(origin)); // dead-man's-switch probe (2.5s, cached 5 min)
 });
 
 el.btnLeave.addEventListener("click", leaveRoom);
@@ -2432,6 +2464,14 @@ async function boot() {
   const roomParam = rawRoom.trim().toLowerCase();
   const relayParam = params.get("relay");
 
+  // v2.5: a shared supporter-pass link (?pass=ss_sup_...) is stored locally and
+  // attached to every future room WebSocket as ?pass= (the relay re-verifies it).
+  const passParam = params.get("pass");
+  if (passParam) {
+    const api = globalThis.StreamSyncSupporterPass;
+    if (api && api.parseSupporterPass(passParam)) storeSupporterPass(passParam.trim());
+  }
+
   if (roomParam) {
     if (!ROOM_ID_RE.test(roomParam)) {
       showJoinError("That room ID isn't valid — check the link and try again.");
@@ -2442,7 +2482,7 @@ async function boot() {
         if (validated) origin = validated;
         else showJoinError("Ignored an invalid ?relay= value; using the default relay.");
       }
-      enterRoom(roomParam, origin);
+      enterRoom(roomParam, await resolveRelayOrigin(origin)); // dead-man's-switch probe before connecting
     }
   }
 
