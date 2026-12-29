@@ -12,6 +12,21 @@ import { createBackend } from '@/utils';
 
 import { takePendingInviteUrls } from './invite-buffer';
 import {
+  deriveHostKeys,
+  ensureMasterSecret,
+  validateHostMasterSecret,
+} from './auth-keys';
+import { QueueManager } from './queue-manager';
+import {
+  QUOTA_ERROR,
+  errorMessage,
+  fetchBestEffort,
+  fetchWithTimeout,
+  formatResponseError,
+  isRecord,
+  retryAfterMs,
+} from './relay-client';
+import {
   deriveDirectoryKey,
   deriveRelayKey,
   isPlatformDailyLimit429,
@@ -37,6 +52,7 @@ import {
   IPC,
   PLUGIN_VERSION,
   STREAM_MODE_OFFSET_S,
+  WS_OPEN,
   buildInviteLink,
   defaultConfig,
   normalizeConfig,
@@ -76,7 +92,6 @@ const WS_RETRY_MS = 15_000;
 const REMOTE_GUARD_MS = 300;
 const REMOTE_ACK_TIMEOUT_MS = 1_500;
 const SNAPSHOT_TIMEOUT_MS = 700;
-const WS_OPEN = 1;
 /** Host keeps at most this many pending listener suggestions (oldest dropped). */
 const MAX_PENDING_SUGGESTIONS = 10;
 /** Overall deadline for suggestTrack's optional oembed/watch metadata lookup. */
@@ -84,10 +99,6 @@ const SUGGEST_META_TIMEOUT_MS = 6_000;
 /** v2.3: session history — max remembered tracks (newest first) + per-video debounce. */
 const SESSION_HISTORY_CAP = 100;
 const SESSION_TRACK_DEBOUNCE_MS = 4_000;
-/** Post-add verification window: confirm a queue_add landed in the relay queue. */
-const HOST_TRACK_VERIFY_MS = 1_500;
-/** Minimum spacing between two queue_add dispatches (burst protection). */
-const QUEUE_ADD_MIN_SPACING_MS = 50;
 /** How long idle publishes stay suppressed around bulk queue operations (imports,
  * restore, clear). The relay wipes room_queue on any idle publish, so an idle
  * broadcast mid-import would destroy the queue we are building. */
@@ -109,14 +120,6 @@ const REACTION_MIN_INTERVAL_MS = 1_500;
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -582,103 +585,6 @@ async function fetchOembedMeta(
 }
 
 /** Formats an already-read error body into a short ` (detail)` suffix. */
-function formatResponseError(text: string): string {
-  if (!text) return '';
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (isRecord(parsed) && typeof parsed.error === 'string') {
-      return ` (${parsed.error})`;
-    }
-  } catch {
-    // Not JSON; include a short text snippet.
-  }
-  const trimmed = text.trim();
-  return trimmed.length > 0 ? ` (${trimmed.slice(0, 120)})` : '';
-}
-
-/** Shown when the default community relay's Cloudflare Free quota is spent. */
-const QUOTA_ERROR =
-  'Community relay hit its daily free limit (resets 00:00 UTC). ' +
-  'Switch Relay origin in Settings or deploy your own free relay (see Setup Guide).';
-
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number,
-  controllers: Set<AbortController>,
-): Promise<Response> {
-  const controller = new AbortController();
-  let released = false;
-  // Release on the deadline path too, so an aborted request does not keep its
-  // controller tracked in the set until engine stop.
-  const timer = setTimeout(() => {
-    controller.abort();
-    released = true;
-    controllers.delete(controller);
-  }, timeoutMs);
-  controllers.add(controller);
-  const release = (): void => {
-    if (released) return;
-    released = true;
-    clearTimeout(timer);
-    controllers.delete(controller);
-  };
-  try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
-    if (!res.body) {
-      release();
-      return res;
-    }
-    // Keep the abort timer armed until response bodies finish reading so a
-    // stalled body cannot hang callers (json/text/error text) indefinitely.
-    const keepAlive =
-      <T>(read: () => Promise<T>): (() => Promise<T>) =>
-      async () => {
-        try {
-          return await read();
-        } finally {
-          release();
-        }
-      };
-    res.json = keepAlive(res.json.bind(res));
-    res.text = keepAlive(res.text.bind(res));
-    return res;
-  } catch (err) {
-    release();
-    throw err;
-  }
-}
-
-/** Parses a Retry-After header (delta-seconds or HTTP-date), clamped to 10min. */
-function retryAfterMs(res: Response): number {
-  const header = res.headers.get('retry-after') ?? '';
-  const seconds = Number.parseInt(header.trim(), 10);
-  if (Number.isFinite(seconds) && seconds > 0) {
-    return Math.min(seconds, 600) * 1_000;
-  }
-  const when = Date.parse(header);
-  if (Number.isFinite(when)) {
-    return Math.min(Math.max(when - Date.now(), 1_000), 600_000);
-  }
-  return 30_000;
-}
-
-/** Fire-and-forget fetch with its own timeout for shutdown-time best effort. */
-async function fetchBestEffort(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number,
-): Promise<void> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
-    res.body?.cancel().catch(() => undefined);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function sanitizeSnapshot(raw: unknown): PlayerSnapshot | null {
   if (!isRecord(raw)) return null;
   const videoId =
@@ -850,14 +756,15 @@ async function fetchDirectoryFromOrigin(
 
 class SyncEngine {
   private readonly ctx: BackendContext<StreamSyncConfig>;
-  private readonly config: StreamSyncConfig;
-  private readonly controllers = new Set<AbortController>();
+  // QueueHost-facing state (read/written by QueueManager): intentionally public.
+  readonly config: StreamSyncConfig;
+  readonly controllers = new Set<AbortController>();
 
-  private epoch = 0;
-  private running = false;
-  private mode: StreamSyncMode;
-  private room = '';
-  private relayOrigin = '';
+  epoch = 0;
+  running = false;
+  mode: StreamSyncMode;
+  room = '';
+  relayOrigin = '';
   private directoryOrigin = '';
 
   private connected = false;
@@ -898,9 +805,9 @@ class SyncEngine {
   private rate = 1;
 
   // Host state
-  private relayKey: string | null = null;
+  relayKey: string | null = null;
   private directoryKeyPromise: Promise<string> | null = null;
-  private claimed = false;
+  claimed = false;
   private hasPublished = false;
   private directoryListed = false;
   private hostPublishChain: Promise<void> = Promise.resolve();
@@ -910,20 +817,20 @@ class SyncEngine {
   private hostKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private hostSeekTimer: ReturnType<typeof setTimeout> | null = null;
   /** Host's own room socket: receives listener track suggestions. */
-  private hostWs: WebSocket | null = null;
+  hostWs: WebSocket | null = null;
   private hostWsRetryTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending listener suggestions (host mode only, oldest first). */
   private suggestions: TrackSuggestion[] = [];
   /** Latest room packet seen in host mode (queue visibility + auto-play). */
-  private hostPacket: RoomStatePacket | null = null;
+  hostPacket: RoomStatePacket | null = null;
   /** Guards against re-triggering auto-play while a queued track is loading. */
-  private autoPlayBusy = false;
+  autoPlayBusy = false;
   /** v2.3: bulk queue operations suppress idle publishes + snapshot clobbering. */
   private queueImportBusyUntil = 0;
   private suppressHostQueueSnapshot = false;
   private lastHostQueueSig = '';
-  /** Timestamp of the last queue_add dispatch (>=50ms pacing, see sendQueueAdd). */
-  private lastQueueSendAt = 0;
+  /** Timestamp of the last queue_add dispatch (>=50ms pacing, see QueueManager). */
+  lastQueueSendAt = 0;
   /** v2.3: active playlist badge (empty strings = none). Always published as strings. */
   private activePlaylistTitle = '';
   private activePlaylistUrl = '';
@@ -970,7 +877,11 @@ class SyncEngine {
     this.ctx = ctx;
     this.config = config;
     this.mode = config.mode;
+    this.queueManager = new QueueManager(this);
   }
+
+  /** Up-Next Queue lifecycle (auto-play, paced adds, removes). */
+  private readonly queueManager: QueueManager;
 
   start(): void {
     const epoch = ++this.epoch;
@@ -1489,7 +1400,7 @@ class SyncEngine {
     return true;
   }
 
-  private emitStatus(force = false): void {
+  emitStatus(force = false): void {
     const now = Date.now();
     if (!force && now - this.lastStatusSentAt < 100) {
       if (!this.statusTimer) {
@@ -1508,7 +1419,7 @@ class SyncEngine {
     }
   }
 
-  private requestSnapshot(
+  requestSnapshot(
     timeoutMs = SNAPSHOT_TIMEOUT_MS,
   ): Promise<PlayerSnapshot | null> {
     if (!this.running) return Promise.resolve(this.snapshot);
@@ -1645,7 +1556,7 @@ class SyncEngine {
     }
   }
 
-  private dispatchRemote(
+  dispatchRemote(
     actions: RemoteAction[],
     epoch: number,
   ): Promise<void> {
@@ -1865,250 +1776,26 @@ class SyncEngine {
     this.enqueueHostPublish('keepalive');
   }
 
-  /**
-   * Auto-play the top of the Up-Next Queue when the host's current track ends
-   * (v1.4). There is no explicit ENDED event, so the end is inferred from the
-   * snapshot: paused at (or within ~1.5s of) the end of a loaded track. The
-   * played item is then removed from the relay queue over the host socket.
-   */
+  // ---------------------------------------------------------------------
+  // Up-Next Queue lifecycle lives in QueueManager (queue-manager.ts); these
+  // thin delegates keep existing call sites unchanged.
+  // ---------------------------------------------------------------------
+
   private maybeAutoPlayQueue(snapshot: PlayerSnapshot | null): void {
-    if (!this.running || this.mode !== 'host' || !this.claimed) return;
-    if (!this.config.autoPlayQueue || this.autoPlayBusy) return;
-    if (!snapshot || !snapshot.videoId || snapshot.isAd) return;
-    // Track ended. Two independent signals, either is sufficient:
-    // 1. A fresh `ended` flag from the renderer (set on 'ended', or when a
-    //    radio-advance swap is detected). Fresh = within 10s of the snapshot.
-    // 2. Fallback: a paused snapshot at (or within ~1.5s of) the end of a
-    //    loaded track — the element freezes on 'ended', so a finished track
-    //    shows paused there.
-    const endedFresh =
-      Boolean(snapshot.ended) &&
-      Number.isFinite(snapshot.at) &&
-      Date.now() - snapshot.at < 10_000;
-    if (!endedFresh) {
-      const duration = snapshot.duration;
-      if (duration === null || !Number.isFinite(duration) || duration <= 0) return;
-      if (!snapshot.paused || snapshot.currentTime < duration - 1.5) return;
-    }
-    const top: QueueItem | undefined = (this.hostPacket?.queue ?? [])[0];
-    if (!top || !isValidVideoId(top.video_id)) return;
-    if (top.video_id === snapshot.videoId) {
-      // The finished track is still queued on top: drop it and let the next
-      // event/keepalive pick the following item.
-      this.sendQueueRemove(top.id);
-      return;
-    }
-    this.autoPlayBusy = true;
-    const ep = this.epoch;
-    const videoId = top.video_id;
-    this.dispatchRemote(
-      [
-        { type: 'load', videoId, startSeconds: 0 },
-        { type: 'rate', rate: 1 },
-        { type: 'play' },
-      ],
-      ep,
-    )
-      .then(async () => {
-        await new Promise((r) => setTimeout(r, 700));
-        if (ep !== this.epoch || !this.running) return;
-        const fresh = await this.requestSnapshot(500);
-        this.emitStatus(true);
-        // Only publish once the snapshot confirms the queued track is loaded
-        // and playing (same pattern as resolveSuggestion).
-        if (fresh && fresh.videoId === videoId && !fresh.paused) {
-          this.enqueueHostPublish('track_change', fresh);
-        }
-        this.sendQueueRemove(top.id);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (ep === this.epoch) this.autoPlayBusy = false;
-      });
+    this.queueManager.maybeAutoPlayQueue(snapshot);
   }
 
-  /**
-   * v2.3: single entry point for every queue_add dispatch (restore, bulk
-   * import, playlist import). Paced at >=QUEUE_ADD_MIN_SPACING_MS between
-   * dispatches; prefers the relay's HTTP endpoint when a host key is present
-   * (its response carries the updated room packet, so the local mirror — and
-   * auto-play — see the new item immediately) and falls back to the host WS.
-   * When the add could not be confirmed from the response, a post-add check
-   * runs after HOST_TRACK_VERIFY_MS: if the item never landed in the relay's
-   * queue it is re-sent once over the socket. Returns true when dispatched.
-   */
-  private async sendQueueAdd(
+  private sendQueueAdd(
     videoId: string,
     title?: string | null,
     artist?: string | null,
     sender?: string,
   ): Promise<boolean> {
-    if (!this.running || !this.room) return false;
-    // Pacing: keep at least QUEUE_ADD_MIN_SPACING_MS between dispatches so a
-    // burst import can't outrun the relay's per-room write queue.
-    const waitMs = this.lastQueueSendAt + QUEUE_ADD_MIN_SPACING_MS - Date.now();
-    if (waitMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, waitMs));
-    }
-    if (!this.running) return false;
-    this.lastQueueSendAt = Date.now();
-
-    const msg: Record<string, unknown> = { type: 'queue_add', video_id: videoId };
-    if (title) msg.title = String(title).slice(0, 200);
-    if (artist) msg.artist = String(artist).slice(0, 200);
-    if (sender) msg.sender = String(sender).slice(0, 32);
-
-    let sent = false;
-    let confirmed = false;
-    if (this.mode === 'host' && this.relayKey) {
-      try {
-        const res = await fetchWithTimeout(
-          `${this.relayOrigin}/room/${encodeURIComponent(this.room)}/queue`,
-          {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              authorization: `Bearer ${this.relayKey}`,
-            },
-            body: JSON.stringify({
-              video_id: videoId,
-              title: msg.title ?? null,
-              artist: msg.artist ?? null,
-            }),
-          },
-          6_000,
-          this.controllers,
-        );
-        if (res.ok) {
-          sent = true;
-          // The relay answers with the full updated room packet (or a bare
-          // {ok:true} ack): apply it so the local mirror stays in sync.
-          const data: unknown = await res.json().catch(() => null);
-          if (isRecord(data) && Array.isArray(data.queue)) {
-            this.hostPacket = {
-              ...(this.hostPacket ?? {}),
-              ...data,
-              queue: data.queue,
-            } as unknown as RoomStatePacket;
-            this.emitStatus();
-            this.maybeSnapshotHostQueue();
-            confirmed = data.queue.some(
-              (r) => isRecord(r) && r.video_id === videoId,
-            );
-          }
-        }
-      } catch {
-        // Relay unreachable — fall through to the socket path below.
-      }
-    }
-    if (!sent) {
-      const ws = this.hostWs;
-      if (!ws || ws.readyState !== WS_OPEN) return false;
-      try {
-        ws.send(JSON.stringify(msg));
-        sent = true;
-      } catch {
-        // Socket died mid-send; the item stays missing until the next attempt.
-        return false;
-      }
-    }
-
-    if (!confirmed) {
-      const ep = this.epoch;
-      setTimeout(() => {
-        void this.verifyQueueAdd(videoId, ep);
-      }, HOST_TRACK_VERIFY_MS);
-    }
-    return true;
+    return this.queueManager.sendQueueAdd(videoId, title, artist, sender);
   }
 
-  /**
-   * Post-add check (HOST_TRACK_VERIFY_MS after the dispatch): pulls the
-   * authoritative room state once. If the item landed, the packet is applied
-   * to the local mirror; if it never made it, the add is re-sent once over
-   * the host socket (best effort — the relay echo re-syncs either way).
-   */
-  private async verifyQueueAdd(videoId: string, ep: number): Promise<void> {
-    if (ep !== this.epoch || !this.running || this.mode !== 'host') return;
-    try {
-      const res = await fetchWithTimeout(
-        stateJsonUrl(this.relayOrigin, this.room),
-        {},
-        6_000,
-        this.controllers,
-      );
-      if (!res.ok) return;
-      const data: unknown = await res.json().catch(() => null);
-      if (!isRecord(data) || !Array.isArray(data.queue)) return;
-      const found = data.queue.some(
-        (r) => isRecord(r) && r.video_id === videoId,
-      );
-      if (found) {
-        this.hostPacket = {
-          ...(this.hostPacket ?? {}),
-          ...data,
-          queue: data.queue,
-        } as unknown as RoomStatePacket;
-        this.emitStatus();
-        this.maybeSnapshotHostQueue();
-        return;
-      }
-      // The add never landed — retry once over the socket.
-      const ws = this.hostWs;
-      if (ws && ws.readyState === WS_OPEN) {
-        try {
-          ws.send(JSON.stringify({ type: 'queue_add', video_id: videoId }));
-        } catch {
-          // Best effort; the next restore/snapshot pass will re-add it.
-        }
-      }
-    } catch {
-      // Verification is best-effort; the relay echo re-syncs the mirror.
-    }
-  }
-
-  /**
-   * v2.3: removes a queue item. Updates the local mirror optimistically first
-   * (so auto-play and the panels react immediately — the relay echo
-   * re-syncs authoritatively), then dispatches over the host socket with an
-   * HTTP fallback when the socket is down (relay requires host auth).
-   */
   private sendQueueRemove(id: string): void {
-    // Optimistic local mirror update.
-    if (this.hostPacket && Array.isArray(this.hostPacket.queue)) {
-      const next = this.hostPacket.queue.filter((r) => r.id !== id);
-      if (next.length !== this.hostPacket.queue.length) {
-        this.hostPacket = { ...this.hostPacket, queue: next };
-        this.emitStatus();
-        this.maybeSnapshotHostQueue();
-      }
-    }
-    const ws = this.hostWs;
-    if (ws && ws.readyState === WS_OPEN) {
-      try {
-        ws.send(JSON.stringify({ type: 'queue_remove', id }));
-        return;
-      } catch {
-        // Socket died mid-send; fall through to the HTTP path.
-      }
-    }
-    if (this.mode === 'host' && this.relayKey) {
-      fetchWithTimeout(
-        `${this.relayOrigin}/rooms/${this.room}/queue-remove`,
-        {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            authorization: `Bearer ${this.relayKey}`,
-          },
-          body: JSON.stringify({ id }),
-        },
-        6_000,
-        this.controllers,
-      ).catch(() => {
-        // Best effort; the item stays queued until the next attempt.
-      });
-    }
+    this.queueManager.sendQueueRemove(id);
   }
 
   private cancelHostSeek(): void {
@@ -2129,7 +1816,7 @@ class SyncEngine {
     }, 250);
   }
 
-  private enqueueHostPublish(
+  enqueueHostPublish(
     reason: PublishReason,
     overrideSnapshot?: PlayerSnapshot,
   ): void {
@@ -2208,7 +1895,7 @@ class SyncEngine {
   }
 
   /** Fire-and-forget snapshot when the live queue mirror actually changed. */
-  private maybeSnapshotHostQueue(): void {
+  maybeSnapshotHostQueue(): void {
     if (this.suppressHostQueueSnapshot) return;
     if (this.mode !== 'host' || !this.running) return;
     const sig = this.hostQueueSig();

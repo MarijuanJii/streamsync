@@ -27,6 +27,9 @@ export const STREAM_MODE_OFFSET_S = -2.5;
 export const DEFAULT_RELAY_ORIGIN =
   'https://streamsync-relay.streamsync-app.workers.dev';
 
+/** WebSocket.readyState value for an open socket (shared by engine + queue). */
+export const WS_OPEN = 1;
+
 export type StreamSyncMode = 'off' | 'host' | 'listener';
 
 /** One persisted host queue track (v2.3 parity with the extension). */
