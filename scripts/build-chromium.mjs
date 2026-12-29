@@ -42,7 +42,8 @@ function toChromiumManifest(source) {
   const sidebar = manifest.sidebar_action;
   delete manifest.sidebar_action;
 
-  // background.scripts → background.service_worker (keep "type": "module").
+  // background.scripts → background.service_worker (classic script; bg-*.js
+  // modules are pulled in via importScripts inside background.js).
   if (manifest.background && Array.isArray(manifest.background.scripts)) {
     const [entry] = manifest.background.scripts;
     const next = { service_worker: entry || 'background.js' };
@@ -81,7 +82,7 @@ function validateChromiumManifest(manifest, distDir) {
   }
   const sidePanelCount = manifest.permissions.filter((p) => p === 'sidePanel').length;
   if (sidePanelCount !== 1) fail(`"sidePanel" permission must appear exactly once (found ${sidePanelCount})`);
-  for (const size of ['48', '96', '128']) {
+  for (const size of ['16', '32', '48', '128']) {
     if (!manifest.icons || !manifest.icons[size]) fail(`icons.${size} missing`);
   }
   if (!manifest.action) fail('action missing');

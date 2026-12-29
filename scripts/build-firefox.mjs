@@ -46,7 +46,7 @@ function validateFirefoxManifest(manifest, distDir) {
   if (!manifest.background || !Array.isArray(manifest.background.scripts)) {
     fail('background.scripts missing (Firefox uses background scripts, not service workers)');
   }
-  for (const size of ['48', '96', '128']) {
+  for (const size of ['16', '32', '48', '128']) {
     if (!manifest.icons || !manifest.icons[size]) fail(`icons.${size} missing`);
   }
   if (!manifest.action) fail('action missing');
