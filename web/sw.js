@@ -1,5 +1,5 @@
-const CACHE_NAME = "streamsync-pwa-v58";
-const ASSETS = ["/", "/index.html", "/style.css", "/app.js", "/overlay.html", "/overlay.js", "/vod.html", "/vod.js", "/manifest.webmanifest"];
+const CACHE_NAME = "streamsync-pwa-v59";
+const ASSETS = ["/", "/index.html", "/style.css", "/app.js", "/app-core.js", "/app-packet.js", "/app-media.js", "/app-reactions.js", "/app-controls.js", "/app-embed.js", "/app-lyrics.js", "/overlay.html", "/overlay.js", "/overlay-lyrics.js", "/vod.html", "/vod.js", "/vod-player.js", "/vod-sync.js", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
