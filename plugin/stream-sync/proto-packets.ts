@@ -1,0 +1,93 @@
+import type { DirectoryTag } from './proto-directory';
+import type { QueueItem } from './proto-queue';
+import type { RelayTier, RoomMode, RoomStatus } from './proto-core';
+
+/** Exact `v: 1` per-room state packet (SPEC.md §4A). */
+export interface RoomStatePacket {
+  v: 1;
+  relay_version: string;
+  min_plugin_version: string;
+  seq: number;
+  room: string;
+  tier: RelayTier;
+  mode: RoomMode;
+  ws_shards: number;
+  poll_url: string;
+  poll_interval_ms: number;
+  status: RoomStatus;
+  video_id: string | null;
+  next_video_id: string | null;
+  artist: string | null;
+  title: string | null;
+  duration_s: number | null;
+  pos: number;
+  is_playing: boolean;
+  started_at: number;
+  server_stamp: number;
+  /** True when the host accepts listener track suggestions (default false). */
+  allow_suggestions?: boolean;
+  /** True when the host allows the collaborative Up-Next Queue (default false). */
+  allow_queue?: boolean;
+  /**
+   * v2.1: when true, Web/OBS clients may send the spicy tier (🍆🍑💦) and
+   * render them on overlays. The plugin never offers these. Omitted/false
+   * means spicy reactions are rejected by the relay.
+   */
+  allow_spicy_emotes?: boolean;
+  /** Host cap on queued track length in seconds (0 = no limit, default 0). */
+  max_queue_duration_s?: number;
+  /** Collaborative Up-Next Queue, sorted by votes desc then added_at asc. */
+  queue?: QueueItem[];
+  /** Host player volume in [0, 1] (default 1). Listeners may follow it opt-in. */
+  host_volume?: number;
+  /** True while the host is ducking audio for speaking (default false). */
+  ducking?: boolean;
+  /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
+  stream_url?: string | null;
+  /** v1.8: optional Discord invite link (discord.gg / discord.com/invite/…) for the room's community. */
+  discord_url?: string | null;
+  /** v2.0: optional room accent color as `#rrggbb` hex, used to theme listener UIs. */
+  accent_color?: string | null;
+  /** v2.3: title of the playlist the host is playing (null when not from a playlist). */
+  playlist_title?: string | null;
+  /** v2.3: link to that playlist (YouTube Music / YouTube playlist URL, or null). */
+  playlist_url?: string | null;
+}
+
+/** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
+export interface HostStatePublish {
+  status?: RoomStatus;
+  video_id?: string | null;
+  next_video_id?: string | null;
+  artist?: string | null;
+  title?: string | null;
+  duration_s?: number | null;
+  pos?: number;
+  is_playing?: boolean;
+  listed?: boolean;
+  tag?: DirectoryTag;
+  /** Opt-in: let listeners suggest tracks (default false). */
+  allow_suggestions?: boolean;
+  /** Opt-in: allow the collaborative Up-Next Queue (default false). */
+  allow_queue?: boolean;
+  /** v2.1: opt-in: allow spicy-tier reactions (🍆🍑💦) for Web/OBS clients. */
+  allow_spicy_emotes?: boolean;
+  /** Host cap on queued track length in seconds (0 = no limit, default 0). */
+  max_queue_duration_s?: number;
+  /** Host player volume in [0, 1] (default 1); already scaled by duck level while ducking. */
+  host_volume?: number;
+  /** True while the host is ducking audio for speaking (default false). */
+  ducking?: boolean;
+  /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
+  stream_url?: string;
+  /** v1.8: optional Discord invite link for the room's community. */
+  discord_url?: string;
+  /** v2.0: optional room accent color as `#rrggbb` hex (empty string clears). */
+  accent_color?: string;
+  /** v2.2: optional Discord webhook URL for Now Playing embeds (empty string clears). Never broadcast to listeners. */
+  discord_webhook_url?: string;
+  /** v2.3: optional playlist title shown to listeners (empty string clears). */
+  playlist_title?: string;
+  /** v2.3: optional playlist link (YouTube Music / YouTube playlist URL; empty string clears). */
+  playlist_url?: string;
+}
