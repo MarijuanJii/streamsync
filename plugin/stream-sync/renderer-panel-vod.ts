@@ -1,0 +1,100 @@
+// ---------------------------------------------------------------------------
+// Panel DOM: listener options and VOD section (renderer slices)
+// ---------------------------------------------------------------------------
+
+export function buildListenerOptions(parent: HTMLElement): void {
+  const e221 = document.createElement("div");
+  e221.className = "ss-section ss-compact-hide ss-listener-options";
+  e221.dataset.el = "listenerOptions";
+  e221.setAttribute("style", "display:none");
+  e221.append("\n        ");
+  const e222 = document.createElement("label");
+  e222.className = "ss-check";
+  e222.append("\n          ");
+  const e223 = document.createElement("input");
+  e223.type = "checkbox";
+  e223.dataset.el = "followHostVolume";
+  e222.appendChild(e223);
+  e222.append("\n          ");
+  const e224 = document.createElement("span");
+  e224.append("Follow Host Volume / Ducking");
+  e222.appendChild(e224);
+  e222.append("\n        ");
+  e221.appendChild(e222);
+  e221.append("\n        ");
+  const e225 = document.createElement("div");
+  e225.className = "ss-hint ss-duck-badge";
+  e225.dataset.el = "duckBadge";
+  e225.setAttribute("style", "display:none");
+  e225.append("🎙 Host speaking (ducked)");
+  e221.appendChild(e225);
+  e221.append("\n      ");
+  parent.appendChild(e221);
+}
+
+export function buildVodSection(parent: HTMLElement): void {
+  const e226 = document.createElement("div");
+  e226.className = "ss-section ss-compact-hide";
+  e226.dataset.el = "vodSection";
+  e226.setAttribute("style", "display:none");
+  e226.append("\n        ");
+  const e227 = document.createElement("div");
+  e227.className = "ss-label";
+  e227.append("VOD Setlist Recorder");
+  e226.appendChild(e227);
+  e226.append("\n        ");
+  const e228 = document.createElement("div");
+  e228.className = "ss-row";
+  e228.append("\n          ");
+  const e229 = document.createElement("button");
+  e229.type = "button";
+  e229.className = "ss-button ss-small";
+  e229.dataset.el = "vodToggle";
+  e229.title = "Record every host track change with VOD timestamps so the soundtrack can be replayed later";
+  e229.append("● Record VOD Setlist");
+  e228.appendChild(e229);
+  e228.append("\n          ");
+  const e230 = document.createElement("button");
+  e230.type = "button";
+  e230.className = "ss-button ss-small";
+  e230.dataset.el = "vodExport";
+  e230.setAttribute("style", "display:none");
+  e230.title = "Download the recorded setlist as JSON";
+  e230.append("Export VOD Setlist");
+  e228.appendChild(e230);
+  e228.append("\n          ");
+  const e231 = document.createElement("button");
+  e231.type = "button";
+  e231.className = "ss-button ss-small";
+  e231.dataset.el = "vodChapters";
+  e231.setAttribute("style", "display:none");
+  e231.title = "Copy YouTube chapter timestamps for the recorded tracks";
+  e231.append("Copy YT Chapters");
+  e228.appendChild(e231);
+  e228.append("\n        ");
+  e226.appendChild(e228);
+  e226.append("\n        ");
+  const e232 = document.createElement("div");
+  e232.className = "ss-hint";
+  e232.dataset.el = "vodStatus";
+  e226.appendChild(e232);
+  e226.append("\n        ");
+  const e233 = document.createElement("div");
+  e233.className = "ss-hint";
+  e233.append("Start recording when your stream begins to log exact track timestamps. Afterward, click ");
+  const e234 = document.createElement("strong");
+  e234.append("Copy YT Chapters");
+  e233.appendChild(e234);
+  e233.append(" and paste the tracklist into your YouTube VOD description, or click ");
+  const e235 = document.createElement("strong");
+  e235.append("Export VOD Setlist");
+  e233.appendChild(e235);
+  e233.append(" so viewers can replay muted Twitch/YouTube VODs in sync at ");
+  const e236 = document.createElement("code");
+  e236.append("streamsync-web.streamsync-app.workers.dev/vod.html");
+  e233.appendChild(e236);
+  e233.append(".");
+  e226.appendChild(e233);
+  e226.append("\n      ");
+  parent.appendChild(e226);
+}

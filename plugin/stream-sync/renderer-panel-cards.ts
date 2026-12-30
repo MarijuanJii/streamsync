@@ -1,0 +1,198 @@
+// ---------------------------------------------------------------------------
+// Panel DOM: suggestions, queue and mode cards (renderer slices)
+// ---------------------------------------------------------------------------
+
+export function buildSuggestionsCard(parent: HTMLElement): void {
+  const e61 = document.createElement("div");
+  e61.className = "ss-section ss-suggestions-card";
+  e61.dataset.el = "suggestionsCard";
+  e61.setAttribute("style", "display:none");
+  e61.append("\n        ");
+  const e62 = document.createElement("div");
+  e62.className = "ss-label";
+  e62.append("Listener Suggestions");
+  e61.appendChild(e62);
+  e61.append("\n        ");
+  const e63 = document.createElement("div");
+  e63.className = "ss-suggestions-list";
+  e63.dataset.el = "suggestionsList";
+  e61.appendChild(e63);
+  e61.append("\n      ");
+  parent.appendChild(e61);
+}
+
+export function buildSuggestCard(parent: HTMLElement): void {
+  const e64 = document.createElement("div");
+  e64.className = "ss-section ss-compact-hide ss-suggest-card";
+  e64.dataset.el = "suggestCard";
+  e64.setAttribute("style", "display:none");
+  e64.append("\n        ");
+  const e65 = document.createElement("div");
+  e65.className = "ss-label";
+  e65.append("Suggest a Track");
+  e64.appendChild(e65);
+  e64.append("\n        ");
+  const e66 = document.createElement("div");
+  e66.className = "ss-row";
+  e66.append("\n          ");
+  const e67 = document.createElement("input");
+  e67.type = "text";
+  e67.dataset.el = "suggestInput";
+  e67.placeholder = "YouTube Music link or video ID";
+  e67.setAttribute("spellcheck", "false");
+  e67.setAttribute("autocomplete", "off");
+  e67.setAttribute("maxlength", "300");
+  e66.appendChild(e67);
+  e66.append("\n          ");
+  const e68 = document.createElement("button");
+  e68.type = "button";
+  e68.className = "ss-button ss-small";
+  e68.dataset.el = "suggestSend";
+  e68.title = "Send this track to the host as a suggestion";
+  e68.append("Suggest");
+  e66.appendChild(e68);
+  e66.append("\n        ");
+  e64.appendChild(e66);
+  e64.append("\n        ");
+  const e69 = document.createElement("div");
+  e69.className = "ss-row ss-suggest-name-row";
+  e69.append("\n          ");
+  const e70 = document.createElement("input");
+  e70.type = "text";
+  e70.dataset.el = "displayNameInput";
+  e70.placeholder = "Your name (optional)";
+  e70.setAttribute("spellcheck", "false");
+  e70.setAttribute("autocomplete", "off");
+  e70.setAttribute("maxlength", "24");
+  e70.title = "Shown to the host next to your suggestion; leave blank to appear as Listener.";
+  e69.appendChild(e70);
+  e69.append("\n        ");
+  e64.appendChild(e69);
+  e64.append("\n      ");
+  parent.appendChild(e64);
+}
+
+export function buildQueueCard(parent: HTMLElement): void {
+  const e71 = document.createElement("div");
+  e71.className = "ss-section ss-queue-card";
+  e71.dataset.el = "queueCard";
+  e71.setAttribute("style", "display:none");
+  e71.append("\n        ");
+  const e72 = document.createElement("div");
+  e72.className = "ss-label";
+  e72.append("Up-Next Queue");
+  e71.appendChild(e72);
+  e71.append("\n        ");
+  const e73 = document.createElement("div");
+  e73.className = "ss-queue-list";
+  e73.dataset.el = "queueList";
+  e71.appendChild(e73);
+  e71.append("\n        ");
+  const e74 = document.createElement("div");
+  e74.className = "ss-queue-controls";
+  e74.dataset.el = "queueControls";
+  e74.setAttribute("style", "display:none");
+  e74.append("\n          ");
+  const e75 = document.createElement("button");
+  e75.type = "button";
+  e75.className = "ss-button ss-small ss-queue-clear";
+  e75.dataset.el = "clearQueueBtn";
+  e75.title = "Remove every track from the Up-Next Queue";
+  e75.append("🗑 Clear Queue");
+  e74.appendChild(e75);
+  e74.append("\n        ");
+  e71.appendChild(e74);
+  e71.append("\n      ");
+  parent.appendChild(e71);
+}
+
+export function buildHistoryCard(parent: HTMLElement): void {
+  const e76 = document.createElement("details");
+  e76.className = "ss-section ss-session-history";
+  e76.dataset.el = "sessionHistoryCard";
+  e76.setAttribute("style", "display:none");
+  e76.append("\n        ");
+  const e77 = document.createElement("summary");
+  e77.className = "ss-label ss-label-row";
+  e77.append("\n          ");
+  const e78 = document.createElement("span");
+  e78.append("Played this session");
+  e77.appendChild(e78);
+  e77.append("\n          ");
+  const e79 = document.createElement("span");
+  e79.className = "ss-hint";
+  e79.dataset.el = "sessionHistoryCount";
+  e77.appendChild(e79);
+  e77.append("\n          ");
+  const e80 = document.createElement("button");
+  e80.type = "button";
+  e80.className = "ss-button ss-small ss-sh-clear";
+  e80.dataset.el = "sessionHistoryClear";
+  e80.title = "Forget the tracks played since StreamSync started";
+  e80.append("Clear");
+  e77.appendChild(e80);
+  e77.append("\n        ");
+  e76.appendChild(e77);
+  e76.append("\n        ");
+  const e81 = document.createElement("div");
+  e81.className = "ss-session-history-list";
+  e81.dataset.el = "sessionHistoryList";
+  e76.appendChild(e81);
+  e76.append("\n        ");
+  const e82 = document.createElement("div");
+  e82.className = "ss-hint";
+  e82.dataset.el = "sessionHistoryEmpty";
+  e82.setAttribute("style", "display:none");
+  e82.append("Nothing played yet this session.");
+  e76.appendChild(e82);
+  e76.append("\n      ");
+  parent.appendChild(e76);
+}
+
+export function buildModeSection(parent: HTMLElement): void {
+  const e83 = document.createElement("div");
+  e83.className = "ss-section ss-compact-hide";
+  e83.append("\n        ");
+  const e84 = document.createElement("div");
+  e84.className = "ss-label";
+  e84.append("Mode");
+  e83.appendChild(e84);
+  e83.append("\n        ");
+  const e85 = document.createElement("div");
+  e85.className = "ss-segmented";
+  e85.role = "group";
+  e85.setAttribute("aria-label", "StreamSync mode");
+  e85.append("\n          ");
+  const e86 = document.createElement("button");
+  e86.type = "button";
+  e86.className = "ss-mode";
+  e86.dataset.mode = "off";
+  e86.setAttribute("aria-pressed", "false");
+  e86.append("Off");
+  e85.appendChild(e86);
+  e85.append("\n          ");
+  const e87 = document.createElement("button");
+  e87.type = "button";
+  e87.className = "ss-mode";
+  e87.dataset.mode = "host";
+  e87.setAttribute("aria-pressed", "false");
+  e87.append("Host");
+  e85.appendChild(e87);
+  e85.append("\n          ");
+  const e88 = document.createElement("button");
+  e88.type = "button";
+  e88.className = "ss-mode";
+  e88.dataset.mode = "listener";
+  e88.setAttribute("aria-pressed", "false");
+  e88.append("Listener");
+  e85.appendChild(e88);
+  e85.append("\n        ");
+  e83.appendChild(e85);
+  e83.append("\n        ");
+  const e89 = document.createElement("div");
+  e89.className = "ss-hint";
+  e89.append("Off: inactive · Host: broadcast your playback to a room · Listener: follow a host\\x27s room in sync.");
+  e83.appendChild(e89);
+  e83.append("\n      ");
+  parent.appendChild(e83);
+}

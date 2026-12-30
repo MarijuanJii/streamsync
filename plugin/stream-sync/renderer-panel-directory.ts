@@ -1,0 +1,111 @@
+// ---------------------------------------------------------------------------
+// Panel DOM: directory section (renderer slices)
+// ---------------------------------------------------------------------------
+
+
+import { DIRECTORY_TAGS } from './protocol';
+import { tagLabel } from './types';
+
+export function buildDirectorySection(parent: HTMLElement): void {
+  const e237 = document.createElement("div");
+  e237.className = "ss-section ss-compact-hide";
+  e237.append("\n        ");
+  const e238 = document.createElement("div");
+  e238.className = "ss-section-head";
+  e238.append("\n          ");
+  const e239 = document.createElement("div");
+  e239.className = "ss-label";
+  e239.dataset.el = "publicDirLabel";
+  e239.append("Public Directory");
+  e238.appendChild(e239);
+  e238.append("\n          ");
+  const e240 = document.createElement("div");
+  e240.className = "ss-row";
+  e240.append("\n            ");
+  const e241 = document.createElement("button");
+  e241.type = "button";
+  e241.className = "ss-button ss-small";
+  e241.dataset.el = "joinRandom";
+  e241.title = "Join a random live room matching the current genre filter";
+  e241.append("Join Random Room");
+  e240.appendChild(e241);
+  e240.append("\n            ");
+  const e242 = document.createElement("button");
+  e242.type = "button";
+  e242.className = "ss-button ss-small";
+  e242.dataset.el = "refreshDirectory";
+  e242.append("Refresh");
+  e240.appendChild(e242);
+  e240.append("\n          ");
+  e238.appendChild(e240);
+  e238.append("\n        ");
+  e237.appendChild(e238);
+  e237.append("\n        ");
+  const e243 = document.createElement("div");
+  e243.className = "ss-hint";
+  e243.dataset.hintFor = "publicDirLabel";
+  e243.append("Discover and join live public rooms listed on the active Directory relay — click any room card to connect as a listener, or filter by genre.");
+  e237.appendChild(e243);
+  e237.append("\n        ");
+  const e244 = document.createElement("div");
+  e244.className = "ss-directory-origin";
+  e244.dataset.el = "directoryOriginText";
+  e237.appendChild(e244);
+  e237.append("\n        ");
+  const e245 = document.createElement("div");
+  e245.className = "ss-pills-row";
+  e245.append("\n          ");
+  const e246 = document.createElement("div");
+  e246.className = "ss-pills";
+  e246.role = "group";
+  e246.setAttribute("aria-label", "Directory sort");
+  e246.append("\n            ");
+  const e247 = document.createElement("button");
+  e247.type = "button";
+  e247.className = "ss-pill ss-active";
+  e247.dataset.sort = "popular";
+  e247.setAttribute("aria-pressed", "true");
+  e247.append("Popular");
+  e246.appendChild(e247);
+  e246.append("\n            ");
+  const e248 = document.createElement("button");
+  e248.type = "button";
+  e248.className = "ss-pill";
+  e248.dataset.sort = "new";
+  e248.setAttribute("aria-pressed", "false");
+  e248.append("New");
+  e246.appendChild(e248);
+  e246.append("\n          ");
+  e245.appendChild(e246);
+  e245.append("\n        ");
+  e237.appendChild(e245);
+  e237.append("\n        ");
+  const e249 = document.createElement("div");
+  e249.className = "ss-pills ss-pills-wrap";
+  e249.role = "group";
+  e249.setAttribute("aria-label", "Genre filter");
+  const allPill = document.createElement("button");
+  allPill.type = "button";
+  allPill.className = "ss-pill ss-active";
+  allPill.dataset.tag = "all";
+  allPill.setAttribute("aria-pressed", "true");
+  allPill.append("All");
+  e249.appendChild(allPill);
+  for (const tag of DIRECTORY_TAGS) {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "ss-pill";
+    pill.dataset.tag = tag;
+    pill.setAttribute("aria-pressed", "false");
+    pill.append(tagLabel(tag));
+    e249.appendChild(pill);
+  }
+  e237.appendChild(e249);
+  e237.append("\n        ");
+  const e250 = document.createElement("div");
+  e250.className = "ss-directory-list";
+  e250.dataset.el = "directoryList";
+  e237.appendChild(e250);
+  e237.append("\n      ");
+  parent.appendChild(e237);
+}
