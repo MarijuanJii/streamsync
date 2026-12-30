@@ -43,7 +43,17 @@ async function ensureContentScript(tabId) {
   if (injectedTabIds.has(tabId)) return false;
   injectedTabIds.add(tabId); // one attempt per tab per session, success or fail
   try {
-    await ext.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await ext.scripting.executeScript({
+      target: { tabId },
+      files: [
+        'content-core.js',
+        'content-state.js',
+        'content-ui.js',
+        'content-sync.js',
+        'content-volume.js',
+        'content-boot.js'
+      ]
+    });
     return true;
   } catch {
     return false; // tab closed or URL not injectable — nothing to repair

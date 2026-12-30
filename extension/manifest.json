@@ -48,7 +48,12 @@
         "https://www.youtube.com/*"
       ],
       "js": [
-        "content.js"
+        "content-core.js",
+        "content-state.js",
+        "content-ui.js",
+        "content-sync.js",
+        "content-volume.js",
+        "content-boot.js"
       ],
       "run_at": "document_idle",
       "all_frames": false
