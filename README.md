@@ -6,6 +6,10 @@
 
 Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobile PWA (iOS & Android)**, and **OBS Studio**: one person hosts, everyone else follows through a lightweight Cloudflare Workers relay with automatic clock-drift correction.
 
+![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
+
+*StreamSync is not affiliated with YouTube, Google, or YouTube Music.*
+
 ## Quick Downloads & Setup (Windows, macOS, Linux & Mobile)
 
 - **1. Firefox Add-on (Desktop & Android — Easiest, No Desktop App Needed):**

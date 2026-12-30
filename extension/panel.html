@@ -57,6 +57,9 @@
       <span class="ss-hint">Your private host key — click Generate once and it stays saved on this device so nobody else can claim your room. Never share it with listeners.</span>
     </label>
 
+    <!-- Host-key guard card (shared/host-key-guard.js): "Master Key Saved" + Copy/Backup. -->
+    <div id="key-guard-slot"></div>
+
     <label class="field">
       <span class="field-label">Relay origin</span>
       <input id="relay-input" type="text" spellcheck="false" autocomplete="off" placeholder="https://…workers.dev">
@@ -433,6 +436,22 @@
 
   <div id="ss-tooltip" class="ss-tooltip hidden" role="tooltip"></div>
 
+  <script src="shared/host-key-guard.js"></script>
+  <script src="panel-settings.js"></script>
+  <script src="panel-room.js"></script>
+  <script src="panel-directory.js"></script>
+  <script src="panel-queue.js"></script>
+  <script src="panel-friends.js"></script>
+  <script src="panel-history.js"></script>
+  <script src="panel-lyrics.js"></script>
+  <script src="panel-nowplaying.js"></script>
+  <script src="panel-reactions.js"></script>
+  <script src="panel-status.js"></script>
+  <script src="panel-share.js"></script>
+  <script src="panel-fields.js"></script>
+  <script src="panel-bind.js"></script>
+  <script src="panel-hints.js"></script>
+  <script src="panel-onboarding.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

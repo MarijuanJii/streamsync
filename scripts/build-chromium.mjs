@@ -25,6 +25,8 @@ import { deflateRawSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = join(ROOT, 'extension');
+const SHARED_DIR = join(ROOT, 'shared');
+const WEB_DIR = join(ROOT, 'web');
 const DIST_DIR = join(ROOT, 'dist-chromium');
 const RELEASES_DIR = join(ROOT, 'dist-releases');
 const VERSION = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8')).version;
@@ -40,7 +42,8 @@ function toChromiumManifest(source) {
   const sidebar = manifest.sidebar_action;
   delete manifest.sidebar_action;
 
-  // background.scripts → background.service_worker (keep "type": "module").
+  // background.scripts → background.service_worker (classic script; bg-*.js
+  // modules are pulled in via importScripts inside background.js).
   if (manifest.background && Array.isArray(manifest.background.scripts)) {
     const [entry] = manifest.background.scripts;
     const next = { service_worker: entry || 'background.js' };
@@ -79,7 +82,7 @@ function validateChromiumManifest(manifest, distDir) {
   }
   const sidePanelCount = manifest.permissions.filter((p) => p === 'sidePanel').length;
   if (sidePanelCount !== 1) fail(`"sidePanel" permission must appear exactly once (found ${sidePanelCount})`);
-  for (const size of ['48', '96', '128']) {
+  for (const size of ['16', '32', '48', '128']) {
     if (!manifest.icons || !manifest.icons[size]) fail(`icons.${size} missing`);
   }
   if (!manifest.action) fail('action missing');
@@ -203,6 +206,16 @@ function ensureGitignored(repoRoot, entry) {
   return true;
 }
 
+/* ---------- shared classic-script modules ---------- */
+
+/** Copy shared/*.js (host-key guard, supporter pass) into a target directory. */
+function copySharedScripts(destDir) {
+  mkdirSync(destDir, { recursive: true });
+  for (const name of readdirSync(SHARED_DIR)) {
+    if (name.endsWith('.js')) cpSync(join(SHARED_DIR, name), join(destDir, name));
+  }
+}
+
 /* ---------- main ---------- */
 
 function main() {
@@ -213,6 +226,11 @@ function main() {
   rmSync(DIST_DIR, { recursive: true, force: true });
   mkdirSync(DIST_DIR, { recursive: true });
   cpSync(SRC_DIR, DIST_DIR, { recursive: true });
+
+  // Shared JS ships inside the extension (dist/shared/) and stays mirrored in
+  // web/shared/ so wrangler (which serves ./web) always has current copies.
+  copySharedScripts(join(DIST_DIR, 'shared'));
+  copySharedScripts(join(WEB_DIR, 'shared'));
 
   // 2. Overwrite the copied manifest with the transformed Chromium one.
   writeFileSync(join(DIST_DIR, 'manifest.json'), `${JSON.stringify(chromiumManifest, null, 2)}\n`);

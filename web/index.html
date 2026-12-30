@@ -241,6 +241,10 @@
 
   <!-- =============================================================== lobby -->
   <section id="lobby-view">
+    <!-- Brand hero: Phase-Locked Waveform (web/hero-waveform.svg) -->
+    <img src="hero-waveform.svg" width="640" height="200"
+         alt="StreamSync phase-locked waveform — interlocking scarlet, violet, and lime ribbons around a glowing play triangle"
+         style="display:block;width:100%;max-width:640px;height:auto;margin:0 auto .75rem">
     <div class="card join-card">
       <h2>Join a room</h2>
       <form id="join-form">
@@ -259,6 +263,8 @@
         <button class="btn btn-primary" type="submit">Join room</button>
         <p id="join-error" class="error" role="alert" hidden></p>
       </form>
+      <!-- Host-key guard card (shared/host-key-guard.js): "Master Key Saved" + Copy/Backup. -->
+      <div id="key-guard-slot"></div>
     </div>
 
     <div class="card directory-card">
@@ -287,6 +293,19 @@
 
 <footer class="app-footer"><a href="https://github.com/pear-devs/pear-desktop/releases" target="_blank" rel="noopener noreferrer">Host with Pear Desktop ↗</a> &middot; Built by <a href="https://github.com/MarijuanJii/streamsync" target="_blank" rel="noopener noreferrer">MarijuanJii</a> &middot; <a href="https://github.com/MarijuanJii/streamsync" target="_blank" rel="noopener noreferrer">Open Source</a></footer>
 
+<script type="module" src="/shared/supporter-pass.js"></script>
+<script src="/shared/host-key-guard.js" defer></script>
+<script src="/sync-engine.js" defer></script>
+<script src="/player-embed.js" defer></script>
+<script src="/queue-ui.js" defer></script>
+<script src="/directory-ui.js" defer></script>
+<script src="/app-core.js" defer></script>
+<script src="/app-packet.js" defer></script>
+<script src="/app-media.js" defer></script>
+<script src="/app-reactions.js" defer></script>
+<script src="/app-controls.js" defer></script>
+<script src="/app-embed.js" defer></script>
+<script src="/app-lyrics.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>
