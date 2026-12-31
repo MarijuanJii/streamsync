@@ -1,27 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="Phase-Locked Waveform">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="StreamSync dual-ribbon knot — scarlet, violet, and lime ribbons interlocking around a glowing play triangle">
   <defs>
-    <linearGradient id="plw-a" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="640" y2="0">
+    <!-- tri-color brand gradient: 1/3 scarlet · 1/3 violet · 1/3 neon lime -->
+    <linearGradient id="hkn-tri" gradientUnits="userSpaceOnUse" x1="24" y1="0" x2="616" y2="0">
       <stop offset="0" stop-color="#ff1e38"/>
       <stop offset=".5" stop-color="#8b5cf6"/>
       <stop offset="1" stop-color="#39ff14"/>
     </linearGradient>
-    <linearGradient id="plw-b" gradientUnits="userSpaceOnUse" x1="640" y1="0" x2="0" y2="0">
-      <stop offset="0" stop-color="#ff1e38"/>
-      <stop offset=".5" stop-color="#8b5cf6"/>
-      <stop offset="1" stop-color="#39ff14"/>
-    </linearGradient>
+    <filter id="hkn-glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3.5"/>
+    </filter>
   </defs>
-  <!-- soft glow underlay for both ribbons -->
-  <g fill="none" stroke-width="22" opacity=".16" stroke-linecap="round">
-    <path d="M0 100C40 55 120 55 160 100s120 45 160 0 120-45 160 0 120 45 160 0" stroke="url(#plw-a)"/>
-    <path d="M0 100c40 45 120 45 160 0s120-45 160 0 120 45 160 0 120-45 160 0" stroke="url(#plw-b)"/>
+
+  <!-- soft glow underlay for the whole knot (transparent background — no white box) -->
+  <g fill="none" stroke-width="18" opacity=".14" stroke-linecap="round" filter="url(#hkn-glow)">
+    <path d="M24 86C130 86 196 46 272 40c52-4 80 14 84 40" stroke="#ff1e38"/>
+    <path d="M24 114c102 0 166-14 226-18 50-3 80 4 98 16" stroke="#ff1e38"/>
+    <path d="M250 96c42 34 104 40 146 10 28-20 38-44 74-56" stroke="#8b5cf6"/>
+    <path d="M356 80c16-36 72-54 136-48 44 4 74 18 98 32" stroke="#8b5cf6"/>
+    <path d="M348 110c36 42 100 52 160 32 48-16 82-38 108-56" stroke="#39ff14"/>
+    <path d="M394 108c36 38 86 42 136 24 36-13 64-10 86-18" stroke="#39ff14"/>
   </g>
-  <!-- phase-locked double-helix ribbons: mirrored S-curves crossing at every node -->
-  <g fill="none" stroke-width="12" stroke-linecap="round">
-    <path d="M0 100C40 55 120 55 160 100s120 45 160 0 120-45 160 0 120 45 160 0" stroke="url(#plw-a)"/>
-    <path d="M0 100c40 45 120 45 160 0s120-45 160 0 120 45 160 0 120-45 160 0" stroke="url(#plw-b)"/>
+
+  <!-- 1/3 scarlet: left incoming dual tracks (x=24, y=86/114) looping into the top-left of the knot -->
+  <g fill="none" stroke="#ff1e38" stroke-width="10" stroke-linecap="round">
+    <path d="M24 86C130 86 196 46 272 40c52-4 80 14 84 40"/>
+    <path d="M24 114c102 0 166-14 226-18 50-3 80 4 98 16"/>
   </g>
-  <!-- centered tri-color play triangle -->
-  <path d="M300 68l56 32-56 32z" fill="none" stroke="url(#plw-a)" stroke-width="18" opacity=".25" stroke-linejoin="round"/>
-  <path d="M300 68l56 32-56 32z" fill="#0d0f14" stroke="url(#plw-a)" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- 1/3 electric violet: central interlocking weave + upper-right arc -->
+  <g fill="none" stroke="#8b5cf6" stroke-width="10" stroke-linecap="round">
+    <path d="M250 96c42 34 104 40 146 10 28-20 38-44 74-56"/>
+    <path d="M356 80c16-36 72-54 136-48 44 4 74 18 98 32"/>
+  </g>
+
+  <!-- 1/3 neon lime: bottom sweep around the knot + outgoing right dual tracks (x=616, y=86/114) -->
+  <g fill="none" stroke="#39ff14" stroke-width="10" stroke-linecap="round">
+    <path d="M348 110c36 42 100 52 160 32 48-16 82-38 108-56"/>
+    <path d="M394 108c36 38 86 42 136 24 36-13 64-10 86-18"/>
+  </g>
+
+  <!-- center play triangle (320,100): obsidian fill + tri-color glowing stroke -->
+  <path d="M306 82 L340 100 L306 118 Z" fill="none" stroke="url(#hkn-tri)" stroke-width="8" stroke-linejoin="round" filter="url(#hkn-glow)"/>
+  <path d="M306 82 L340 100 L306 118 Z" fill="#0d0f14" stroke="url(#hkn-tri)" stroke-width="3" stroke-linejoin="round"/>
 </svg>

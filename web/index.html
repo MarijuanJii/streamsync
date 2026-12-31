@@ -8,14 +8,22 @@
   <meta name="theme-color" content="#0b0d12">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='116' fill='%230b0d12'/%3E%3Ccircle cx='256' cy='256' r='148' fill='none' stroke='%237c6cff' stroke-width='36'/%3E%3Cpath d='M214 186l124 70-124 70z' fill='%23a89bff'/%3E%3C/svg%3E">
+  <!-- v2.3.5: explicit raster favicons (browser tab + iOS home screen) -->
+  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="icon-128.png">
+  <link rel="apple-touch-icon" href="icon-128.png">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
 <header class="app-header">
+  <!-- v2.3.5: brand logo + click-to-home (returns to the lobby / leaves the room) -->
   <div class="brand">
+    <button id="btn-home-brand" class="brand-home" type="button" title="Back to lobby" aria-label="StreamSync home — back to lobby">
+      <img class="brand-icon" src="icon-32.png" width="32" height="32" alt="">
+    </button>
     <span id="conn-dot" class="conn-dot" aria-hidden="true"></span>
-    <h1>StreamSync</h1>
+    <h1 class="brand-title">StreamSync</h1>
   </div>
   <div class="header-right">
     <span id="conn-label" class="conn-label">Not connected</span>
@@ -262,205 +270,248 @@
          OBS overlay links). Visible only to hosts (app-tabs.js gating). -->
     <div id="tab-host" class="tab-pane" role="tabpanel" hidden>
 
-    <!-- v2.3.2: Host Studio — full host-parity controls. The paid/tip rows keep
-         their v2.3.1 ids (host-paid-toggle / host-min-tip / host-copy-bot-btn)
-         so app-host.js keeps working; app-host-studio.js adds relay publishing
-         (multi-stream, room title, directory listing, queue policy, ducking)
-         plus skip/clear-queue and OBS overlay copy buttons. -->
+    <!-- v2.3.5: Host Studio — full host-parity controls, reorganized into three
+         sub-tabs (⚡ Live Controls / 🛡️ Queue & Listeners / ⚙️ Room · OBS · Keys).
+         The paid/tip rows keep their v2.3.1 ids (host-paid-toggle / host-min-tip /
+         host-copy-bot-btn) so app-host.js keeps working; app-host-studio.js adds
+         relay publishing plus skip/clear-queue and OBS overlay copy buttons. -->
     <section id="host-card" class="card host-card">
       <h3>🎛️ Host Studio</h3>
 
-      <h4 class="hs-section-title">Multi-Stream Links</h4>
-      <div class="host-row hs-stream-row">
-        <label for="hs-stream-youtube">YouTube</label>
-        <input id="hs-stream-youtube" type="url" inputmode="url" autocomplete="off" maxlength="256"
-               placeholder="https://www.youtube.com/watch?v=...">
-      </div>
-      <div class="host-row hs-stream-row">
-        <label for="hs-stream-twitch">Twitch</label>
-        <input id="hs-stream-twitch" type="url" inputmode="url" autocomplete="off" maxlength="256"
-               placeholder="https://www.twitch.tv/channel">
-      </div>
-      <div class="host-row hs-stream-row">
-        <label for="hs-stream-kick">Kick</label>
-        <input id="hs-stream-kick" type="url" inputmode="url" autocomplete="off" maxlength="256"
-               placeholder="https://kick.com/channel">
-      </div>
-      <div class="host-row">
-        <button id="hs-save-streams" class="btn btn-primary btn-small" type="button">Save Multi-Stream</button>
+      <nav id="host-subtabs" class="host-subtabs" role="tablist" aria-label="Host Studio sections">
+        <button id="hs-subtab-live" class="hs-pill" type="button" role="tab" aria-selected="true" aria-controls="hs-pane-live">⚡ Live Controls</button>
+        <button id="hs-subtab-queue" class="hs-pill" type="button" role="tab" aria-selected="false" aria-controls="hs-pane-queue">🛡️ Queue &amp; Listeners</button>
+        <button id="hs-subtab-room" class="hs-pill" type="button" role="tab" aria-selected="false" aria-controls="hs-pane-room">⚙️ Room / OBS / Keys</button>
+      </nav>
+
+      <!-- ============ ⚡ Live Controls (default sub-tab) ============ -->
+      <div id="hs-pane-live" class="hs-pane" role="tabpanel" aria-labelledby="hs-subtab-live">
+        <div class="hs-grid">
+          <div class="hs-block">
+            <h4 class="hs-section-title">Playback</h4>
+            <div class="host-row">
+              <button id="hs-skip-btn" class="btn btn-ghost btn-small" type="button" title="Skip the current track">⏭ Skip Current Track</button>
+              <button id="hs-clear-queue-btn" class="btn btn-ghost btn-small" type="button" title="Remove every queued track">🧹 Clear Queue</button>
+            </div>
+            <div class="host-row">
+              <label class="host-toggle" title="Lower the music volume automatically while the host is speaking">
+                <input type="checkbox" id="hs-duck-toggle"> Auto-Duck Music When Speaking
+              </label>
+            </div>
+            <!-- v2.3.3: duck level (%) — host-local preference; Ctrl+Shift+D toggles ducking -->
+            <div class="host-row hs-duck-level-row">
+              <label for="hs-duck-level">🦆 Duck Level</label>
+              <input id="hs-duck-level" type="range" min="0" max="100" step="5" value="20">
+              <span id="hs-duck-level-label" class="hint">20%</span>
+              <span class="hint hs-kbd-hint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></span>
+            </div>
+          </div>
+
+          <!-- v2.3.3: YouTube / YT Music playlist importer (appends to Up-Next) -->
+          <div class="hs-block">
+            <h4 class="hs-section-title">Playlist Importer</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-playlist-url">YouTube / YT Music Playlist</label>
+              <input id="hs-playlist-url" type="url" inputmode="url" autocomplete="off"
+                     placeholder="https://www.youtube.com/playlist?list=… (public or unlisted)">
+            </div>
+            <div class="host-row">
+              <button id="hs-playlist-import" class="btn btn-primary btn-small" type="button">⬇ Import to Up-Next Queue</button>
+            </div>
+            <p id="hs-playlist-msg" class="hint" role="status"></p>
+          </div>
+
+          <!-- v2.3.3: VOD setlist recorder (mirrors extension/bg-vod.js) -->
+          <div class="hs-block">
+            <h4 class="hs-section-title">VOD Setlist Recorder</h4>
+            <div class="host-row">
+              <label class="host-toggle" title="Record a timestamped event every time the track changes">
+                <input type="checkbox" id="hs-vod-record"> Record Track Transitions
+              </label>
+              <span id="hs-vod-count" class="hint">0 transitions recorded</span>
+            </div>
+            <div class="host-row">
+              <button id="hs-vod-export" class="btn btn-ghost btn-small" type="button">💾 Export setlist.json</button>
+              <button id="hs-vod-chapters-copy" class="btn btn-ghost btn-small" type="button">📋 Copy YT Chapters</button>
+              <button id="hs-vod-clear" class="btn btn-ghost btn-small" type="button">🗑 Clear</button>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <h4 class="hs-section-title">Room</h4>
-      <div class="host-row hs-stream-row">
-        <label for="hs-room-title">Room Title</label>
-        <input id="hs-room-title" type="text" maxlength="120" autocomplete="off"
-               placeholder="Shown to listeners (max 120 chars)">
-      </div>
-      <div class="host-row hs-listed-row">
-        <label class="host-toggle" title="List this room in the public directory">
-          <input type="checkbox" id="hs-listed"> Public Directory Listed
-        </label>
-        <label for="hs-directory-tag">Tag</label>
-        <select id="hs-directory-tag">
-          <option value="chill">chill</option>
-          <option value="lofi">lofi</option>
-          <option value="synthwave">synthwave</option>
-          <option value="hiphop">hiphop</option>
-          <option value="pop">pop</option>
-          <option value="rock">rock</option>
-          <option value="metal">metal</option>
-          <option value="electronic">electronic</option>
-          <option value="indie">indie</option>
-          <option value="jazz">jazz</option>
-          <option value="classical">classical</option>
-          <option value="gaming">gaming</option>
-          <option value="phonk">phonk</option>
-          <option value="variety" selected>variety</option>
-        </select>
+      <!-- ============ 🛡️ Queue & Listeners ============ -->
+      <div id="hs-pane-queue" class="hs-pane" role="tabpanel" aria-labelledby="hs-subtab-queue" hidden>
+        <div class="hs-grid">
+          <div class="hs-block">
+            <h4 class="hs-section-title">Queue Policy</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-queue-policy">Policy</label>
+              <select id="hs-queue-policy">
+                <option value="open" selected>Open Queue</option>
+                <option value="suggestions">Suggestions Only (Host Approves)</option>
+                <option value="paid">Paid / Tip-Gated (!sr / !play)</option>
+              </select>
+            </div>
+            <div class="host-row">
+              <label class="host-toggle" title="Only tippers can add songs while this is on">
+                <input type="checkbox" id="host-paid-toggle"> Paid / Tip-Gated Requests (!sr / !play)
+              </label>
+            </div>
+            <div class="host-row host-tip-row">
+              <label for="host-min-tip">Min Tip ($)</label>
+              <input id="host-min-tip" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0.00">
+              <button id="host-copy-bot-btn" class="btn btn-ghost btn-small" type="button" title="Copy the bot action line for your chat bots">Copy Bot Action</button>
+            </div>
+          </div>
+
+          <!-- v2.3.3: listener controls + queue length cap + volume sync -->
+          <div class="hs-block">
+            <h4 class="hs-section-title">Listener Controls</h4>
+            <div class="host-row">
+              <label class="host-toggle" title="Let listeners suggest tracks for you to approve">
+                <input type="checkbox" id="hs-allow-suggestions" checked> Allow Track Suggestions
+              </label>
+            </div>
+            <div class="host-row">
+              <label class="host-toggle" title="Let listeners add tracks straight to the Up-Next queue">
+                <input type="checkbox" id="hs-allow-queue" checked> Allow Up-Next Queue
+              </label>
+            </div>
+            <div class="host-row">
+              <label class="host-toggle" title="Allow 🌶️ spicy emote reactions in chat">
+                <input type="checkbox" id="hs-spicy-emotes"> 🌶️ Spicy Emotes
+              </label>
+            </div>
+            <div class="host-row host-tip-row">
+              <label for="hs-max-queue-dur" title="Reject queued tracks longer than this (seconds). 0 = no cap.">Max Track Length (s)</label>
+              <input id="hs-max-queue-dur" type="number" min="0" max="86400" step="1" inputmode="numeric" value="0">
+            </div>
+            <div class="host-row">
+              <label class="host-toggle" title="Publish your volume so listeners who follow the host scale to it">
+                <input type="checkbox" id="hs-sync-volume"> Sync My Volume to Listeners
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <h4 class="hs-section-title">Queue Policy</h4>
-      <div class="host-row hs-stream-row">
-        <label for="hs-queue-policy">Policy</label>
-        <select id="hs-queue-policy">
-          <option value="open" selected>Open Queue</option>
-          <option value="suggestions">Suggestions Only (Host Approves)</option>
-          <option value="paid">Paid / Tip-Gated (!sr / !play)</option>
-        </select>
-      </div>
-      <div class="host-row">
-        <label class="host-toggle" title="Only tippers can add songs while this is on">
-          <input type="checkbox" id="host-paid-toggle"> Paid / Tip-Gated Requests (!sr / !play)
-        </label>
-      </div>
-      <div class="host-row host-tip-row">
-        <label for="host-min-tip">Min Tip ($)</label>
-        <input id="host-min-tip" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0.00">
-        <button id="host-copy-bot-btn" class="btn btn-ghost btn-small" type="button" title="Copy the bot action line for your chat bots">Copy Bot Action</button>
-      </div>
+      <!-- ============ ⚙️ Room / OBS / Keys ============ -->
+      <div id="hs-pane-room" class="hs-pane" role="tabpanel" aria-labelledby="hs-subtab-room" hidden>
+        <div class="hs-grid">
+          <div class="hs-block">
+            <h4 class="hs-section-title">Multi-Stream Links</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-stream-youtube">YouTube</label>
+              <input id="hs-stream-youtube" type="url" inputmode="url" autocomplete="off" maxlength="256"
+                     placeholder="https://www.youtube.com/watch?v=...">
+            </div>
+            <div class="host-row hs-stream-row">
+              <label for="hs-stream-twitch">Twitch</label>
+              <input id="hs-stream-twitch" type="url" inputmode="url" autocomplete="off" maxlength="256"
+                     placeholder="https://www.twitch.tv/channel">
+            </div>
+            <div class="host-row hs-stream-row">
+              <label for="hs-stream-kick">Kick</label>
+              <input id="hs-stream-kick" type="url" inputmode="url" autocomplete="off" maxlength="256"
+                     placeholder="https://kick.com/channel">
+            </div>
+            <div class="host-row">
+              <button id="hs-save-streams" class="btn btn-primary btn-small" type="button">Save Multi-Stream</button>
+            </div>
+          </div>
 
-      <h4 class="hs-section-title">Playback</h4>
-      <div class="host-row">
-        <button id="hs-skip-btn" class="btn btn-ghost btn-small" type="button" title="Skip the current track">⏭ Skip Current Track</button>
-        <button id="hs-clear-queue-btn" class="btn btn-ghost btn-small" type="button" title="Remove every queued track">🧹 Clear Queue</button>
-      </div>
-      <div class="host-row">
-        <label class="host-toggle" title="Lower the music volume automatically while the host is speaking">
-          <input type="checkbox" id="hs-duck-toggle"> Auto-Duck Music When Speaking
-        </label>
-      </div>
-      <!-- v2.3.3: duck level (%) — host-local preference; Ctrl+Shift+D toggles ducking -->
-      <div class="host-row hs-duck-level-row">
-        <label for="hs-duck-level">🦆 Duck Level</label>
-        <input id="hs-duck-level" type="range" min="0" max="100" step="5" value="20">
-        <span id="hs-duck-level-label" class="hint">20%</span>
-        <span class="hint hs-kbd-hint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></span>
-      </div>
+          <div class="hs-block">
+            <h4 class="hs-section-title">Room</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-room-title">Room Title</label>
+              <input id="hs-room-title" type="text" maxlength="120" autocomplete="off"
+                     placeholder="Shown to listeners (max 120 chars)">
+            </div>
+            <div class="host-row hs-listed-row">
+              <label class="host-toggle" title="List this room in the public directory">
+                <input type="checkbox" id="hs-listed"> Public Directory Listed
+              </label>
+              <label for="hs-directory-tag">Tag</label>
+              <select id="hs-directory-tag">
+                <option value="chill">chill</option>
+                <option value="lofi">lofi</option>
+                <option value="synthwave">synthwave</option>
+                <option value="hiphop">hiphop</option>
+                <option value="pop">pop</option>
+                <option value="rock">rock</option>
+                <option value="metal">metal</option>
+                <option value="electronic">electronic</option>
+                <option value="indie">indie</option>
+                <option value="jazz">jazz</option>
+                <option value="classical">classical</option>
+                <option value="gaming">gaming</option>
+                <option value="phonk">phonk</option>
+                <option value="variety" selected>variety</option>
+              </select>
+            </div>
+          </div>
 
-      <h4 class="hs-section-title">OBS Overlay</h4>
-      <div class="host-row">
-        <button id="hs-copy-overlay-btn" class="btn btn-ghost btn-small" type="button" title="Transparent browser-source overlay URL (?obs=1)">📋 Copy OBS Overlay URL</button>
-        <button id="hs-copy-preview-btn" class="btn btn-ghost btn-small" type="button" title="Dark-stage preview URL (?preview=1)">👁 Copy Preview URL</button>
-      </div>
+          <div class="hs-block">
+            <h4 class="hs-section-title">OBS Overlay</h4>
+            <div class="host-row">
+              <button id="hs-copy-overlay-btn" class="btn btn-ghost btn-small" type="button" title="Transparent browser-source overlay URL (?obs=1)">📋 Copy OBS Overlay URL</button>
+              <button id="hs-copy-preview-btn" class="btn btn-ghost btn-small" type="button" title="Dark-stage preview URL (?preview=1)">👁 Copy Preview URL</button>
+            </div>
+          </div>
 
-      <!-- v2.3.3: Host Key — crypto.getRandomValues master secret, same key
-           shared/host-key-guard.js reads (localStorage streamsync-master-secret) -->
-      <h4 class="hs-section-title">Host Key</h4>
-      <div class="host-row hs-stream-row">
-        <label for="hs-key-out">Master Key</label>
-        <input id="hs-key-out" type="password" readonly autocomplete="off" spellcheck="false"
-               placeholder="No master key saved yet — generate one">
-      </div>
-      <div class="host-row">
-        <button id="hs-key-gen" class="btn btn-primary btn-small" type="button">🔑 Generate Host Key</button>
-        <button id="hs-key-reveal" class="btn btn-ghost btn-small" type="button" aria-pressed="false">👁 Reveal</button>
-        <button id="hs-key-copy" class="btn btn-ghost btn-small" type="button">📋 Copy Key</button>
-      </div>
+          <!-- v2.3.3: Host Key — crypto.getRandomValues master secret, same key
+               shared/host-key-guard.js reads (localStorage streamsync-master-secret) -->
+          <div class="hs-block">
+            <h4 class="hs-section-title">Host Key</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-key-out">Master Key</label>
+              <input id="hs-key-out" type="password" readonly autocomplete="off" spellcheck="false"
+                     placeholder="No master key saved yet — generate one">
+            </div>
+            <div class="host-row">
+              <button id="hs-key-gen" class="btn btn-primary btn-small" type="button">🔑 Generate Host Key</button>
+              <button id="hs-key-reveal" class="btn btn-ghost btn-small" type="button" aria-pressed="false">👁 Reveal</button>
+              <button id="hs-key-copy" class="btn btn-ghost btn-small" type="button">📋 Copy Key</button>
+            </div>
+          </div>
 
-      <!-- v2.3.3: custom relay origin + self-host guide link -->
-      <h4 class="hs-section-title">Relay</h4>
-      <div class="host-row hs-stream-row">
-        <label for="hs-relay-origin">Custom Relay Origin</label>
-        <input id="hs-relay-origin" type="url" inputmode="url" autocomplete="off" spellcheck="false"
-               placeholder="https://your-relay.workers.dev (blank = default)">
-      </div>
-      <div class="host-row">
-        <button id="hs-relay-save" class="btn btn-primary btn-small" type="button">Save Relay Origin</button>
-        <a class="hint hs-deploy-link" href="https://github.com/MarijuanJii/streamsync#readme"
-           target="_blank" rel="noopener noreferrer">Deploy your own free Cloudflare relay in 3 minutes →</a>
-      </div>
+          <!-- v2.3.3: custom relay origin + self-host guide link -->
+          <div class="hs-block">
+            <h4 class="hs-section-title">Relay</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-relay-origin">Custom Relay Origin</label>
+              <input id="hs-relay-origin" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                     placeholder="https://your-relay.workers.dev (blank = default)">
+            </div>
+            <div class="host-row">
+              <button id="hs-relay-save" class="btn btn-primary btn-small" type="button">Save Relay Origin</button>
+              <a class="hint hs-deploy-link" href="https://github.com/MarijuanJii/streamsync#readme"
+                 target="_blank" rel="noopener noreferrer">Deploy your own free Cloudflare relay in 3 minutes →</a>
+            </div>
+          </div>
 
-      <!-- v2.3.3: accent color + Discord invite/webhook -->
-      <h4 class="hs-section-title">Branding &amp; Discord</h4>
-      <div class="host-row hs-stream-row">
-        <label for="hs-accent">Room Accent Color</label>
-        <input id="hs-accent" type="color" value="#8b5cf6" aria-label="Pick room accent color">
-      </div>
-      <div class="host-row hs-stream-row">
-        <label for="hs-discord-url">Discord Invite URL</label>
-        <input id="hs-discord-url" type="url" inputmode="url" autocomplete="off" maxlength="256"
-               placeholder="https://discord.gg/yourinvite (blank clears)">
-      </div>
-      <div class="host-row hs-stream-row">
-        <label for="hs-discord-webhook" title="Stored in this browser and published to the relay so it can fire live/track notifications. The relay never echoes it back.">Private Webhook URL</label>
-        <input id="hs-discord-webhook" type="password" autocomplete="off" maxlength="256"
-               placeholder="https://discord.com/api/webhooks/… (private)">
-      </div>
-      <div class="host-row">
-        <button id="hs-discord-save" class="btn btn-primary btn-small" type="button">Save Discord Settings</button>
-      </div>
-
-      <!-- v2.3.3: listener controls + queue length cap + volume sync -->
-      <h4 class="hs-section-title">Listener Controls</h4>
-      <div class="host-row">
-        <label class="host-toggle" title="Let listeners suggest tracks for you to approve">
-          <input type="checkbox" id="hs-allow-suggestions" checked> Allow Track Suggestions
-        </label>
-      </div>
-      <div class="host-row">
-        <label class="host-toggle" title="Let listeners add tracks straight to the Up-Next queue">
-          <input type="checkbox" id="hs-allow-queue" checked> Allow Up-Next Queue
-        </label>
-      </div>
-      <div class="host-row">
-        <label class="host-toggle" title="Allow 🌶️ spicy emote reactions in chat">
-          <input type="checkbox" id="hs-spicy-emotes"> 🌶️ Spicy Emotes
-        </label>
-      </div>
-      <div class="host-row host-tip-row">
-        <label for="hs-max-queue-dur" title="Reject queued tracks longer than this (seconds). 0 = no cap.">Max Track Length (s)</label>
-        <input id="hs-max-queue-dur" type="number" min="0" max="86400" step="1" inputmode="numeric" value="0">
-      </div>
-      <div class="host-row">
-        <label class="host-toggle" title="Publish your volume so listeners who follow the host scale to it">
-          <input type="checkbox" id="hs-sync-volume"> Sync My Volume to Listeners
-        </label>
-      </div>
-
-      <!-- v2.3.3: YouTube / YT Music playlist importer (appends to Up-Next) -->
-      <h4 class="hs-section-title">Playlist Importer</h4>
-      <div class="host-row hs-stream-row">
-        <label for="hs-playlist-url">YouTube / YT Music Playlist</label>
-        <input id="hs-playlist-url" type="url" inputmode="url" autocomplete="off"
-               placeholder="https://www.youtube.com/playlist?list=… (public or unlisted)">
-      </div>
-      <div class="host-row">
-        <button id="hs-playlist-import" class="btn btn-primary btn-small" type="button">⬇ Import to Up-Next Queue</button>
-      </div>
-      <p id="hs-playlist-msg" class="hint" role="status"></p>
-
-      <!-- v2.3.3: VOD setlist recorder (mirrors extension/bg-vod.js) -->
-      <h4 class="hs-section-title">VOD Setlist Recorder</h4>
-      <div class="host-row">
-        <label class="host-toggle" title="Record a timestamped event every time the track changes">
-          <input type="checkbox" id="hs-vod-record"> Record Track Transitions
-        </label>
-        <span id="hs-vod-count" class="hint">0 transitions recorded</span>
-      </div>
-      <div class="host-row">
-        <button id="hs-vod-export" class="btn btn-ghost btn-small" type="button">💾 Export setlist.json</button>
-        <button id="hs-vod-chapters-copy" class="btn btn-ghost btn-small" type="button">📋 Copy YT Chapters</button>
-        <button id="hs-vod-clear" class="btn btn-ghost btn-small" type="button">🗑 Clear</button>
+          <!-- v2.3.3: accent color + Discord invite/webhook -->
+          <div class="hs-block">
+            <h4 class="hs-section-title">Branding &amp; Discord</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-accent">Room Accent Color</label>
+              <input id="hs-accent" type="color" value="#8b5cf6" aria-label="Pick room accent color">
+            </div>
+            <div class="host-row hs-stream-row">
+              <label for="hs-discord-url">Discord Invite URL</label>
+              <input id="hs-discord-url" type="url" inputmode="url" autocomplete="off" maxlength="256"
+                     placeholder="https://discord.gg/yourinvite (blank clears)">
+            </div>
+            <div class="host-row hs-stream-row">
+              <label for="hs-discord-webhook" title="Stored in this browser and published to the relay so it can fire live/track notifications. The relay never echoes it back.">Private Webhook URL</label>
+              <input id="hs-discord-webhook" type="password" autocomplete="off" maxlength="256"
+                     placeholder="https://discord.com/api/webhooks/… (private)">
+            </div>
+            <div class="host-row">
+              <button id="hs-discord-save" class="btn btn-primary btn-small" type="button">Save Discord Settings</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <p id="host-status-msg" class="hint" role="status"></p>

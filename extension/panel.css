@@ -29,6 +29,10 @@ h3.subhead { font-size: 12px; margin: 12px 0 6px; color: var(--muted); text-tran
 
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0; }
 
+/* v2.3.5: brand logo + title in the topbar */
+.brand-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.brand-icon { display: block; width: 26px; height: 26px; border-radius: 6px; flex: none; }
+
 .card {
   background: var(--card);
   border: 1px solid var(--border);
