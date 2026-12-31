@@ -3,7 +3,7 @@
  * ⚙️ Room · OBS · Keys) with every legacy id preserved, clickable brand home
  * button (#btn-home-brand), header brand icons in the web PWA + extension panel,
  * explicit raster favicons on all HTML pages, tri-color dual-ribbon hero SVG,
- * and the SW cache bump to streamsync-v2.3.5. Static markup checks plus a vm
+ * and the SW cache bump to streamsync-v2.3.6. Static markup checks plus a vm
  * sandbox for app-tabs.js sub-tab/home behavior (v232 harness style).
  */
 import { test } from "node:test";
@@ -118,7 +118,7 @@ test("hero SVG is a transparent tri-color dual-ribbon knot with play triangle", 
   assert.match(heroSvg, /feGaussianBlur stdDeviation="3\.5"/, "glow filter");
 });
 
-test("service worker cache is bumped to streamsync-v2.3.5", () => {
+test("service worker cache is bumped to streamsync-v2.3.6", () => {
   assert.match(swJs, /CACHE_NAME = "streamsync-v2\.3\.5"/);
 });
 
