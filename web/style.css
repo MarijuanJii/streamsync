@@ -1368,3 +1368,56 @@ body.theater-mode .mobile-tabs { display: none !important; }
   display: inline-block;
   flex: none;
 }
+
+/* ============================================================ v2.3.1:
+ * Desktop studio grid (≥960px), Host Room controls card, mobile Controls tab. */
+
+/* ---- Host Room controls card (paid / tip-gated !sr / !play) ---- */
+.host-row {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin-top: .45rem;
+}
+.host-toggle {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.host-tip-row label { color: var(--muted); }
+#host-min-tip { width: 8ch; }
+#host-status-msg { margin-top: .45rem; }
+
+/* ---- Desktop two-column studio grid (≥960px) ----
+ * Column 1 (~65%): theater — room head (16:9 player + bar + reactions),
+ * lyrics, suggestions. Column 2 (~35%): Chat & Queue sidebar — queue,
+ * session history, host controls, theme studio. Cards get 18–22px padding. */
+@media (min-width: 960px) {
+  main:has(#room-view:not([hidden])) { max-width: 1380px; }
+  #room-view:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+    gap: 14px;
+    align-items: start;
+  }
+  #room-view > .room-head-card,
+  #room-view > #lyrics-card,
+  #room-view > #suggest-card { grid-column: 1; }
+  #room-view > #queue-card,
+  #room-view > #session-history-card,
+  #room-view > #host-card,
+  #room-view > #theme-card { grid-column: 2; }
+  .card { padding: 20px; } /* spec: 18–22px card padding on desktop */
+}
+
+/* ---- Mobile Controls tab (v2.3.1) ---- */
+@media (max-width: 767px) {
+  /* Controls panel: focus on host controls + player — hide chat/lyrics/suggest. */
+  body.mob-panel-controls #stream-chat-wrap,
+  body.mob-panel-controls #lyrics-card,
+  body.mob-panel-controls #suggest-card { display: none; }
+  input[type="number"] { min-height: 44px; } /* ≥44px tap target */
+}

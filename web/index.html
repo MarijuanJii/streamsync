@@ -58,10 +58,8 @@
         </div>
         <div class="room-actions">
           <button id="btn-stream-open" class="btn btn-ghost" type="button" title="Watch the host's live stream alongside the synced music">📺 Stream</button>
-          <!-- v1.8: shown only while a supported stream is embedded, per platform -->
-          <a id="btn-watch-twitch" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch on Twitch ↗</a>
-          <a id="btn-watch-youtube" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch on YouTube ↗</a>
-          <a id="btn-watch-kick" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch on Kick ↗</a>
+          <!-- v2.3.1: single dynamic watch button — label follows the active stream platform -->
+          <a id="watch-active-btn" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Watch ↗</a>
           <!-- v1.8: shown when the host publishes a Discord invite link -->
           <a id="btn-join-discord" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Join Discord ↗</a>
           <!-- v1.9: deep link into Pear Desktop (pear://join?room=…&relay=…) -->
@@ -240,6 +238,23 @@
       <ul id="session-history-list" class="session-history-list"></ul>
     </div>
 
+    <!-- v2.3.1: Host Room controls — paid/tip-gated request mode (local UI;
+         the relay enforces paid_queue/min_tip for hosts via the extension) -->
+    <section id="host-card" class="card host-card">
+      <h3>🎛️ Host Room</h3>
+      <div class="host-row">
+        <label class="host-toggle" title="Only tippers can add songs while this is on">
+          <input type="checkbox" id="host-paid-toggle"> Paid / Tip-Gated Requests (!sr / !play)
+        </label>
+      </div>
+      <div class="host-row host-tip-row">
+        <label for="host-min-tip">Min Tip ($)</label>
+        <input id="host-min-tip" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0.00">
+        <button id="host-copy-bot-btn" class="btn btn-ghost btn-small" type="button" title="Copy the bot action line for your chat bots">Copy Bot Action</button>
+      </div>
+      <p id="host-status-msg" class="hint" role="status"></p>
+    </section>
+
     <!-- v2.3: Theme Studio — local-only listener theming (strict hex, WCAG guard) -->
     <details class="card theme-card" id="theme-card">
       <summary>🎨 Theme Studio</summary>
@@ -269,10 +284,11 @@
       </div>
     </details>
 
-    <!-- v2.3: mobile bottom tab bar — Chat/Queue panel switcher (<768px only) -->
+    <!-- v2.3: mobile bottom tab bar — Chat/Queue/Controls panel switcher (<768px only) -->
     <nav id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="Room panels">
       <button id="mobile-tab-chat" class="mobile-tab" type="button" role="tab" aria-selected="true">💬 Chat</button>
       <button id="mobile-tab-queue" class="mobile-tab" type="button" role="tab" aria-selected="false">🎵 Queue</button>
+      <button id="mobile-tab-controls" class="mobile-tab" type="button" role="tab" aria-selected="false">🎛️ Controls</button>
     </nav>
   </section>
 
@@ -343,6 +359,7 @@
 <script src="/app-controls.js" defer></script>
 <script src="/app-embed.js" defer></script>
 <script src="/app-studio.js" defer></script>
+<script src="/app-host.js" defer></script>
 <script src="/app-lyrics.js" defer></script>
 <script src="/app-theme.js" defer></script>
 <script src="/app.js" defer></script>

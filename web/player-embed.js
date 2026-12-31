@@ -19,21 +19,19 @@ function jumpUrlFor(parsed) {
   return null;
 }
 
-/** v1.8: show exactly one platform jump button matching the active stream. */
+/** v2.3.1: single dynamic watch button — label follows the active stream's platform. */
 function updateJumpButtons() {
   const url = jumpUrlFor(app.streamParsed);
   const kind = app.streamParsed ? app.streamParsed.kind : null;
-  el.btnWatchTwitch.hidden = !(kind === "twitch" && url);
-  el.btnWatchYoutube.hidden = !(kind === "youtube" && url);
-  el.btnWatchKick.hidden = !(kind === "kick" && url);
-  if (url) {
-    el.btnWatchTwitch.href = url;
-    el.btnWatchYoutube.href = url;
-    el.btnWatchKick.href = url;
+  const labels = { twitch: "Watch on Twitch ↗", youtube: "Watch on YouTube ↗", kick: "Watch on Kick ↗" };
+  if (url && labels[kind]) {
+    el.watchActiveBtn.textContent = labels[kind];
+    el.watchActiveBtn.href = url;
+    el.watchActiveBtn.hidden = false;
   } else {
-    el.btnWatchTwitch.href = "#";
-    el.btnWatchYoutube.href = "#";
-    el.btnWatchKick.href = "#";
+    el.watchActiveBtn.textContent = "Watch ↗";
+    el.watchActiveBtn.href = "#";
+    el.watchActiveBtn.hidden = true;
   }
   // v1.9: Twitch-specific off-screen pause tip (only for Twitch embeds).
   el.streamTwitchTip.hidden = kind !== "twitch";
