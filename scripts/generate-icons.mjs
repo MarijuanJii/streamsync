@@ -94,7 +94,7 @@ function render(size) {
       const [lu, lv] = rot(u, v, 46, 64, 10); // left frame (scarlet, tilted -10°)
       over(pix, SCARLET, band(rrect(lu, lv, 46, 64, 28, 28, 14), 12));
       const [ru, rv] = rot(u, v, 82, 64, -10); // right frame (gradient, tilted +10°)
-      const gt = clamp01(((ru - 54) / 56 + (rv - 36) / 56) / 2);
+      const rawGt = clamp01(((ru - 54) / 56 * 0.35 + (rv - 36) / 56)); const gt = clamp01((rawGt - 0.56) / 0.30);
       over(pix, mix(VIOLET, LIME, gt), band(rrect(ru, rv, 82, 64, 28, 28, 14), 12));
       const { inside, dist } = triInfo(u, v); // glowing play triangle
       const tg = clamp01((u - 50) / 38);
