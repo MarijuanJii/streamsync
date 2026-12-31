@@ -166,7 +166,7 @@ export class RoomDurableObject {
       video_id?: unknown;
       title?: unknown;
       artist?: unknown;
-      sender?: unknown;
+      sender?: unknown; tip_id?: unknown; tip_cents?: unknown;
       emoji?: unknown;
       id?: unknown;
       duration_s?: unknown;
@@ -196,7 +196,7 @@ export class RoomDurableObject {
     } else if (parsed.type === "react") {
       this.handleReact(ws, parsed.emoji, parsed.sender);
     } else if (parsed.type === "queue_add") {
-      this.handleQueueAdd(ws, parsed.video_id, parsed.title, parsed.artist, parsed.duration_s, parsed.sender);
+      this.handleQueueAdd(ws, parsed.video_id, parsed.title, parsed.artist, parsed.duration_s, parsed.sender, parsed.tip_id, parsed.tip_cents);
     } else if (parsed.type === "queue_vote") {
       this.handleQueueVote(ws, parsed.id);
     } else if (parsed.type === "queue_remove") {
@@ -308,15 +308,8 @@ export class RoomDurableObject {
     room_ws.handleReact(this, ws, emoji, sender);
   }
 
-  handleQueueAdd(
-    ws: WebSocketLike,
-    videoId: unknown,
-    title: unknown,
-    artist: unknown,
-    durationS: unknown,
-    sender: unknown,
-  ): void {
-    room_queue.handleQueueAdd(this, ws, videoId, title, artist, durationS, sender);
+  handleQueueAdd(ws: WebSocketLike, videoId: unknown, title: unknown, artist: unknown, durationS: unknown, sender: unknown, tipIdRaw?: unknown, tipCentsRaw?: unknown): void {
+    room_queue.handleQueueAdd(this, ws, videoId, title, artist, durationS, sender, tipIdRaw, tipCentsRaw);
   }
 
   handleQueueVote(ws: WebSocketLike, id: unknown): void { room_queue.handleQueueVote(this, ws, id); }

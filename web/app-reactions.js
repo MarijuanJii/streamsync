@@ -26,10 +26,23 @@ function sendReaction(emoji) {
   } catch { /* socket closing; ignore */ }
 }
 
+/* v2.3: mirror every received reaction to a same-origin BroadcastChannel so an
+ * OBS overlay open in this browser keeps floating emojis even while its relay
+ * WS is down (overlay-reactions.js picks them up; channel name is per-room). */
+function broadcastReactionLocally(emoji) {
+  if (!app.room || typeof BroadcastChannel === "undefined") return;
+  try {
+    const ch = new BroadcastChannel("streamsync-reactions-" + app.room);
+    ch.postMessage({ type: "reaction", emoji, at: Date.now() });
+    ch.close();
+  } catch { /* channel unavailable; the relay WS path still covers it */ }
+}
+
 /** Spawn a floating emoji over the player when a reaction arrives. */
 function handleReaction(msg) {
   const emoji = typeof msg.emoji === "string" ? msg.emoji : "";
   if (!ALLOWED_REACTIONS.includes(emoji)) return;
+  broadcastReactionLocally(emoji); // v2.3: same-origin fallback for the overlay
   if (isUserMuted(msg && msg.sender)) return; // v2.0: locally muted sender
   spawnFloatingEmoji(emoji);
 }

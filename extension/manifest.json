@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "StreamSync",
-  "version": "2.2.2",
+  "default_locale": "en",
+  "version": "2.3.0",
   "description": "Listen to YouTube Music together in sync. Host a room or join one with a Room ID.",
   "browser_specific_settings": {
     "gecko": {

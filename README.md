@@ -10,6 +10,14 @@ Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Deskt
 
 *StreamSync is not affiliated with YouTube, Google, or YouTube Music.*
 
+## Viewer Capacity & Scaling Tiers
+
+| Tier | Cost | Capacity | Notes |
+| --- | --- | --- | --- |
+| Free Community Relay | $0 | up to 95K requests/day | Shared Cloudflare Workers Free quota; `state.json` is edge-cached (`max-age=2, stale-while-revalidate=3`); Supporter Pass bypasses the cap |
+| Free Self-Hosted Sidecar + Cloudflare Tunnel | $0/mo | 1,500–5,000+ concurrent viewers, 24/7 | Run your own relay sidecar and expose it via `cloudflared` tunnel |
+| Big Streamer Tier | $5/mo (Workers Paid) or $5–$10/mo (VPS) | 10K–50K+ concurrent viewers | Workers Paid removes the free-tier request ceiling; edge-cached `state.json` absorbs poll traffic |
+
 ## Quick Downloads & Setup (Windows, macOS, Linux & Mobile)
 
 - **1. Firefox Add-on (Desktop & Android — Easiest, No Desktop App Needed):**

@@ -1,0 +1,126 @@
+{
+  "appName": {
+    "message": "StreamSync",
+    "description": "Product name — do not translate."
+  },
+  "joinRoom": {
+    "message": "Unirse a una sala"
+  },
+  "roomId": {
+    "message": "ID de la sala"
+  },
+  "hostRoom": {
+    "message": "Crear una sala"
+  },
+  "leave": {
+    "message": "Salir"
+  },
+  "share": {
+    "message": "Compartir"
+  },
+  "copyLink": {
+    "message": "Copiar enlace"
+  },
+  "queue": {
+    "message": "Cola"
+  },
+  "chat": {
+    "message": "Chat"
+  },
+  "suggestTrack": {
+    "message": "Sugerir una canción"
+  },
+  "addSong": {
+    "message": "Añadir a la cola"
+  },
+  "lyrics": {
+    "message": "Letra"
+  },
+  "themeStudio": {
+    "message": "Estudio de temas"
+  },
+  "apply": {
+    "message": "Aplicar"
+  },
+  "reset": {
+    "message": "Restablecer"
+  },
+  "matchPlatform": {
+    "message": "Igualar plataforma de transmisión activa"
+  },
+  "uploadBackground": {
+    "message": "Subir fondo…"
+  },
+  "removeBackground": {
+    "message": "Quitar fondo"
+  },
+  "useMyOwnTheme": {
+    "message": "Usar mi propio tema"
+  },
+  "copyThemeLink": {
+    "message": "Copiar enlace del tema"
+  },
+  "notConnected": {
+    "message": "Sin conexión"
+  },
+  "nothingPlayingYet": {
+    "message": "Aún no se reproduce nada"
+  },
+  "sessionHistory": {
+    "message": "Historial de la sesión"
+  },
+  "copyTracklist": {
+    "message": "Copiar lista de canciones"
+  },
+  "followHostVolume": {
+    "message": "Seguir el volumen del anfitrión"
+  },
+  "snapToHost": {
+    "message": "Ajustar al anfitrión"
+  },
+  "mute": {
+    "message": "Silenciar"
+  },
+  "maxVolume": {
+    "message": "Volumen máximo"
+  },
+  "keepScreenAwake": {
+    "message": "Mantener la pantalla activa"
+  },
+  "showStreamChat": {
+    "message": "Mostrar chat de la transmisión"
+  },
+  "loadStream": {
+    "message": "Cargar transmisión"
+  },
+  "randomRoom": {
+    "message": "Sala aleatoria"
+  },
+  "publicDirectory": {
+    "message": "Directorio público"
+  },
+  "popular": {
+    "message": "Populares"
+  },
+  "newest": {
+    "message": "Más recientes"
+  },
+  "refresh": {
+    "message": "Actualizar"
+  },
+  "gotIt": {
+    "message": "Entendido"
+  },
+  "hide": {
+    "message": "Ocultar"
+  },
+  "install": {
+    "message": "Instalar"
+  },
+  "openSource": {
+    "message": "Código abierto"
+  },
+  "tapToSyncUnmute": {
+    "message": "Toca para sincronizar y activar el sonido"
+  }
+}

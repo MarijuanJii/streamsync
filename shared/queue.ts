@@ -18,6 +18,10 @@ export interface QueueItem {
   added_at: number;
 }
 
+/** v2.3: how a queued request is treated once it lands — append, jump the
+ *  queue head, or head-insert plus a skip-current hint to the host plugin. */
+export type QueueMode = "queue" | "next" | "skip";
+
 /** Listener WebSocket → relay: add a track to the room's Up-Next Queue. */
 export interface QueueAddMessage {
   type: "queue_add";
@@ -28,6 +32,10 @@ export interface QueueAddMessage {
   duration_s?: number;
   /** Optional listener display name shown alongside the item (max 24 chars). */
   sender?: string;
+  /** v2.3: idempotency key for tip-gated requests; replays are rejected. */
+  tip_id?: string;
+  /** v2.3: tip amount in cents when the room runs a paid queue. */
+  tip_cents?: number;
 }
 
 /** Listener WebSocket → relay: toggle this socket's upvote on a queue item. */

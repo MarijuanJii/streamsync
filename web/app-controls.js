@@ -6,6 +6,60 @@
  */
 "use strict";
 
+/* ------------------------------------------ v2.3 multi-stream switcher */
+
+const STREAM_PILL_PLATFORMS = ["youtube", "twitch", "kick"];
+const STREAM_PILL_LABELS = { youtube: "YouTube", twitch: "Twitch", kick: "Kick" };
+
+/**
+ * Render the host-published per-platform stream switcher (v2.3). Pills are
+ * built with createElement/textContent only (no innerHTML); clicking one
+ * loads that platform's stream as a listener override, and the active pill
+ * tracks whichever stream is currently embedded. An empty or missing
+ * `p.streams` hides the row. Rebuilds only when the set or the active
+ * platform actually changes (signature-guarded, like appliedStreamUrl).
+ */
+function applyStreamPills(p) {
+  const streams = p && p.streams && typeof p.streams === "object" ? p.streams : null;
+  const entries = [];
+  if (streams) {
+    for (const key of STREAM_PILL_PLATFORMS) {
+      const url = streams[key];
+      if (typeof url === "string" && url.trim().length > 0) entries.push({ platform: key, url: url.trim() });
+    }
+  }
+  const activePlatform = app.streamParsed ? app.streamParsed.kind : null;
+  const signature = JSON.stringify([entries, activePlatform]);
+  if (signature === app.appliedStreamPills) return;
+  app.appliedStreamPills = signature;
+
+  const row = el.streamPills;
+  while (row.firstChild) row.removeChild(row.firstChild);
+  if (entries.length === 0) {
+    row.hidden = true;
+    return;
+  }
+  for (const entry of entries) {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "stream-pill stream-pill-" + entry.platform;
+    pill.setAttribute("aria-pressed", activePlatform === entry.platform ? "true" : "false");
+    if (activePlatform === entry.platform) pill.classList.add("active");
+    const dot = document.createElement("span");
+    dot.className = "stream-pill-dot";
+    dot.setAttribute("aria-hidden", "true");
+    pill.appendChild(dot);
+    pill.appendChild(document.createTextNode(STREAM_PILL_LABELS[entry.platform]));
+    pill.title = "Switch to the host's " + STREAM_PILL_LABELS[entry.platform] + " stream";
+    pill.addEventListener("click", () => {
+      if (loadStream(entry.url, true)) applyStreamPills(app.lastPacket);
+    });
+    row.appendChild(pill);
+  }
+  row.hidden = false;
+  el.streamCard.hidden = false; // switcher visible ⇒ card must be reachable
+}
+
 /* ---------------------------------------------------------- suggestions */
 
 async function sendSuggestion(videoId) {
@@ -75,6 +129,35 @@ el.queueForm.addEventListener("submit", async (e) => {
 
 /* -------------------------------------------------------- join / leave */
 
+/**
+ * v2.3 clean room URLs: query params for history.replaceState while inside a
+ * room. On a /r/<room> short path the room lives in the pathname, so ?room=
+ * is removed instead of duplicated; legacy ?room= links keep working.
+ */
+function buildCurrentRoomUrl(href, room, relayOrigin) {
+  const url = new URL(href);
+  if (/^\/r\/[^/]+\/?$/.test(url.pathname)) {
+    // v2.3 clean room URLs: the /r/<room> path carries the room — never duplicate ?room=.
+    url.pathname = "/r/" + encodeURIComponent(room);
+    url.searchParams.delete("room");
+  } else {
+    url.searchParams.set("room", room);
+  }
+  if (relayOrigin && relayOrigin !== DEFAULT_RELAY_ORIGIN) url.searchParams.set("relay", relayOrigin);
+  else url.searchParams.delete("relay");
+  return url.toString();
+}
+
+/** v2.3: leaving a /r/<room> short link collapses back to the plain lobby URL. */
+function buildLobbyUrl(href) {
+  const url = new URL(href);
+  if (/^\/r\/[^/]+\/?$/.test(url.pathname)) url.pathname = "/";
+  url.searchParams.delete("room");
+  url.searchParams.delete("relay");
+  url.searchParams.delete("stream"); // v2.3 deep-link param: stale after leaving
+  return url.toString();
+}
+
 function enterRoom(room, relayOrigin) {
   if (!ROOM_ID_RE.test(room)) return false;
   const origin = validateRelayOrigin(relayOrigin || app.relayOrigin);
@@ -129,11 +212,7 @@ function enterRoom(room, relayOrigin) {
   el.btnOpenDesktop.href = desktopHref;
   el.chkNotifyLive.checked = notifyEnabledFor(room); // v1.7 per-room toggle state
 
-  const url = new URL(location.href);
-  url.searchParams.set("room", room);
-  if (origin !== DEFAULT_RELAY_ORIGIN) url.searchParams.set("relay", origin);
-  else url.searchParams.delete("relay");
-  history.replaceState(null, "", url.toString());
+  history.replaceState(null, "", buildCurrentRoomUrl(location.href, room, origin));
 
   setConn("connecting", "Connecting…");
   if (!app.player) {
@@ -156,6 +235,8 @@ function leaveRoom() {
   app.prevRoomStatus = null;
   stopVolumeRamp();
   resetStreamUI();
+  el.streamPills.hidden = true; // v2.3: switcher row cleared with the embed card
+  app.appliedStreamPills = null;
   el.btnJoinDiscord.hidden = true; // v1.8
   app.sessionHistory = []; // v1.9: clear track history when leaving
   app.pendingSessionTrack = null; // v2.3
@@ -174,10 +255,7 @@ function leaveRoom() {
   el.roomView.hidden = true;
   el.lobbyView.hidden = false;
   setConn("", "Not connected");
-  const url = new URL(location.href);
-  url.searchParams.delete("room");
-  url.searchParams.delete("relay");
-  history.replaceState(null, "", url.toString());
+  history.replaceState(null, "", buildLobbyUrl(location.href));
   loadDirectory();
 }
 

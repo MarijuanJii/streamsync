@@ -173,3 +173,82 @@
     return Boolean(document.querySelector(AD_SELECTOR));
   }
 
+  /* ---------- pending load sync (v2.3) ----------
+   * A remote 'load' dispatch records where we want to end up in
+   * `pendingLoadSync` ({ videoId, startSeconds, play, createdAt }). The SPA
+   * can take seconds to swap streams, so a single fixed-delay seek+play can
+   * strand the player at 0:00 paused. These helpers retry (media events via
+   * onLoadReadyEvent + a 500ms poll) until the target video id is loaded and
+   * the play state matches — or PENDING_LOAD_SYNC_MS elapses, whichever comes
+   * first. clearPendingLoadSync() cancels on genuine local pauses / newer
+   * dispatches; host 'play'/'pause' actions mutate pendingLoadSync in place. */
+
+  var PENDING_LOAD_SYNC_POLL_MS = 500;
+
+  function clearPendingLoadSync() {
+    pendingLoadSync = null;
+    if (pendingLoadSyncTimer) {
+      clearInterval(pendingLoadSyncTimer);
+      pendingLoadSyncTimer = null;
+    }
+  }
+
+  function startPendingLoadSync(target) {
+    pendingLoadSync = target;
+    if (pendingLoadSyncTimer) clearInterval(pendingLoadSyncTimer);
+    const deadline = Date.now() + PENDING_LOAD_SYNC_MS;
+    pendingLoadSyncTimer = setInterval(() => {
+      // Expired or superseded: stop polling. Otherwise re-attempt the sync.
+      if (!pendingLoadSync || Date.now() >= deadline) {
+        clearPendingLoadSync();
+        return;
+      }
+      tryPendingLoadSync();
+    }, PENDING_LOAD_SYNC_POLL_MS);
+  }
+
+  function tryPendingLoadSync() {
+    const target = pendingLoadSync;
+    if (!target) return;
+    if (Date.now() - target.createdAt > PENDING_LOAD_SYNC_MS) {
+      clearPendingLoadSync();
+      return;
+    }
+    const v = findVideo();
+    if (!v) return; // element not (re)attached yet — the poll keeps trying
+    // Only act once the SPA has actually swapped to the target track.
+    if (typeof playerVideoId === 'function' && playerVideoId() !== target.videoId) return;
+    if (v.readyState < 1) return; // no media metadata yet
+
+    // Seek: a playing target accounts for time elapsed since dispatch so we
+    // land near the host position instead of fighting forward playback.
+    const driftS = target.play ? (Date.now() - target.createdAt) / 1000 : 0;
+    const want = Math.max(0, target.startSeconds + driftS);
+    if (Math.abs(v.currentTime - want) > 1.5) {
+      try { v.currentTime = want; } catch { /* element detached mid-seek */ }
+    }
+
+    // Match the requested play state.
+    if (target.play && v.paused) {
+      try {
+        v.play().then(() => markPlaybackStarted(v)).catch(onPlayRejected);
+      } catch { /* autoplay blocked — the poll retries until the deadline */ }
+    } else if (!target.play && !v.paused) {
+      try { activeEchoTypes.add('pause'); v.pause(); } catch { /* ignore */ }
+    }
+
+    // Landed: clean up the transition mute (unless the user muted explicitly)
+    // and stop retrying.
+    if (transitionMuted) {
+      transitionMuted = false;
+      try { v.muted = userMuted; } catch { /* ignore */ }
+    }
+    clearPendingLoadSync();
+  }
+
+  /** Media-readiness checkpoints on the <video> element: retry any pending
+   * seek+play immediately instead of waiting for the next 500ms poll tick. */
+  function onLoadReadyEvent() {
+    tryPendingLoadSync();
+  }
+

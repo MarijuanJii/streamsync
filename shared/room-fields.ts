@@ -1,5 +1,45 @@
+import type { StreamUrlSet } from "./packets.ts";
+
 /** Hosts allowed in a room's `stream_url` (live stream embed). */
 export const STREAM_URL_HOSTS = ["twitch.tv","www.twitch.tv","m.twitch.tv","youtube.com","www.youtube.com","m.youtube.com","youtu.be","kick.com","www.kick.com","m.kick.com"] as const;
+
+/** The three platform keys accepted in a room's v2.3 `streams` set. */
+export const STREAM_PLATFORM_KEYS = ["youtube", "twitch", "kick"] as const;
+
+/**
+ * Validate an optional host-published `streams` object: must be a plain
+ * object (not an array) carrying only the youtube/twitch/kick keys, each with
+ * a string value. An empty object is valid — it clears the set.
+ */
+export function isValidStreamSet(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const rec = value as Record<string, unknown>;
+  for (const key of Object.keys(rec)) {
+    if (!(STREAM_PLATFORM_KEYS as readonly string[]).includes(key)) return false;
+    if (typeof rec[key] !== "string") return false;
+  }
+  return true;
+}
+
+/**
+ * Sanitize the host's per-platform `streams` set for a state packet. An
+ * omitted (`undefined`) field preserves the previous packet's set; any
+ * provided set REPLACES it wholesale — each value passes validateStreamUrl,
+ * invalid entries drop, and an empty result collapses to null so listeners
+ * hide the switcher pills.
+ */
+export function buildStreamSet(
+  next: unknown,
+  prev: StreamUrlSet | null | undefined,
+): StreamUrlSet | null {
+  if (next === undefined) return prev ?? null;
+  const out: StreamUrlSet = {};
+  for (const key of STREAM_PLATFORM_KEYS) {
+    const url = validateStreamUrl((next as Record<string, unknown>)[key]);
+    if (url !== null) out[key] = url;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 /** Max length of a `stream_url` value. */
 export const STREAM_URL_MAX_LEN = 256;

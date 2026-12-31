@@ -57,7 +57,7 @@ async function loadDirectory() {
     const res = await fetch(app.relayOrigin + "/directory.json?t=" + Date.now(), { cache: "no-store" });
     if (!res.ok) {
       const bodyText = await res.text().catch(() => "");
-      if (app.relayOrigin === DEFAULT_RELAY_ORIGIN && isPlatformDailyLimit429(res.status, bodyText)) {
+      if (app.relayOrigin === DEFAULT_RELAY_ORIGIN && isDailyQuotaExceeded429(res.status, bodyText)) {
         showQuotaWarning();
       }
       throw new Error("HTTP " + res.status);

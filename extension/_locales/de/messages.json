@@ -1,0 +1,126 @@
+{
+  "appName": {
+    "message": "StreamSync",
+    "description": "Product name — do not translate."
+  },
+  "joinRoom": {
+    "message": "Raum beitreten"
+  },
+  "roomId": {
+    "message": "Raum-ID"
+  },
+  "hostRoom": {
+    "message": "Raum erstellen"
+  },
+  "leave": {
+    "message": "Verlassen"
+  },
+  "share": {
+    "message": "Teilen"
+  },
+  "copyLink": {
+    "message": "Link kopieren"
+  },
+  "queue": {
+    "message": "Warteschlange"
+  },
+  "chat": {
+    "message": "Chat"
+  },
+  "suggestTrack": {
+    "message": "Titel vorschlagen"
+  },
+  "addSong": {
+    "message": "Zur Warteschlange hinzufügen"
+  },
+  "lyrics": {
+    "message": "Songtext"
+  },
+  "themeStudio": {
+    "message": "Theme-Studio"
+  },
+  "apply": {
+    "message": "Anwenden"
+  },
+  "reset": {
+    "message": "Zurücksetzen"
+  },
+  "matchPlatform": {
+    "message": "An die aktive Stream-Plattform anpassen"
+  },
+  "uploadBackground": {
+    "message": "Hintergrund hochladen…"
+  },
+  "removeBackground": {
+    "message": "Hintergrund entfernen"
+  },
+  "useMyOwnTheme": {
+    "message": "Eigenes Theme verwenden"
+  },
+  "copyThemeLink": {
+    "message": "Theme-Link kopieren"
+  },
+  "notConnected": {
+    "message": "Nicht verbunden"
+  },
+  "nothingPlayingYet": {
+    "message": "Noch wird nichts abgespielt"
+  },
+  "sessionHistory": {
+    "message": "Sitzungsverlauf"
+  },
+  "copyTracklist": {
+    "message": "Titelliste kopieren"
+  },
+  "followHostVolume": {
+    "message": "Lautstärke des Hosts folgen"
+  },
+  "snapToHost": {
+    "message": "An den Host angleichen"
+  },
+  "mute": {
+    "message": "Stummschalten"
+  },
+  "maxVolume": {
+    "message": "Maximale Lautstärke"
+  },
+  "keepScreenAwake": {
+    "message": "Bildschirm aktiv halten"
+  },
+  "showStreamChat": {
+    "message": "Stream-Chat anzeigen"
+  },
+  "loadStream": {
+    "message": "Stream laden"
+  },
+  "randomRoom": {
+    "message": "Zufälliger Raum"
+  },
+  "publicDirectory": {
+    "message": "Öffentliches Verzeichnis"
+  },
+  "popular": {
+    "message": "Beliebt"
+  },
+  "newest": {
+    "message": "Neueste"
+  },
+  "refresh": {
+    "message": "Aktualisieren"
+  },
+  "gotIt": {
+    "message": "Verstanden"
+  },
+  "hide": {
+    "message": "Ausblenden"
+  },
+  "install": {
+    "message": "Installieren"
+  },
+  "openSource": {
+    "message": "Open Source"
+  },
+  "tapToSyncUnmute": {
+    "message": "Tippen zum Synchronisieren & Entstummschalten"
+  }
+}

@@ -36,6 +36,17 @@ import {
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
 import { DISCORD_POST_COOLDOWN_MS, STREAMSYNC_WEB_ORIGIN } from "./constants.ts";
 import { CORS_HEADERS, jsonResponse, randomSuggestionId, sanitizeForDiscordText, toSingleLine } from "./util.ts";
+import {
+  clampMinTip,
+  ensureQueueSchema,
+  normalizeQueueMode,
+  normalizeTipCents,
+  normalizeTipId,
+  queuePriorityFor,
+  recordTip,
+  sendSkipHint,
+  tipSeen,
+} from "./paid-queue.ts";
 import type { RoomDurableObject } from "./room.ts";
 
   /**
@@ -196,6 +207,9 @@ export async function handleNextHttp(r: RoomDurableObject, request: Request, roo
    * "title"?: "...", "artist"?: "...", "duration_s"?: number }`. Enforces
    * QUEUE_MAX_ITEMS and the host's max_queue_duration_s cap like the socket
    * path (hosts bypass rate limits and allow_queue, matching handleQueueAdd).
+   * v2.3: when the room runs a paid queue, webhook adds must carry `tip_id`
+   * (idempotency key — replays get 409 DUPLICATE_TIP) and `tip_cents` ≥
+   * `min_tip`; below-minimum tips are rejected with `tip_below_minimum`.
    */
 export async function handleQueueAddHttp(r: RoomDurableObject, request: Request, room: string): Promise<Response> {
     const auth = request.headers.get("Authorization") ?? "";
@@ -207,7 +221,7 @@ export async function handleQueueAddHttp(r: RoomDurableObject, request: Request,
     const bearerHash = await sha256OfKey(bearer);
     if (bearerHash !== claim.host_key_sha256) return jsonResponse({ error: "invalid_relay_key" }, 403);
 
-    let body: { video_id?: unknown; title?: unknown; artist?: unknown; duration_s?: unknown };
+    let body: { video_id?: unknown; title?: unknown; artist?: unknown; duration_s?: unknown; tip_id?: unknown; tip_cents?: unknown };
     try {
       body = (await request.json()) as typeof body;
     } catch {
@@ -218,14 +232,29 @@ export async function handleQueueAddHttp(r: RoomDurableObject, request: Request,
     // Hosts bypass allow_queue and rate limits, but the length cap still
     // applies when a duration is supplied (same rule as handleQueueAdd).
     let maxQueueDurationS = 0;
+    let paidQueue = false;
+    let minTip = 0;
+    let queueModeRaw: unknown;
     const stateRow = r.getRoomRow(room);
     if (stateRow) {
       try {
         const statePacket = JSON.parse(stateRow.state_json) as RoomStatePacket;
         maxQueueDurationS = statePacket?.max_queue_duration_s ?? 0;
+        paidQueue = statePacket?.paid_queue === true;
+        minTip = clampMinTip(statePacket?.min_tip);
+        queueModeRaw = statePacket?.queue_mode;
       } catch {
         // Unreadable state: no cap info available, allow the add.
       }
+    }
+    // v2.3: idempotent migration so tip_dedup / priority exist before use.
+    ensureQueueSchema(r.ctx.storage.sql);
+    const tipId = normalizeTipId(body.tip_id);
+    if (tipId && tipSeen(r, tipId)) return jsonResponse({ error: "DUPLICATE_TIP" }, 409);
+    if (paidQueue) {
+      const tipCents = normalizeTipCents(body.tip_cents);
+      if (!tipId || tipCents < 0) return jsonResponse({ error: "tip_required", min_tip: minTip }, 400);
+      if (tipCents < minTip) return jsonResponse({ error: "tip_below_minimum", min_tip: minTip }, 400);
     }
     if (
       maxQueueDurationS > 0 &&
@@ -243,14 +272,19 @@ export async function handleQueueAddHttp(r: RoomDurableObject, request: Request,
 
     const id = randomSuggestionId();
     r.ctx.storage.sql.exec(
-      "INSERT INTO room_queue (id, video_id, title, artist, added_by, votes, added_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
+      "INSERT INTO room_queue (id, video_id, title, artist, added_by, votes, added_at, priority) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)",
       id,
       body.video_id,
       typeof body.title === "string" && body.title.trim().length > 0 ? body.title.trim().slice(0, 200) : null,
       typeof body.artist === "string" && body.artist.trim().length > 0 ? body.artist.trim().slice(0, 200) : null,
       "host",
       Date.now(),
+      queuePriorityFor(normalizeQueueMode(queueModeRaw)),
     );
+    // v2.3: record the tipId (whenever supplied) so replays are rejected.
+    if (tipId) recordTip(r, tipId, room);
+    // v2.3 "skip" mode: nudge the host plugin to drop the current track.
+    if (normalizeQueueMode(queueModeRaw) === "skip") sendSkipHint(r, id, body.video_id);
     r.publishQueueUpdate(room);
 
     const row = r.getRoomRow(room);

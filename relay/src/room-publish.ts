@@ -10,6 +10,7 @@ import {
   isValidDirectoryTag,
   isValidDiscordWebhookUrl,
   isValidReaction,
+  isValidStreamSet,
   isValidVideoId,
   sha256OfKey,
   validDirectoryTag,
@@ -36,6 +37,8 @@ import {
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
 import { LIVE_TTL_MS, ACTIVE_CLAIM_TTL_MS } from "./constants.ts";
 import { jsonResponse, nowPlayingFrom } from "./util.ts";
+import { isValidQueueMode } from "./paid-queue.ts";
+import { isValidFederationMode } from "../../shared/federation.ts";
 import type { RoomDurableObject } from "./room.ts";
 
 
@@ -74,6 +77,24 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
     if (body.allow_queue !== undefined && typeof body.allow_queue !== "boolean") {
       return jsonResponse({ error: "invalid_allow_queue" }, 400);
     }
+    // v2.3: paid/tip-gated queue settings — boolean flag, non-negative integer
+    // cents minimum, and one of the three queue modes.
+    if (body.paid_queue !== undefined && typeof body.paid_queue !== "boolean") {
+      return jsonResponse({ error: "invalid_paid_queue" }, 400);
+    }
+    if (
+      body.min_tip !== undefined &&
+      (typeof body.min_tip !== "number" || !Number.isFinite(body.min_tip) || body.min_tip < 0)
+    ) {
+      return jsonResponse({ error: "invalid_min_tip" }, 400);
+    }
+    if (body.queue_mode !== undefined && !isValidQueueMode(body.queue_mode)) {
+      return jsonResponse({ error: "invalid_queue_mode" }, 400);
+    }
+    // v2.3: opt-in directory federation mode ("none" | "paid" | "all").
+    if (body.federate !== undefined && !isValidFederationMode(body.federate)) {
+      return jsonResponse({ error: "invalid_federate" }, 400);
+    }
     if (body.allow_spicy_emotes !== undefined && typeof body.allow_spicy_emotes !== "boolean") {
       return jsonResponse({ error: "invalid_allow_spicy_emotes" }, 400);
     }
@@ -93,6 +114,11 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
     }
     if (body.stream_url !== undefined && typeof body.stream_url !== "string") {
       return jsonResponse({ error: "invalid_stream_url" }, 400);
+    }
+    // v2.3: optional per-platform stream set; plain object with only the
+    // youtube/twitch/kick keys and string values (empty object clears).
+    if (body.streams !== undefined && !isValidStreamSet(body.streams)) {
+      return jsonResponse({ error: "invalid_streams" }, 400);
     }
     if (body.discord_url !== undefined && typeof body.discord_url !== "string") {
       return jsonResponse({ error: "invalid_discord_url" }, 400);
@@ -166,7 +192,14 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
       packet.artist === prev.artist &&
       packet.allow_suggestions === prev.allow_suggestions &&
       packet.allow_queue === prev.allow_queue &&
+      packet.paid_queue === prev.paid_queue &&
+      packet.min_tip === prev.min_tip &&
+      packet.queue_mode === prev.queue_mode &&
+      packet.federate === prev.federate &&
       packet.stream_url === prev.stream_url &&
+      packet.streams?.youtube === prev.streams?.youtube &&
+      packet.streams?.twitch === prev.streams?.twitch &&
+      packet.streams?.kick === prev.streams?.kick &&
       packet.discord_url === prev.discord_url &&
       packet.accent_color === prev.accent_color &&
       packet.playlist_title === prev.playlist_title &&

@@ -6,11 +6,13 @@
  *   GET  <relay>/rooms/:room/state.json -> RoomStatePacket (poll fallback)
  *   WS   <relay>/rooms/:room/ws         -> { type:"state"|"reaction", ... }
  *
- * Query params: ?room=<id>&relay=<origin>&theme=dark|light&reactions=1&queue=1&lyrics=1
+ * Query params: ?room=<id>&relay=<origin>&theme=dark|light&reactions=1&queue=1
+ *               &lyrics=1&preview=1 (v2.3 dark stage backdrop)
  *
  * Split (Pass 4): accent color + LRCLIB lyrics pipeline live in
- * overlay-lyrics.js (loaded before this file); config, state, rendering,
- * WS/polling and boot stay here.
+ * overlay-lyrics.js (loaded before this file); the v2.3 BroadcastChannel
+ * reaction fallback lives in overlay-reactions.js (loaded after). Config,
+ * state, rendering, WS/polling and boot stay here.
  */
 "use strict";
 
@@ -87,6 +89,8 @@ const showLyrics = params.get("lyrics") === "1"; // v2.0: LRCLIB synced lyrics
   const theme = params.get("theme") === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = theme;
 }
+// v2.3: ?preview=1 paints a dark stage backdrop for browser previews (no OBS).
+if (params.get("preview") === "1") document.documentElement.dataset.preview = "1";
 
 function showError(message) {
   el.error.textContent = message;
@@ -96,6 +100,9 @@ function showError(message) {
 if (!ROOM_ID_RE.test(room)) {
   showError("Invalid or missing ?room= parameter.");
 }
+
+// v2.3: hide the cover when i.ytimg.com 404s (empty/broken artwork).
+el.cover.addEventListener("error", () => { el.cover.hidden = true; });
 
 /* ---------------------------------------------------------------- state */
 

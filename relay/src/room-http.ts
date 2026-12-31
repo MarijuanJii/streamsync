@@ -191,7 +191,9 @@ export function handleStateJson(r: RoomDurableObject, room: string, origin: stri
     const row = r.getRoomRow(room);
     if (row && row.live_expires_at > Date.now()) {
       return new Response(row.state_json, {
-        headers: { "content-type": "application/json", ...CORS_HEADERS, "cache-control": "public, max-age=2" },
+        // v2.3 edge-cache scaling: 2s fresh window + 3s stale-while-revalidate
+        // lets the CDN serve slightly old state while refreshing in background.
+        headers: { "content-type": "application/json", ...CORS_HEADERS, "cache-control": "public, max-age=2, stale-while-revalidate=3" },
       });
     }
     return jsonResponse(r.idlePacket(room, origin, row?.seq ?? 0));

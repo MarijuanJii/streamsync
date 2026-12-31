@@ -49,6 +49,7 @@ async function boot() {
   const rawRoom = pathMatch ? decodeURIComponent(pathMatch[1]) : (params.get("room") || "");
   const roomParam = rawRoom.trim().toLowerCase();
   const relayParam = params.get("relay");
+  const streamParam = params.get("stream"); // v2.3: ?stream=<url> deep link into the watch-along card
 
   // v2.5: a shared supporter-pass link (?pass=ss_sup_...) is stored locally and
   // attached to every future room WebSocket as ?pass= (the relay re-verifies it).
@@ -69,6 +70,9 @@ async function boot() {
         else showJoinError("Ignored an invalid ?relay= value; using the default relay.");
       }
       enterRoom(roomParam, await resolveRelayOrigin(origin)); // dead-man's-switch probe before connecting
+      // v2.3: a shared ?stream=<url> loads the watch-along embed after room entry
+      // (enterRoom resets the card synchronously; loadStream re-validates the URL).
+      if (streamParam) loadStream(streamParam, true);
     }
   }
 

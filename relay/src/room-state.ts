@@ -5,6 +5,7 @@ import {
   PWA_SPICY_REACTIONS,
   QUEUE_MAX_ITEMS,
   RELAY_VERSION,
+  buildStreamSet,
   deriveRelayKey,
   isValidAccentColor,
   isValidDirectoryTag,
@@ -36,6 +37,8 @@ import {
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
 import { FREE_WS_LIMIT, FREE_WS_RESUME, POLL_INTERVAL_MS } from "./constants.ts";
 import { tierOf, clampVolume, clampMaxQueueDuration } from "./util.ts";
+import { clampMinTip, ensureQueueSchema, normalizeQueueMode } from "./paid-queue.ts";
+import { normalizeFederationMode } from "../../shared/federation.ts";
 import type { ClaimRow, RoomRow, RoomSocketAttachment } from "./room-types.ts";
 import type { RoomDurableObject } from "./room.ts";
 
@@ -129,6 +132,12 @@ export function buildPacket(r: RoomDurableObject,
       server_stamp: now,
       allow_suggestions: host.allow_suggestions ?? prev?.allow_suggestions ?? false,
       allow_queue: host.allow_queue ?? prev?.allow_queue ?? false,
+      // v2.3: paid/tip-gated queue settings; defaults preserve v2.2 behavior.
+      paid_queue: host.paid_queue ?? prev?.paid_queue ?? false,
+      min_tip: clampMinTip(host.min_tip ?? prev?.min_tip ?? 0),
+      queue_mode: normalizeQueueMode(host.queue_mode ?? prev?.queue_mode ?? "queue"),
+      // v2.3: directory federation opt-in (default "none" = not federated).
+      federate: normalizeFederationMode(host.federate ?? prev?.federate ?? "none"),
       // v2.1: spicy-tier reactions for Web/OBS clients (host opt-in, default off).
       allow_spicy_emotes: host.allow_spicy_emotes ?? prev?.allow_spicy_emotes ?? false,
       // v1.7: host cap on queued track length in seconds (0 = no limit).
@@ -144,6 +153,10 @@ export function buildPacket(r: RoomDurableObject,
       stream_url: validateStreamUrl(
         host.stream_url !== undefined ? host.stream_url : prev?.stream_url,
       ),
+      // v2.3: optional per-platform stream set for the switcher pills; an
+      // omitted field preserves the previous packet's set, a provided one
+      // replaces it wholesale (invalid entries drop, empty result → null).
+      streams: buildStreamSet(host.streams, prev?.streams),
       // v1.8: optional Discord invite link; same sanitize-and-preserve rules.
       discord_url: validateDiscordUrl(
         host.discord_url !== undefined ? host.discord_url : prev?.discord_url,
@@ -163,8 +176,12 @@ export function buildPacket(r: RoomDurableObject,
     };
   }
 
-  /** Current Up-Next Queue rows, sorted by votes desc then added_at asc (v1.4). */
+  /** Current Up-Next Queue rows, sorted by mode priority desc, votes desc,
+   *  then added_at asc (v1.4; v2.3 adds the paid-queue `priority` head lane). */
 export function readQueue(r: RoomDurableObject, ): QueueItem[] {
+    // v2.3: cheap idempotent migration so legacy rooms gain `priority` before
+    // the ORDER BY below references it (no-op once the column exists).
+    ensureQueueSchema(r.ctx.storage.sql);
     const rows = r.ctx.storage.sql
       .exec<{
         id: string;
@@ -175,7 +192,7 @@ export function readQueue(r: RoomDurableObject, ): QueueItem[] {
         votes: number | null;
         added_at: number | null;
       }>(
-        "SELECT id, video_id, title, artist, added_by, votes, added_at FROM room_queue ORDER BY votes DESC, added_at ASC LIMIT ?1",
+        "SELECT id, video_id, title, artist, added_by, votes, added_at FROM room_queue ORDER BY priority DESC, votes DESC, added_at ASC LIMIT ?1",
         QUEUE_MAX_ITEMS,
       )
       .toArray();
@@ -260,6 +277,7 @@ export function idlePacket(r: RoomDurableObject, room: string, origin: string, s
       host_volume: 1,
       ducking: false,
       stream_url: null,
+      streams: null,
       discord_url: null,
       accent_color: null,
       playlist_title: null,

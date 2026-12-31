@@ -13,6 +13,7 @@
 
 /** Apply the host's optional accent color as CSS variables on #room-view. */
 function applyAccentColor(p) {
+  if (typeof themeOwnActive === "function" && themeOwnActive()) return; // listener override wins
   const c = typeof p.accent_color === "string" && ACCENT_COLOR_RE.test(p.accent_color)
     ? p.accent_color
     : null;

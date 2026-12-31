@@ -34,6 +34,7 @@ import {
   type SuggestionForward,
 } from "../../shared/protocol.ts";
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
+import { handleDirectoryPrimary } from "./directory-federation.ts";
 import { DIRECTORY_TTL_MS } from "./constants.ts";
 import { isRoomStatus, jsonResponse, nowPlayingFrom, readJsonRecord } from "./util.ts";
 import type { DurableObjectStateLike, Env } from "./types.ts";
@@ -150,6 +151,9 @@ export class DirectoryDurableObject {
     }
     if (url.pathname === "/directory/checkin" && request.method === "POST") {
       return this.handleCheckin(request);
+    }
+    if (url.pathname === "/directory/primary") {
+      return handleDirectoryPrimary(this.ctx, this.env, request, (ts) => this.scheduleAlarm(ts));
     }
     if (url.pathname === "/directory/upsert" && request.method === "POST") {
       return this.handleInternalUpsert(request);

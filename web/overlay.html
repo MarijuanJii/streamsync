@@ -16,6 +16,7 @@
       &reactions=1          show floating emoji reactions
       &queue=1              show the "Up Next" top-voted pill
       &lyrics=1             show synced lyrics from LRCLIB (v2.0)
+      &preview=1            dark stage backdrop for browser previews (v2.3)
   -->
   <style>
     :root {
@@ -49,6 +50,12 @@
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       color: var(--text);
+    }
+
+    /* v2.3 ?preview=1: dark stage backdrop for browser previews (no OBS). */
+    html[data-preview="1"],
+    html[data-preview="1"] body {
+      background: #0a0c13 !important;
     }
 
     .stage {
@@ -204,16 +211,22 @@
       font-weight: 700;
     }
 
-    /* Floating emoji reaction layer (reactions=1). */
+    /* Floating emoji reaction layer (reactions=1). v2.3: anchored to the
+       bottom-left corner so emojis float above the now-playing card; overflow
+       stays visible (emojis drift past the column) with a high z-index. */
     .reaction-layer {
       position: fixed;
-      inset: 0;
+      left: 16px;
+      bottom: 16px;
+      width: min(430px, calc(100vw - 32px));
+      height: 230px;
       pointer-events: none;
-      overflow: hidden;
+      overflow: visible;
+      z-index: 60;
     }
     .floating-emoji {
       position: absolute;
-      bottom: 24px;
+      bottom: 110px; /* spawn at the top edge of the now-playing card */
       font-size: 2.1rem;
       line-height: 1;
       will-change: transform, opacity;
@@ -267,5 +280,6 @@
 
   <script src="overlay-lyrics.js"></script>
   <script src="overlay.js"></script>
+  <script src="overlay-reactions.js"></script>
 </body>
 </html>

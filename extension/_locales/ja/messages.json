@@ -1,0 +1,126 @@
+{
+  "appName": {
+    "message": "StreamSync",
+    "description": "Product name — do not translate."
+  },
+  "joinRoom": {
+    "message": "ルームに参加"
+  },
+  "roomId": {
+    "message": "ルームID"
+  },
+  "hostRoom": {
+    "message": "ルームを作成"
+  },
+  "leave": {
+    "message": "退出"
+  },
+  "share": {
+    "message": "共有"
+  },
+  "copyLink": {
+    "message": "リンクをコピー"
+  },
+  "queue": {
+    "message": "キュー"
+  },
+  "chat": {
+    "message": "チャット"
+  },
+  "suggestTrack": {
+    "message": "曲を提案"
+  },
+  "addSong": {
+    "message": "キューに追加"
+  },
+  "lyrics": {
+    "message": "歌詞"
+  },
+  "themeStudio": {
+    "message": "テーマスタジオ"
+  },
+  "apply": {
+    "message": "適用"
+  },
+  "reset": {
+    "message": "リセット"
+  },
+  "matchPlatform": {
+    "message": "配信プラットフォームに合わせる"
+  },
+  "uploadBackground": {
+    "message": "背景をアップロード…"
+  },
+  "removeBackground": {
+    "message": "背景を削除"
+  },
+  "useMyOwnTheme": {
+    "message": "自分のテーマを使用"
+  },
+  "copyThemeLink": {
+    "message": "テーマリンクをコピー"
+  },
+  "notConnected": {
+    "message": "未接続"
+  },
+  "nothingPlayingYet": {
+    "message": "まだ何も再生されていません"
+  },
+  "sessionHistory": {
+    "message": "セッション履歴"
+  },
+  "copyTracklist": {
+    "message": "曲目リストをコピー"
+  },
+  "followHostVolume": {
+    "message": "ホストの音量に合わせる"
+  },
+  "snapToHost": {
+    "message": "ホストにスナップ"
+  },
+  "mute": {
+    "message": "ミュート"
+  },
+  "maxVolume": {
+    "message": "最大音量"
+  },
+  "keepScreenAwake": {
+    "message": "スリープを防止"
+  },
+  "showStreamChat": {
+    "message": "配信チャットを表示"
+  },
+  "loadStream": {
+    "message": "配信を読み込む"
+  },
+  "randomRoom": {
+    "message": "ランダムなルーム"
+  },
+  "publicDirectory": {
+    "message": "公開ディレクトリ"
+  },
+  "popular": {
+    "message": "人気"
+  },
+  "newest": {
+    "message": "最新"
+  },
+  "refresh": {
+    "message": "更新"
+  },
+  "gotIt": {
+    "message": "了解"
+  },
+  "hide": {
+    "message": "非表示"
+  },
+  "install": {
+    "message": "インストール"
+  },
+  "openSource": {
+    "message": "オープンソース"
+  },
+  "tapToSyncUnmute": {
+    "message": "タップして同期＆ミュート解除"
+  }
+}

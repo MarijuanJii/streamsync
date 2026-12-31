@@ -1005,32 +1005,82 @@ details .relay-body { padding: 2px 12px 12px; }
   border: 0;
 }
 
-/* v1.8: inline cookie note shown over the embedded chat while it is open. */
+/* v2.3: cookie-hint pill docked at the TOP of the chat embed — × dismiss
+ * (persisted in localStorage) plus a 12s auto-fade (.fading is toggled by JS). */
 .stream-chat-cookie-hint {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  padding: 6px 10px;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 12px;
   font-size: 0.75rem;
   line-height: 1.35;
   color: #fff;
-  background: rgba(0, 0, 0, 0.72);
-  pointer-events: none;
+  background: rgba(0, 0, 0, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+  transition: opacity 1s ease;
 }
+
+.stream-chat-cookie-hint.fading { opacity: 0; }
+
+.cookie-pill-dismiss {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cookie-pill-dismiss:hover { background: rgba(255, 255, 255, 0.28); }
 
 .stream-chat-row { margin-top: 10px; }
 
-.stream-kick-chat {
-  display: inline-block;
+/* v2.3: neon-green Kick Live Chat card — opens a 380×650 popout (JS-sized). */
+.stream-kick-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 10px;
-  color: var(--accent-strong);
-  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: #39ff14;
+  color: #06130a;
+  font-weight: 800;
   text-decoration: none;
+  box-shadow: 0 0 14px rgba(57, 255, 20, 0.45);
+  cursor: pointer;
 }
 
-.stream-kick-chat:hover { text-decoration: underline; }
+.stream-kick-card:hover { filter: brightness(1.08); text-decoration: none; }
+
+.kick-live-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #06130a;
+  animation: kick-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes kick-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
 
 #stream-msg { margin: 8px 0 0; }
 
@@ -1117,3 +1167,204 @@ details .relay-body { padding: 2px 12px 12px; }
 }
 .queue-sender:hover { color: var(--accent-strong); text-decoration: underline; }
 .queue-sender.sender-muted { opacity: 0.55; font-style: italic; }
+
+/* ---------------------------------------------------------------------------
+   v2.3 — multi-stream switcher pills (host-published `streams` set)
+--------------------------------------------------------------------------- */
+.stream-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.stream-pill {
+  --pill-color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pill-color);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+.stream-pill:hover { transform: translateY(-1px); box-shadow: 0 0 12px color-mix(in srgb, var(--pill-color) 45%, transparent); }
+.stream-pill-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--pill-color);
+  box-shadow: 0 0 8px var(--pill-color);
+  flex: none;
+}
+.stream-pill-youtube { --pill-color: #ff1e38; }
+.stream-pill-twitch { --pill-color: #8b5cf6; }
+.stream-pill-kick { --pill-color: #39ff14; }
+.stream-pill.active {
+  background: var(--pill-color);
+  color: #0b0d12;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--pill-color) 60%, transparent);
+}
+.stream-pill.active .stream-pill-dot { background: #0b0d12; box-shadow: none; }
+@media (max-width: 767px) {
+  .stream-pill { min-height: 44px; padding: 8px 18px; } /* ≥44px tap target */
+}
+
+/* ============================================================ v2.3 P6:
+ * Studio & mobile UX — unlock label swap, collapsible chat sidebar,
+ * <768px sticky player + Chat/Queue tab bar + 44px targets + safe-area. */
+
+/* One-tap unlock button: desktop vs mobile copy (mobile also unmutes). */
+.unlock-mobile { display: none; }
+
+/* Collapsible chat sidebar (desktop studio): round toggle on the left edge
+ * of the chat embed; .chat-collapsed hides it and drops the grid to one col. */
+.chat-collapse-btn {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 28px;
+  height: 44px;
+  padding: 0;
+  font-size: 0.9rem;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.chat-collapse-btn:hover { background: rgba(0, 0, 0, 0.85); }
+.stream-chat-wrap.chat-collapsed { display: none; }
+body.theater-mode .stream-embed-wrap:has(.stream-chat-wrap.chat-collapsed) {
+  grid-template-columns: minmax(0, 1fr); /* later rule wins over :has(:not([hidden])) */
+}
+
+/* Mobile bottom tab bar — hidden on desktop and inside theater mode. */
+.mobile-tabs { display: none; }
+body.theater-mode .mobile-tabs { display: none !important; }
+
+@media (max-width: 767px) {
+  /* Stacked sticky player: stays pinned under the app header while the
+     room-head card (stream form, now-playing, controls) scrolls past. */
+  .player-shell {
+    position: sticky;
+    top: 52px; /* ≈ app-header height; keeps the video in view */
+    z-index: 15;
+    margin-bottom: 10px;
+  }
+
+  /* Unlock button shows the sync-and-unmute copy on touch devices. */
+  .unlock-desktop { display: none; }
+  .unlock-mobile { display: inline; }
+
+  /* Chat/Queue panel switcher (body classes set by app-studio.js). */
+  body.mob-panel-chat #queue-card,
+  body.mob-panel-chat #suggest-card { display: none; }
+  body.mob-panel-queue #stream-card { display: none; }
+
+  .mobile-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: flex;
+    gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: rgba(11, 13, 18, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+  }
+  .mobile-tab {
+    flex: 1;
+    min-height: 44px; /* ≥44px tap target */
+    font-size: 0.9rem;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .mobile-tab[aria-selected="true"] {
+    color: #fff;
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+
+  /* Keep the tab bar from covering the last card in the room view. */
+  #room-view { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+
+  /* ≥44px tap targets for the main interactive controls. */
+  .btn,
+  input[type="text"],
+  input[type="url"],
+  input[type="search"],
+  select,
+  textarea { min-height: 44px; }
+}
+
+/* ---- v2.3 P7: Theme Studio ---- */
+.theme-card summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+.theme-row {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin-top: .6rem;
+}
+.theme-row label { font-size: .85rem; color: var(--muted); }
+.theme-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  cursor: pointer;
+}
+#theme-picker {
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+#theme-hex {
+  width: 6.5ch;
+  font-family: var(--mono, monospace);
+  text-transform: lowercase;
+}
+.theme-warn { color: #ffb454; }
+.theme-err { color: #ff5c7a; }
+.theme-presets .theme-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .3rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: .8rem;
+  cursor: pointer;
+}
+.theme-presets .theme-preset:hover { border-color: var(--accent); }
+.theme-presets .swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}

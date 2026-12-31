@@ -2,7 +2,7 @@
 /**
  * StreamSync Pass-4 modularization audit (zero npm deps, run: node scripts/audit.mjs).
  * Gates: (a) every source module ≤350 LOC, (b) zero dynamic HTML/eval sinks,
- * (c) Infinity Twin-Link icon + hero SVG assets resolve, (d) 75,000/day quota
+ * (c) Infinity Twin-Link icon + hero SVG assets resolve, (d) 95,000/day quota
  * reserve behavior in relay/src/quota-guard.ts. Exits non-zero on any failure.
  */
 import { readFileSync, existsSync } from "node:fs";
@@ -94,7 +94,7 @@ section("Infinity Twin-Link assets", () => {
   }
 });
 
-/* ---------- (d): 75,000/day shared-account quota reserve ---------- */
+/* ---------- (d): 95,000/day shared-account quota reserve ---------- */
 
 const quotaBefore = failures.length;
 let createQuotaGuard, DAILY_SOFT_CAP;
@@ -104,7 +104,7 @@ try {
   failures.push(`relay/src/quota-guard.ts failed to import: ${err.message}`);
 }
 if (createQuotaGuard) {
-ok(DAILY_SOFT_CAP === 75_000, `DAILY_SOFT_CAP is ${DAILY_SOFT_CAP}, expected 75000`);
+ok(DAILY_SOFT_CAP === 95_000, `DAILY_SOFT_CAP is ${DAILY_SOFT_CAP}, expected 95000`);
 
 const dayStart = Date.UTC(2026, 0, 5, 12, 0, 0); // fixed UTC noon for deterministic rollover
 {
@@ -137,7 +137,35 @@ const dayStart = Date.UTC(2026, 0, 5, 12, 0, 0); // fixed UTC noon for determini
   ok(indexSrc.includes("daily_quota_exceeded"), "relay index.ts must serve the daily_quota_exceeded 429 body");
   ok(/RoomDurableObject/.test(indexSrc) && /DirectoryDurableObject/.test(indexSrc), "index.ts must still export both DO classes for wrangler");
 }
-sections.push(`${failures.length === quotaBefore ? "PASS" : "FAIL"}  quota guard (75k/day soft cap)`);
+sections.push(`${failures.length === quotaBefore ? "PASS" : "FAIL"}  quota guard (95k/day soft cap)`);
+
+/* ---------- (e): 10-language locale parity (extension + web bundles) ---------- */
+
+const localeBefore = failures.length;
+const LOCALES = ["en", "zh-CN", "pt-BR", "es", "ja", "de", "ru", "fr", "ko", "tr"];
+const readJson = (rel) => JSON.parse(readFileSync(join(ROOT, rel), "utf8"));
+let enKeys = null;
+for (const loc of LOCALES) {
+  const extPath = `extension/_locales/${loc}/messages.json`;
+  const webPath = `web/locales/${loc}.json`;
+  if (!existsSync(join(ROOT, extPath)) || !existsSync(join(ROOT, webPath))) {
+    failures.push(`locale "${loc}" missing bundle: ${extPath} / ${webPath}`);
+    continue;
+  }
+  const ext = readJson(extPath);
+  const web = readJson(webPath);
+  if (loc === "en") enKeys = Object.keys(ext).sort();
+  for (const [label, bundle] of [["extension", ext], ["web", web]]) {
+    const keys = Object.keys(bundle).sort();
+    ok(JSON.stringify(keys) === JSON.stringify(enKeys),
+      `${label} locale "${loc}" key set differs from en (${keys.length} vs ${enKeys.length} keys)`);
+  }
+}
+if (enKeys) {
+  const manifest = readJson("extension/manifest.json");
+  ok(manifest.default_locale === "en", 'extension/manifest.json must declare default_locale "en"');
+}
+sections.push(`${failures.length === localeBefore ? "PASS" : "FAIL"}  locale parity (10 languages, extension + web)`);
 
 /* ---------- report ---------- */
 

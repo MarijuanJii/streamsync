@@ -1,6 +1,6 @@
 /**
  * Pass-4 modularization tests (node:test, zero npm deps).
- * Covers relay/src/quota-guard.ts (the 75,000/day shared-account reserve),
+ * Covers relay/src/quota-guard.ts (the 95,000/day shared-account reserve),
  * relay/src/directory.ts (DirectoryDurableObject over an in-memory SQL shim),
  * and the scripts/audit.mjs gate itself. Node strips TS types natively, so the
  * .ts modules are imported directly — no build step needed.
@@ -17,7 +17,7 @@ import { DirectoryDurableObject } from "../relay/src/directory.ts";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NOON = Date.UTC(2026, 0, 5, 12, 0, 0); // fixed UTC noon: deterministic rollover math
 
-/* ---------------- quota guard (75k/day reserve) ---------------- */
+/* ---------------- quota guard (95k/day reserve) ---------------- */
 
 test("quota guard allows traffic under the cap and rejects past it", () => {
   const g = createQuotaGuard({ softCap: 3, now: () => NOON });
@@ -63,9 +63,9 @@ test("quota guard shares an isolate-level store across instances", () => {
   assert.equal(b.tryConsume(false).ok, false);
 });
 
-test("default cap is exactly 75,000/day with supporter bypass at the boundary", () => {
+test("default cap is exactly 95,000/day with supporter bypass at the boundary", () => {
   const g = createQuotaGuard({ now: () => NOON });
-  assert.equal(DAILY_SOFT_CAP, 75_000);
+  assert.equal(DAILY_SOFT_CAP, 95_000);
   for (let i = 0; i < DAILY_SOFT_CAP; i++) {
     if (!g.tryConsume(false).ok) { assert.fail(`public request #${i + 1} unexpectedly rejected`); }
   }

@@ -164,6 +164,14 @@ export default {
       if (res.ok) invalidateDirectoryCache(url.origin, ctx);
       return res;
     }
+    // v2.3: signed primary-directory registration + introspection (federation).
+    if (url.pathname === "/directory/primary") {
+      const stub = directoryStub(env);
+      if (!stub) return jsonResponse({ error: "directory_unavailable" }, 503);
+      const res = await stub.fetch(request);
+      if (res.ok) invalidateDirectoryCache(url.origin, ctx);
+      return res;
+    }
 
     // v2.2: public chat-bot endpoint + host-authenticated queue API (singular
     // /room/ paths, routed straight to the room DO).

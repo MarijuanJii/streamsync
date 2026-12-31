@@ -14,22 +14,18 @@ const DEFAULT_RELAY_ORIGIN = "https://streamsync-relay.streamsync-app.workers.de
 const ROOM_ID_RE = /^[a-z0-9_-]{3,32}$/;
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
-// Mirrors isPlatformDailyLimit429 in shared/protocol.ts: true when a 429 is
-// the hosting platform's daily limit (Cloudflare Workers Free quota, error
-// 1015) rather than our relay's own rate limiting. The relay always answers
-// its own 429s with JSON carrying an `error` key; platform limits return
-// HTML/plain text without that field.
-const RELAY_RATE_LIMIT_ERRORS = ["claim_rate_limited", "rate_limited", "checkin_rate_limited"];
+// v2.3: mirrors isDailyQuotaExceeded429 in shared/errors.ts. The quota banner
+// triggers ONLY on the relay's explicit daily-quota 429 — a JSON body with
+// error: "daily_quota_exceeded". Platform HTML limit pages and the relay's
+// per-endpoint rate limits no longer raise it.
+const DAILY_QUOTA_EXCEEDED_ERROR = "daily_quota_exceeded";
 
-function isPlatformDailyLimit429(status, bodyText) {
+function isDailyQuotaExceeded429(status, bodyText) {
   if (status !== 429) return false;
   try {
     const parsed = JSON.parse(bodyText);
-    if (parsed && typeof parsed === "object" && typeof parsed.error === "string") {
-      return !RELAY_RATE_LIMIT_ERRORS.includes(parsed.error);
-    }
-  } catch { /* Not JSON — a platform HTML/plain-text limit page. */ }
-  return true;
+    return !!parsed && typeof parsed === "object" && parsed.error === DAILY_QUOTA_EXCEEDED_ERROR;
+  } catch { return false; /* Not JSON — never the quota signal. */ }
 }
 
 // Mirrors the tier constants + ALLOWED_REACTIONS in shared/protocol.ts (v2.1).
@@ -268,6 +264,7 @@ const el = {
   streamBody: $("stream-body"),
   streamForm: $("stream-form"),
   streamUrlInput: $("stream-url-input"),
+  streamPills: $("stream-pills"),
   streamMobileBanner: $("stream-mobile-banner"),
   streamMobileText: $("stream-mobile-text"),
   streamMobileDismiss: $("stream-mobile-dismiss"),
@@ -275,6 +272,8 @@ const el = {
   streamVideo: $("stream-video"),
   streamChatWrap: $("stream-chat-wrap"),
   streamChat: $("stream-chat"),
+  streamChatCookieHint: $("stream-chat-cookie-hint"),
+  streamChatCookieDismiss: $("stream-chat-cookie-dismiss"),
   streamChatRow: $("stream-chat-row"),
   chkStreamChat: $("chk-stream-chat"),
   streamKickChat: $("stream-kick-chat"),
@@ -322,6 +321,7 @@ const app = {
   quotaDismissed: false,   // user hid the daily-limit banner; don't reshow it
   streamParsed: null,      // v1.6 parsed host stream ({ kind, value }) currently embedded
   appliedStreamUrl: null,  // last stream_url seen in a state packet (avoids reload churn)
+  appliedStreamPills: null, // v2.3 signature of the last rendered switcher pill row
   streamOverride: false,   // listener pasted/overrode the URL; don't auto-teardown on clear
   sessionHistory: [],      // v1.9 per-session track history (newest first, max 100)
   pendingSessionTrack: null, // v2.3 debounce: { video_id, title, artist, since } awaiting the 4s confirmation

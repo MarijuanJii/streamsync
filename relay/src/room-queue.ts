@@ -26,6 +26,7 @@ import {
   type DirectoryTag,
   type HostStatePublish,
   type QueueItem,
+  type QueueMode,
   type ReactionBroadcast,
   type RoomMode,
   type RoomStatePacket,
@@ -36,9 +37,28 @@ import {
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
 import { QUEUE_ADD_MIN_INTERVAL_MS, QUEUE_VOTE_MIN_INTERVAL_MS } from "./constants.ts";
 import { jsonResponse, randomSuggestionId, sanitizeSender } from "./util.ts";
+import {
+  ensureQueueSchema,
+  normalizeQueueMode,
+  normalizeTipCents,
+  normalizeTipId,
+  queuePriorityFor,
+  recordTip,
+  sendSkipHint,
+  tipSeen,
+} from "./paid-queue.ts";
 import type { WebSocketLike } from "./types.ts";
 import type { RoomSocketAttachment } from "./room-types.ts";
 import type { RoomDurableObject } from "./room.ts";
+
+/** Best-effort JSON frame to a socket (no-op when it died mid-handling). */
+function sendWsError(ws: WebSocketLike, payload: unknown): void {
+  try {
+    ws.send(JSON.stringify(payload));
+  } catch {
+    // Socket died between validation and reply.
+  }
+}
 
   /**
    * Listener queue add (v1.4): validate the video id, rate-limit (1 per 5s
@@ -48,6 +68,9 @@ import type { RoomDurableObject } from "./room.ts";
    * v1.7: when the client supplies `duration_s` and the host published a
    * positive `max_queue_duration_s`, tracks longer than the cap are rejected
    * with a `queue_too_long` error (items of unknown duration are allowed).
+   * v2.3: paid queue — when the room has `paid_queue` on, listener adds must
+   * carry `tip_id` (idempotency key) and `tip_cents` ≥ `min_tip`; a replayed
+   * tip is rejected with `duplicate_tip`. Hosts bypass the paid gate.
    */
 export function handleQueueAdd(r: RoomDurableObject, 
     ws: WebSocketLike,
@@ -56,10 +79,14 @@ export function handleQueueAdd(r: RoomDurableObject,
     artist: unknown,
     durationS: unknown,
     sender: unknown,
+    tipIdRaw?: unknown,
+    tipCentsRaw?: unknown,
   ): void {
     if (!isValidVideoId(videoId)) return;
     const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
     if (!att) return;
+    // v2.3: idempotent migration so tip_dedup / priority exist before use.
+    ensureQueueSchema(r.ctx.storage.sql);
 
     const now = Date.now();
     // Hosts are trusted room owners and may bulk-import a whole tracklist, so
@@ -71,6 +98,13 @@ export function handleQueueAdd(r: RoomDurableObject,
     ws.serializeAttachment(att);
 
     const isHost = att.role === "host";
+    const tipId = normalizeTipId(tipIdRaw);
+    let queueMode: QueueMode = "queue";
+    // v2.3: tipId replay defense — a processed tip is never queued twice.
+    if (tipId && tipSeen(r, tipId)) {
+      sendWsError(ws, { type: "error", error: "duplicate_tip" });
+      return;
+    }
     let maxQueueDurationS = 0;
     if (!isHost) {
       const row = r.getRoomRow(att.room);
@@ -83,13 +117,29 @@ export function handleQueueAdd(r: RoomDurableObject,
       }
       if (packet?.allow_queue !== true) return; // host has not opted in
       maxQueueDurationS = packet?.max_queue_duration_s ?? 0;
+      queueMode = normalizeQueueMode(packet?.queue_mode);
+      // v2.3 paid queue: listener adds require a tip of at least min_tip cents.
+      if (packet?.paid_queue === true) {
+        const minTip = packet.min_tip ?? 0;
+        const tipCents = normalizeTipCents(tipCentsRaw);
+        if (!tipId || tipCents < 0) {
+          sendWsError(ws, { type: "error", error: "tip_required", min_tip: minTip });
+          return;
+        }
+        if (tipCents < minTip) {
+          sendWsError(ws, { type: "error", error: "tip_below_minimum", min_tip: minTip });
+          return;
+        }
+      }
     } else {
-      // Hosts bypass allow_queue, but the length cap still applies when known.
+      // Hosts bypass allow_queue and the paid gate, but the length cap still
+      // applies when known.
       const row = r.getRoomRow(att.room);
       if (row) {
         try {
           const packet = JSON.parse(row.state_json) as RoomStatePacket;
           maxQueueDurationS = packet?.max_queue_duration_s ?? 0;
+          queueMode = normalizeQueueMode(packet?.queue_mode);
         } catch {
           // Unreadable state: no cap info available, allow the add.
         }
@@ -116,14 +166,19 @@ export function handleQueueAdd(r: RoomDurableObject,
 
     const id = randomSuggestionId();
     r.ctx.storage.sql.exec(
-      "INSERT INTO room_queue (id, video_id, title, artist, added_by, votes, added_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
+      "INSERT INTO room_queue (id, video_id, title, artist, added_by, votes, added_at, priority) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)",
       id,
       videoId,
       typeof title === "string" && title.trim().length > 0 ? title.trim().slice(0, 200) : null,
       typeof artist === "string" && artist.trim().length > 0 ? artist.trim().slice(0, 200) : null,
       sanitizeSender(sender),
       now,
+      queuePriorityFor(queueMode),
     );
+    // v2.3: record the tipId (whenever supplied) so replays are rejected.
+    if (tipId) recordTip(r, tipId, att.room);
+    // v2.3 "skip" mode: nudge the host plugin to drop the current track.
+    if (queueMode === "skip") sendSkipHint(r, id, videoId);
     r.publishQueueUpdate(att.room);
   }
 

@@ -134,6 +134,8 @@ function applyStatePacket(p) {
       resetStreamUI(); // host cleared the URL and listener never overrode it
     }
   }
+  // v2.3: per-platform switcher pills from the host's `streams` set.
+  applyStreamPills(p);
   applyHostVolume(p);
 
   // v2.0 lyrics card: visible whenever a track is loaded — even when LRCLIB has

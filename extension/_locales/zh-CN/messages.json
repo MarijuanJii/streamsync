@@ -1,0 +1,126 @@
+{
+  "appName": {
+    "message": "StreamSync",
+    "description": "Product name — do not translate."
+  },
+  "joinRoom": {
+    "message": "加入房间"
+  },
+  "roomId": {
+    "message": "房间 ID"
+  },
+  "hostRoom": {
+    "message": "创建房间"
+  },
+  "leave": {
+    "message": "离开"
+  },
+  "share": {
+    "message": "分享"
+  },
+  "copyLink": {
+    "message": "复制链接"
+  },
+  "queue": {
+    "message": "播放队列"
+  },
+  "chat": {
+    "message": "聊天"
+  },
+  "suggestTrack": {
+    "message": "点歌"
+  },
+  "addSong": {
+    "message": "添加到队列"
+  },
+  "lyrics": {
+    "message": "歌词"
+  },
+  "themeStudio": {
+    "message": "主题工作室"
+  },
+  "apply": {
+    "message": "应用"
+  },
+  "reset": {
+    "message": "重置"
+  },
+  "matchPlatform": {
+    "message": "匹配当前流媒体平台"
+  },
+  "uploadBackground": {
+    "message": "上传背景…"
+  },
+  "removeBackground": {
+    "message": "移除背景"
+  },
+  "useMyOwnTheme": {
+    "message": "使用自定义主题"
+  },
+  "copyThemeLink": {
+    "message": "复制主题链接"
+  },
+  "notConnected": {
+    "message": "未连接"
+  },
+  "nothingPlayingYet": {
+    "message": "暂无播放内容"
+  },
+  "sessionHistory": {
+    "message": "会话历史"
+  },
+  "copyTracklist": {
+    "message": "复制曲目列表"
+  },
+  "followHostVolume": {
+    "message": "跟随主持人音量"
+  },
+  "snapToHost": {
+    "message": "同步到主持人"
+  },
+  "mute": {
+    "message": "静音"
+  },
+  "maxVolume": {
+    "message": "最大音量"
+  },
+  "keepScreenAwake": {
+    "message": "保持屏幕常亮"
+  },
+  "showStreamChat": {
+    "message": "显示直播聊天"
+  },
+  "loadStream": {
+    "message": "加载直播流"
+  },
+  "randomRoom": {
+    "message": "随机房间"
+  },
+  "publicDirectory": {
+    "message": "公开目录"
+  },
+  "popular": {
+    "message": "热门"
+  },
+  "newest": {
+    "message": "最新"
+  },
+  "refresh": {
+    "message": "刷新"
+  },
+  "gotIt": {
+    "message": "知道了"
+  },
+  "hide": {
+    "message": "隐藏"
+  },
+  "install": {
+    "message": "安装"
+  },
+  "openSource": {
+    "message": "开源"
+  },
+  "tapToSyncUnmute": {
+    "message": "点按以同步并取消静音"
+  }
+}

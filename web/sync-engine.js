@@ -127,7 +127,7 @@ async function fetchStateJson() {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
     const bodyText = await res.text().catch(() => "");
-    if (app.relayOrigin === DEFAULT_RELAY_ORIGIN && isPlatformDailyLimit429(res.status, bodyText)) {
+    if (app.relayOrigin === DEFAULT_RELAY_ORIGIN && isDailyQuotaExceeded429(res.status, bodyText)) {
       showQuotaWarning();
     }
     throw new Error("state.json HTTP " + res.status);
@@ -156,7 +156,7 @@ async function pollOnce() {
         if (j && typeof j.listeners === "number") updateListenerBadge(j.listeners);
       } else if (app.relayOrigin === DEFAULT_RELAY_ORIGIN) {
         const bodyText = await res.text().catch(() => "");
-        if (isPlatformDailyLimit429(res.status, bodyText)) showQuotaWarning();
+        if (isDailyQuotaExceeded429(res.status, bodyText)) showQuotaWarning();
       }
     } catch { /* non-fatal */ }
   } catch (err) {

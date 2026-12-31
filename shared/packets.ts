@@ -1,6 +1,14 @@
 import type { DirectoryTag } from "./directory.ts";
-import type { QueueItem } from "./queue.ts";
+import type { FederationMode } from "./federation.ts";
+import type { QueueItem, QueueMode } from "./queue.ts";
 import type { RelayTier, RoomMode, RoomStatus } from "./core.ts";
+/** v2.3: per-platform live stream URLs backing the listener switcher pills. */
+export interface StreamUrlSet {
+  youtube?: string | null;
+  twitch?: string | null;
+  kick?: string | null;
+}
+
 /** Exact `v: 1` per-room state packet (SPEC.md §4A). */
 export interface RoomStatePacket {
   v: 1;
@@ -27,6 +35,14 @@ export interface RoomStatePacket {
   allow_suggestions?: boolean;
   /** True when the host allows the collaborative Up-Next Queue (default false). */
   allow_queue?: boolean;
+  /** v2.3: paid queue — listener adds require a tip of at least `min_tip` cents. */
+  paid_queue?: boolean;
+  /** v2.3: minimum tip in cents when `paid_queue` is on (default 0). */
+  min_tip?: number;
+  /** v2.3: how queued requests are treated: append, jump head, or skip current. */
+  queue_mode?: QueueMode;
+  /** v2.3: directory federation mode for this room (default "none"). */
+  federate?: FederationMode;
   /**
    * v2.1: when true, Web/OBS clients may send the spicy tier (🍆🍑💦) and
    * render them on overlays. The plugin never offers these. Omitted/false
@@ -43,6 +59,8 @@ export interface RoomStatePacket {
   ducking?: boolean;
   /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
   stream_url?: string | null;
+  /** v2.3: optional per-platform stream set for the switcher pills (null when unset). */
+  streams?: StreamUrlSet | null;
   /** v1.8: optional Discord invite link (discord.gg / discord.com/invite/…) for the room's community. */
   discord_url?: string | null;
   /** v2.0: optional room accent color as `#rrggbb` hex, used to theme listener UIs. */
@@ -69,6 +87,14 @@ export interface HostStatePublish {
   allow_suggestions?: boolean;
   /** Opt-in: allow the collaborative Up-Next Queue (default false). */
   allow_queue?: boolean;
+  /** v2.3: opt-in paid queue — listener adds require a tip ≥ `min_tip` cents. */
+  paid_queue?: boolean;
+  /** v2.3: minimum tip in cents when `paid_queue` is on (default 0). */
+  min_tip?: number;
+  /** v2.3: how queued requests are treated: append, jump head, or skip current. */
+  queue_mode?: QueueMode;
+  /** v2.3: opt-in directory federation ("none" | "paid" | "all"; default "none"). */
+  federate?: FederationMode;
   /** v2.1: opt-in: allow spicy-tier reactions (🍆🍑💦) for Web/OBS clients. */
   allow_spicy_emotes?: boolean;
   /** Host cap on queued track length in seconds (0 = no limit, default 0). */
@@ -79,6 +105,8 @@ export interface HostStatePublish {
   ducking?: boolean;
   /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
   stream_url?: string;
+  /** v2.3: optional per-platform live stream URLs; replaces the whole set (empty object clears). */
+  streams?: { youtube?: string; twitch?: string; kick?: string };
   /** v1.8: optional Discord invite link for the room's community. */
   discord_url?: string;
   /** v2.0: optional room accent color as `#rrggbb` hex (empty string clears). */

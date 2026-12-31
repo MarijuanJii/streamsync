@@ -42,6 +42,53 @@ el.chkStreamChat.addEventListener("change", () => {
   setStreamChatVisible(el.chkStreamChat.checked);
 });
 
+/* ------------------------- v2.3 cookie-hint pill + Kick popout card ---- */
+
+const COOKIE_HINT_DISMISS_KEY = "ss_cookie_hint_dismissed";
+let cookieHintFadeTimer = 0;
+
+/** Persist the dismissal so the pill never returns on this device. */
+function dismissCookieHint() {
+  try { localStorage.setItem(COOKIE_HINT_DISMISS_KEY, "1"); } catch { /* storage blocked */ }
+  clearTimeout(cookieHintFadeTimer);
+  if (el.streamChatCookieHint) el.streamChatCookieHint.hidden = true;
+}
+
+/** Show the pill docked at the chat top; auto-fade after 12s unless dismissed. */
+function armCookieHintPill() {
+  const hint = el.streamChatCookieHint;
+  if (!hint) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(COOKIE_HINT_DISMISS_KEY) === "1"; } catch { /* blocked */ }
+  clearTimeout(cookieHintFadeTimer);
+  if (dismissed) { hint.hidden = true; return; }
+  hint.classList.remove("fading");
+  hint.hidden = false;
+  cookieHintFadeTimer = setTimeout(() => {
+    hint.classList.add("fading");
+    cookieHintFadeTimer = setTimeout(() => { hint.hidden = true; }, 1000);
+  }, 12000);
+}
+
+if (el.streamChatCookieDismiss) {
+  el.streamChatCookieDismiss.addEventListener("click", dismissCookieHint);
+}
+
+// Re-arm the pill whenever the chat wrap becomes visible again.
+if (el.streamChatWrap && "MutationObserver" in window) {
+  new MutationObserver(() => {
+    if (!el.streamChatWrap.hidden) armCookieHintPill();
+  }).observe(el.streamChatWrap, { attributes: true, attributeFilter: ["hidden"] });
+}
+
+// Kick popout card: open a compact 380×650 popup instead of a full tab.
+el.streamKickChat.addEventListener("click", (e) => {
+  const href = el.streamKickChat.getAttribute("href");
+  if (!href || href === "#") { e.preventDefault(); return; }
+  e.preventDefault();
+  if (!window.open(href, "ss-kick-chat", "width=380,height=650")) location.href = href;
+});
+
 el.btnShare.addEventListener("click", async () => {
   const shareUrl = new URL(buildRoomUrl(app.room || "", app.relayOrigin));
   try {

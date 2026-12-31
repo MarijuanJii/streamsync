@@ -106,16 +106,18 @@
                    placeholder="https://www.twitch.tv/channel">
             <button class="btn btn-primary" type="submit">Load stream</button>
           </form>
+          <!-- v2.3: host-published per-platform switcher pills (built by applyStreamPills) -->
+          <div id="stream-pills" class="stream-pills" role="group" aria-label="Live stream platforms" hidden></div>
           <div id="stream-mobile-banner" class="banner banner-warn stream-mobile-banner" hidden><span id="stream-mobile-text"></span><button id="stream-mobile-dismiss" class="banner-dismiss" type="button" aria-label="Dismiss mobile stream tip">×</button></div>
           <div id="stream-embed-wrap" class="stream-embed-wrap" hidden>
             <div class="stream-video-shell"><iframe id="stream-video" title="Live stream video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
-            <div id="stream-chat-wrap" class="stream-chat-wrap" hidden><iframe id="stream-chat" title="Live stream chat" allow="autoplay; fullscreen" loading="lazy"></iframe><div id="stream-chat-cookie-hint" class="stream-chat-cookie-hint">Embedded chat requires third-party cookies — if you appear logged out, tap the Watch on Twitch/YouTube/Kick button above.</div></div>
+            <div id="stream-chat-wrap" class="stream-chat-wrap" hidden><iframe id="stream-chat" title="Live stream chat" allow="autoplay; fullscreen" loading="lazy"></iframe><button id="stream-chat-collapse" class="chat-collapse-btn" type="button" aria-expanded="true" title="Collapse chat sidebar">⟩</button><div id="stream-chat-cookie-hint" class="stream-chat-cookie-hint" role="status"><span>Embedded chat needs third-party cookies — if you seem logged out, use the Watch-on-popout buttons above.</span><button id="stream-chat-cookie-dismiss" class="cookie-pill-dismiss" type="button" aria-label="Dismiss cookie tip">×</button></div></div>
           </div>
           <label id="stream-chat-row" class="follow-toggle stream-chat-row" for="chk-stream-chat" hidden>
             <input id="chk-stream-chat" type="checkbox">
             <span>Show Stream Chat</span>
           </label>
-          <a id="stream-kick-chat" class="stream-kick-chat" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Kick Chat ↗</a>
+          <a id="stream-kick-chat" class="stream-kick-card" href="#" target="_blank" rel="noopener noreferrer" hidden><span class="kick-live-dot" aria-hidden="true"></span>Open Kick Popout Chat ↗</a>
           <p id="stream-msg" class="hint" role="status"></p>
           <!-- v1.9: shown only for Twitch embeds (Twitch pauses off-screen players) -->
           <p id="stream-twitch-tip" class="hint stream-twitch-tip" hidden>Tip: Twitch pauses video when scrolled off-screen — use the Pop-out player (Picture-in-Picture) or Watch on Twitch ↗ to keep watching while scrolling.</p>
@@ -125,7 +127,7 @@
       <div class="player-shell">
         <div id="yt-player"></div>
         <div id="unlock-overlay">
-          <button id="btn-unlock" class="btn btn-primary btn-lg" type="button">Tap to Join &amp; Sync</button>
+          <button id="btn-unlock" class="btn btn-primary btn-lg" type="button"><span class="unlock-desktop">Tap to Join &amp; Sync</span><span class="unlock-mobile">🔊 Tap to Sync &amp; Unmute</span></button>
         </div>
         <div id="reaction-overlay" class="reaction-overlay" aria-hidden="true"></div>
       </div>
@@ -237,6 +239,41 @@
       </div>
       <ul id="session-history-list" class="session-history-list"></ul>
     </div>
+
+    <!-- v2.3: Theme Studio — local-only listener theming (strict hex, WCAG guard) -->
+    <details class="card theme-card" id="theme-card">
+      <summary>🎨 Theme Studio</summary>
+      <div class="theme-row">
+        <label for="theme-picker">Accent</label>
+        <input type="color" id="theme-picker" value="#8b5cf6" aria-label="Pick accent color">
+        <input type="text" id="theme-hex" placeholder="#8b5cf6" maxlength="7" spellcheck="false" aria-label="Accent hex code">
+        <button id="theme-apply" class="btn btn-small" type="button">Apply</button>
+      </div>
+      <p id="theme-contrast-hint" class="hint" role="status" hidden></p>
+      <div class="theme-row theme-toggles">
+        <label><input type="checkbox" id="theme-tgl-accent" checked> Accent</label>
+        <label><input type="checkbox" id="theme-tgl-bg"> Background</label>
+        <label><input type="checkbox" id="theme-tgl-card"> Cards</label>
+      </div>
+      <div class="theme-row theme-actions">
+        <button id="theme-platform" class="btn btn-ghost btn-small" type="button">Match Active Stream Platform</button>
+        <button id="theme-reset" class="btn btn-ghost btn-small" type="button">Reset</button>
+      </div>
+      <div id="theme-presets" class="theme-row theme-presets"></div>
+      <div class="theme-row theme-actions">
+        <input type="file" id="theme-image" accept="image/*" hidden aria-label="Upload background image">
+        <button id="theme-image-btn" class="btn btn-ghost btn-small" type="button">Upload Background…</button>
+        <button id="theme-image-clear" class="btn btn-ghost btn-small" type="button" hidden>Remove Background</button>
+        <button id="theme-share" class="btn btn-ghost btn-small" type="button">Copy Theme Link</button>
+        <button id="theme-use-mine" class="btn btn-small" type="button" hidden>Use My Own Theme</button>
+      </div>
+    </details>
+
+    <!-- v2.3: mobile bottom tab bar — Chat/Queue panel switcher (<768px only) -->
+    <nav id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="Room panels">
+      <button id="mobile-tab-chat" class="mobile-tab" type="button" role="tab" aria-selected="true">💬 Chat</button>
+      <button id="mobile-tab-queue" class="mobile-tab" type="button" role="tab" aria-selected="false">🎵 Queue</button>
+    </nav>
   </section>
 
   <!-- =============================================================== lobby -->
@@ -305,7 +342,9 @@
 <script src="/app-reactions.js" defer></script>
 <script src="/app-controls.js" defer></script>
 <script src="/app-embed.js" defer></script>
+<script src="/app-studio.js" defer></script>
 <script src="/app-lyrics.js" defer></script>
+<script src="/app-theme.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

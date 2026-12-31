@@ -10,7 +10,7 @@
   },
   "vars": {
     "RELAY_TIER": "free",
-    "RELAY_DAILY_SOFT_CAP": "75000"
+    "RELAY_DAILY_SOFT_CAP": "95000"
   },
   "durable_objects": {
     "bindings": [

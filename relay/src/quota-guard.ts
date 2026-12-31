@@ -14,8 +14,10 @@
  *     retryAfterSec reports the seconds until the next UTC midnight reset.
  */
 
-/** Default daily soft cap for public (non-supporter) requests. */
-export const DAILY_SOFT_CAP = 75_000;
+/** Default daily soft cap for public (non-supporter) requests. v2.3: reclaimed
+ * the unused 25K/day buffer — 95,000 keeps a 5,000-request margin below the
+ * Cloudflare Workers Free tier's 100,000 req/day limit. */
+export const DAILY_SOFT_CAP = 95_000;
 
 export interface QuotaDecision {
   ok: boolean;

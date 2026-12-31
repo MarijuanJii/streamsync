@@ -36,6 +36,10 @@ export interface Env {
   RELAY_TIER?: string;
   /** Comma-separated supporter-pass jti values to reject (revocation list). */
   SUPPORTER_REVOKED?: string;
-  /** Optional override for the daily public-request soft cap (default 75,000). */
+  /** Optional override for the daily public-request soft cap (default 95,000). */
   RELAY_DAILY_SOFT_CAP?: string;
+  /** Optional Ed25519 public key (base64url) verifying signed federation tokens. */
+  FEDERATION_PUBLIC_KEY?: string;
+  /** Comma-separated pinned origins allowed to federate with the primary directory. */
+  FEDERATION_PINNED_ORIGINS?: string;
 }

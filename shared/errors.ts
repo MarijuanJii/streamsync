@@ -1,33 +1,25 @@
-/** Error strings the relay itself returns on its own rate-limit 429s. */
-export const RELAY_RATE_LIMIT_ERRORS = [
-  "claim_rate_limited",
-  "rate_limited",
-  "checkin_rate_limited",
-] as const;
+/** The error code the relay's daily quota guard answers with (v2.3). */
+export const DAILY_QUOTA_EXCEEDED_ERROR = "daily_quota_exceeded";
 
 /**
- * True when a 429 response is the hosting platform's daily limit (e.g. the
- * Cloudflare Workers Free quota, error 1015) rather than our relay's own
- * rate limiting. The relay always answers its own 429s with JSON carrying an
- * `error` key; platform limits return HTML/plain text without that field.
+ * v2.3: true ONLY for the relay's explicit daily-quota 429 — HTTP 429 with a
+ * JSON body carrying `error: "daily_quota_exceeded"`. The client quota banner
+ * is gated on this exact signal; hosting-platform HTML limit pages and the
+ * relay's per-endpoint rate limits no longer raise it.
  */
-export function isPlatformDailyLimit429(
+export function isDailyQuotaExceeded429(
   status: number,
   bodyText: string,
 ): boolean {
   if (status !== 429) return false;
   try {
     const parsed: unknown = JSON.parse(bodyText);
-    if (
+    return (
       parsed !== null &&
       typeof parsed === "object" &&
-      typeof (parsed as { error?: unknown }).error === "string"
-    ) {
-      const error = (parsed as { error: string }).error;
-      return !(RELAY_RATE_LIMIT_ERRORS as readonly string[]).includes(error);
-    }
+      (parsed as { error?: unknown }).error === DAILY_QUOTA_EXCEEDED_ERROR
+    );
   } catch {
-    // Not JSON — a platform HTML/plain-text limit page.
+    return false; // not JSON — a platform HTML/plain-text page, not our signal
   }
-  return true;
 }
