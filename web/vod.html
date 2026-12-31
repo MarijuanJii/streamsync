@@ -9,6 +9,13 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='116' fill='%230b0d12'/%3E%3Ccircle cx='256' cy='256' r='148' fill='none' stroke='%237c6cff' stroke-width='36'/%3E%3Cpath d='M214 186l124 70-124 70z' fill='%23a89bff'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
+  <script>
+    /* v2.3.3: ?embed=1 (loaded inside the 📼 VOD Replay tab iframe) hides the
+       outer lobby chrome — header + footer — via the .vod-embed class. */
+    if (new URLSearchParams(location.search).get("embed") === "1") {
+      document.documentElement.classList.add("vod-embed");
+    }
+  </script>
 </head>
 <body>
 

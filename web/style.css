@@ -837,21 +837,8 @@ details .relay-body { padding: 2px 12px 12px; }
   gap: 12px;
 }
 
-.vod-replay-link {
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 0.8rem;
-  white-space: nowrap;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px 10px;
-  transition: color 0.15s, border-color 0.15s;
-}
-
-.vod-replay-link:hover {
-  color: var(--accent-strong);
-  border-color: var(--accent);
-}
+/* v2.3.3: the duplicate top-right "VOD Replay" header link was removed —
+   the dedicated 📼 VOD Replay tab is the only entry point. */
 
 #setup-view textarea {
   width: 100%;
@@ -1111,13 +1098,17 @@ details .relay-body { padding: 2px 12px 12px; }
   box-shadow: 0 0 0 1px var(--accent), 0 6px 24px rgba(0, 0, 0, 0.35);
 }
 
-/* Focus Mode — hide everything except the player + essentials. */
+/* Focus Mode — hide everything except the player + chat + essentials.
+   v2.3.3: #stream-pills (external stream link buttons) and extra chrome go
+   too; the live player (#yt-player / #stream-embed-wrap) and open chat
+   (#stream-chat-wrap) stay visible. */
 #room-view.focus-mode #queue-card,
 #room-view.focus-mode #suggest-card,
 #room-view.focus-mode #stream-form,
 #room-view.focus-mode #session-history-card,
 #room-view.focus-mode #lyrics-card,
 #room-view.focus-mode #reaction-bar,
+#room-view.focus-mode #stream-pills,
 #room-view.focus-mode .volume-follow,
 #room-view.focus-mode .room-actions > :not(#btn-focus) { display: none !important; }
 
@@ -1417,7 +1408,7 @@ body.theater-mode .mobile-tabs { display: none !important; }
   input[type="number"] { min-height: 44px; } /* ≥44px tap target */
 }
 
-/* ---- v2.3.2: top-nav tabs (Listen / Host Studio / Theme / VOD Replay) ---- */
+/* ---- v2.3.2 top-nav tabs; v2.3.3 wireframe theme-accent pills ---- */
 .main-tabs {
   display: flex;
   gap: 6px;
@@ -1427,18 +1418,22 @@ body.theater-mode .mobile-tabs { display: none !important; }
 .main-tab {
   padding: .5rem .9rem;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  /* Wireframe pill: transparent fill, theme-accent hairline — never a solid
+     fill (v2.3.3 spec). */
+  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: .9rem;
   cursor: pointer;
 }
+.main-tab:hover { color: var(--text); border-color: var(--accent); }
 .main-tab[aria-selected="true"] {
-  background: var(--accent);
+  background: transparent; /* wireframe only — no solid accent fill */
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent);
   font-weight: 600;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .tab-pane { min-width: 0; }
 
@@ -1472,3 +1467,93 @@ body.theater-mode .mobile-tabs { display: none !important; }
 @media (max-width: 767px) {
   .main-tab { flex: 1 1 auto; text-align: center; }
 }
+
+/* ---- v2.3.3: Host Studio parity, CTA, saved rooms, VOD embed ---- */
+
+/* Prominent full-width "🎛️ Host a Room" primary wireframe/glow CTA. */
+.btn-host-cta {
+  display: block;
+  width: 100%;
+  margin: 0 0 14px;
+  padding: .8rem 1rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  background: transparent;
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent),
+              inset 0 0 10px color-mix(in srgb, var(--accent) 12%, transparent);
+  transition: box-shadow .15s, color .15s, transform .05s;
+}
+.btn-host-cta:hover {
+  color: #fff;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 55%, transparent),
+              inset 0 0 14px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.btn-host-cta:active { transform: translateY(1px); }
+
+/* Duck-level slider row + keyboard hint. */
+.hs-duck-level-row { align-items: center; gap: 8px; flex-wrap: wrap; }
+.hs-duck-level-row input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.hs-kbd-hint kbd {
+  font: inherit;
+  font-size: .72rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 5px;
+  background: var(--surface);
+}
+
+/* Self-host relay guide link under the relay row. */
+.hs-deploy-link { color: var(--accent); text-decoration: none; font-size: .82rem; }
+.hs-deploy-link:hover { text-decoration: underline; }
+
+/* Saved Rooms & Friends quick list (lobby landing view). */
+.saved-rooms-card { margin-top: 14px; }
+.saved-rooms-card h3 {
+  margin: 0 0 8px;
+  font-size: .8rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+.saved-rooms-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.saved-room-pill {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 999px;
+  overflow: hidden;
+  background: transparent;
+}
+.saved-room-join {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: .85rem;
+  padding: .35rem .7rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.saved-room-join:hover { color: var(--accent); }
+.saved-room-remove {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: .95rem;
+  line-height: 1;
+  padding: .35rem .6rem;
+  cursor: pointer;
+}
+.saved-room-remove:hover { color: #ff5d5d; }
+
+/* VOD Replay embedded in the 📼 tab iframe (?embed=1): hide outer lobby
+   chrome (header + footer) so only the replay app shows. */
+html.vod-embed .app-header,
+html.vod-embed .app-footer { display: none; }
+html.vod-embed main { padding-top: 8px; }

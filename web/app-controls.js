@@ -166,6 +166,7 @@ function enterRoom(room, relayOrigin) {
   showJoinError(null);
   app.room = room;
   app.relayOrigin = origin;
+  if (globalThis.StreamSyncSavedRooms) globalThis.StreamSyncSavedRooms.save(room, origin); // v2.3.3 saved rooms
   if (origin !== DEFAULT_RELAY_ORIGIN) hideQuotaWarning(); // custom relay: quota warning no longer applies
   app.currentVideoId = null;
   app.lastPacket = null;

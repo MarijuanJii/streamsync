@@ -18,7 +18,6 @@
     <h1>StreamSync</h1>
   </div>
   <div class="header-right">
-    <a href="/vod.html" class="vod-replay-link" title="Replay a VOD with its recorded soundtrack">VOD Replay</a>
     <span id="conn-label" class="conn-label">Not connected</span>
   </div>
 </header>
@@ -350,11 +349,118 @@
           <input type="checkbox" id="hs-duck-toggle"> Auto-Duck Music When Speaking
         </label>
       </div>
+      <!-- v2.3.3: duck level (%) — host-local preference; Ctrl+Shift+D toggles ducking -->
+      <div class="host-row hs-duck-level-row">
+        <label for="hs-duck-level">🦆 Duck Level</label>
+        <input id="hs-duck-level" type="range" min="0" max="100" step="5" value="20">
+        <span id="hs-duck-level-label" class="hint">20%</span>
+        <span class="hint hs-kbd-hint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></span>
+      </div>
 
       <h4 class="hs-section-title">OBS Overlay</h4>
       <div class="host-row">
         <button id="hs-copy-overlay-btn" class="btn btn-ghost btn-small" type="button" title="Transparent browser-source overlay URL (?obs=1)">📋 Copy OBS Overlay URL</button>
         <button id="hs-copy-preview-btn" class="btn btn-ghost btn-small" type="button" title="Dark-stage preview URL (?preview=1)">👁 Copy Preview URL</button>
+      </div>
+
+      <!-- v2.3.3: Host Key — crypto.getRandomValues master secret, same key
+           shared/host-key-guard.js reads (localStorage streamsync-master-secret) -->
+      <h4 class="hs-section-title">Host Key</h4>
+      <div class="host-row hs-stream-row">
+        <label for="hs-key-out">Master Key</label>
+        <input id="hs-key-out" type="password" readonly autocomplete="off" spellcheck="false"
+               placeholder="No master key saved yet — generate one">
+      </div>
+      <div class="host-row">
+        <button id="hs-key-gen" class="btn btn-primary btn-small" type="button">🔑 Generate Host Key</button>
+        <button id="hs-key-reveal" class="btn btn-ghost btn-small" type="button" aria-pressed="false">👁 Reveal</button>
+        <button id="hs-key-copy" class="btn btn-ghost btn-small" type="button">📋 Copy Key</button>
+      </div>
+
+      <!-- v2.3.3: custom relay origin + self-host guide link -->
+      <h4 class="hs-section-title">Relay</h4>
+      <div class="host-row hs-stream-row">
+        <label for="hs-relay-origin">Custom Relay Origin</label>
+        <input id="hs-relay-origin" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+               placeholder="https://your-relay.workers.dev (blank = default)">
+      </div>
+      <div class="host-row">
+        <button id="hs-relay-save" class="btn btn-primary btn-small" type="button">Save Relay Origin</button>
+        <a class="hint hs-deploy-link" href="https://github.com/MarijuanJii/streamsync#readme"
+           target="_blank" rel="noopener noreferrer">Deploy your own free Cloudflare relay in 3 minutes →</a>
+      </div>
+
+      <!-- v2.3.3: accent color + Discord invite/webhook -->
+      <h4 class="hs-section-title">Branding &amp; Discord</h4>
+      <div class="host-row hs-stream-row">
+        <label for="hs-accent">Room Accent Color</label>
+        <input id="hs-accent" type="color" value="#8b5cf6" aria-label="Pick room accent color">
+      </div>
+      <div class="host-row hs-stream-row">
+        <label for="hs-discord-url">Discord Invite URL</label>
+        <input id="hs-discord-url" type="url" inputmode="url" autocomplete="off" maxlength="256"
+               placeholder="https://discord.gg/yourinvite (blank clears)">
+      </div>
+      <div class="host-row hs-stream-row">
+        <label for="hs-discord-webhook" title="Stored in this browser and published to the relay so it can fire live/track notifications. The relay never echoes it back.">Private Webhook URL</label>
+        <input id="hs-discord-webhook" type="password" autocomplete="off" maxlength="256"
+               placeholder="https://discord.com/api/webhooks/… (private)">
+      </div>
+      <div class="host-row">
+        <button id="hs-discord-save" class="btn btn-primary btn-small" type="button">Save Discord Settings</button>
+      </div>
+
+      <!-- v2.3.3: listener controls + queue length cap + volume sync -->
+      <h4 class="hs-section-title">Listener Controls</h4>
+      <div class="host-row">
+        <label class="host-toggle" title="Let listeners suggest tracks for you to approve">
+          <input type="checkbox" id="hs-allow-suggestions" checked> Allow Track Suggestions
+        </label>
+      </div>
+      <div class="host-row">
+        <label class="host-toggle" title="Let listeners add tracks straight to the Up-Next queue">
+          <input type="checkbox" id="hs-allow-queue" checked> Allow Up-Next Queue
+        </label>
+      </div>
+      <div class="host-row">
+        <label class="host-toggle" title="Allow 🌶️ spicy emote reactions in chat">
+          <input type="checkbox" id="hs-spicy-emotes"> 🌶️ Spicy Emotes
+        </label>
+      </div>
+      <div class="host-row host-tip-row">
+        <label for="hs-max-queue-dur" title="Reject queued tracks longer than this (seconds). 0 = no cap.">Max Track Length (s)</label>
+        <input id="hs-max-queue-dur" type="number" min="0" max="86400" step="1" inputmode="numeric" value="0">
+      </div>
+      <div class="host-row">
+        <label class="host-toggle" title="Publish your volume so listeners who follow the host scale to it">
+          <input type="checkbox" id="hs-sync-volume"> Sync My Volume to Listeners
+        </label>
+      </div>
+
+      <!-- v2.3.3: YouTube / YT Music playlist importer (appends to Up-Next) -->
+      <h4 class="hs-section-title">Playlist Importer</h4>
+      <div class="host-row hs-stream-row">
+        <label for="hs-playlist-url">YouTube / YT Music Playlist</label>
+        <input id="hs-playlist-url" type="url" inputmode="url" autocomplete="off"
+               placeholder="https://www.youtube.com/playlist?list=… (public or unlisted)">
+      </div>
+      <div class="host-row">
+        <button id="hs-playlist-import" class="btn btn-primary btn-small" type="button">⬇ Import to Up-Next Queue</button>
+      </div>
+      <p id="hs-playlist-msg" class="hint" role="status"></p>
+
+      <!-- v2.3.3: VOD setlist recorder (mirrors extension/bg-vod.js) -->
+      <h4 class="hs-section-title">VOD Setlist Recorder</h4>
+      <div class="host-row">
+        <label class="host-toggle" title="Record a timestamped event every time the track changes">
+          <input type="checkbox" id="hs-vod-record"> Record Track Transitions
+        </label>
+        <span id="hs-vod-count" class="hint">0 transitions recorded</span>
+      </div>
+      <div class="host-row">
+        <button id="hs-vod-export" class="btn btn-ghost btn-small" type="button">💾 Export setlist.json</button>
+        <button id="hs-vod-chapters-copy" class="btn btn-ghost btn-small" type="button">📋 Copy YT Chapters</button>
+        <button id="hs-vod-clear" class="btn btn-ghost btn-small" type="button">🗑 Clear</button>
       </div>
 
       <p id="host-status-msg" class="hint" role="status"></p>
@@ -396,7 +502,7 @@
     <!-- v2.3.2: VOD Replay pane — lazy iframe (src assigned on first activation
          by app-tabs.js so it costs nothing until the tab is opened) -->
     <div id="tab-vod" class="tab-pane vod-pane" role="tabpanel" hidden>
-      <iframe id="vod-frame" class="vod-frame" data-src="/vod.html" title="VOD Replay" loading="lazy"></iframe>
+      <iframe id="vod-frame" class="vod-frame" data-src="/vod.html?embed=1" title="VOD Replay" loading="lazy"></iframe>
     </div><!-- /tab-vod -->
 
     <!-- v2.3: mobile bottom tab bar — Chat/Queue/Controls panel switcher (<768px only) -->
@@ -415,6 +521,8 @@
          style="display:block;width:100%;max-width:640px;height:auto;margin:0 auto .75rem">
     <div class="card join-card">
       <h2>Join a room</h2>
+      <!-- v2.3.3: prominent full-width primary CTA — opens Host Studio immediately -->
+      <button id="btn-host-room" class="btn btn-primary btn-host-cta" type="button">🎛️ Host a Room</button>
       <form id="join-form">
         <label for="room-input">Room ID</label>
         <input id="room-input" type="text" autocomplete="off" autocapitalize="none"
@@ -429,11 +537,13 @@
           </div>
         </details>
         <button class="btn btn-primary" type="submit">Join room</button>
-        <!-- v2.3.2: one-click host flow — generates a fresh room id, joins it,
-             and reveals the Host Studio tab (app-tabs.js wires this up) -->
-        <button id="btn-host-room" class="btn btn-ghost" type="button">+ Host a Room</button>
         <p id="join-error" class="error" role="alert" hidden></p>
       </form>
+      <!-- v2.3.3: saved rooms / friends quick list (app-saved-rooms.js) -->
+      <div id="saved-rooms-card" class="saved-rooms-card" hidden>
+        <h3>Saved Rooms &amp; Friends</h3>
+        <div id="saved-rooms-list" class="saved-rooms-list"></div>
+      </div>
       <!-- Host-key guard card (shared/host-key-guard.js): "Master Key Saved" + Copy/Backup. -->
       <div id="key-guard-slot"></div>
     </div>
@@ -479,6 +589,10 @@
 <script src="/app-studio.js" defer></script>
 <script src="/app-host.js" defer></script>
 <script src="/app-host-studio.js" defer></script>
+<script src="/app-host-parity.js" defer></script>
+<script src="/app-playlist-import.js" defer></script>
+<script src="/app-vod-recorder.js" defer></script>
+<script src="/app-saved-rooms.js" defer></script>
 <script src="/app-tabs.js" defer></script>
 <script src="/app-lyrics.js" defer></script>
 <script src="/app-theme.js" defer></script>
