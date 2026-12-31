@@ -121,6 +121,13 @@ function hostStateBody() {
   if (settings.syncHostVolume) body.host_volume = effectiveHostVolume();
   // Always publish these as strings — the relay clears on empty string.
   body.stream_url = String(settings.streamUrl || '').trim().slice(0, 256);
+  // v2.3.2: multi-stream set for the listeners' switcher pills. Always publish
+  // all three keys — the relay drops invalid/empty entries; {} clears to null.
+  body.streams = {
+    youtube: String(settings.streamYoutube || '').trim().slice(0, 256),
+    twitch: String(settings.streamTwitch || '').trim().slice(0, 256),
+    kick: String(settings.streamKick || '').trim().slice(0, 256),
+  };
   body.discord_url = String(settings.discordUrl || '').trim().slice(0, 120);
   body.accent_color = String(settings.accentColor || '').trim().slice(0, 7);
   body.discord_webhook_url = String(settings.webhookUrl || '').trim().slice(0, 256);

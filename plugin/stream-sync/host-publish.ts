@@ -5,7 +5,7 @@
  */
 
 import { QUOTA_ERROR, errorMessage, fetchWithTimeout, isRecord, retryAfterMs } from './relay-client';
-import { isPlatformDailyLimit429, type HostStatePublish, type PublishReason, type RoomStatePacket, type RoomStatus } from './protocol';
+import { isPlatformDailyLimit429, validateStreamUrl, type HostStatePublish, type PublishReason, type RoomStatePacket, type RoomStatus, type StreamUrlSet } from './protocol';
 import { type PlayerSnapshot, type StreamSyncConfig } from './types';
 import { SNAPSHOT_TIMEOUT_MS, isFiniteNumber, readResponseError } from './engine-shared';
 import { parseRoomPacket } from './packet-parsers';
@@ -122,6 +122,19 @@ export function hostStateBody(host: HostPublishHost, snapshot: PlayerSnapshot): 
   // v1.6: always publish the live stream URL (empty string clears it);
   // the relay sanitizes with validateStreamUrl before storing.
   body.stream_url = host.config.streamUrl.trim().slice(0, 256);
+  // v2.3.2: always publish the multi-stream set for the switcher pills —
+  // invalid/empty entries are dropped here; {} clears it on the relay.
+  const streams: StreamUrlSet = {};
+  const streamEntries: Array<[keyof StreamUrlSet, string]> = [
+    ['youtube', host.config.streamYoutube],
+    ['twitch', host.config.streamTwitch],
+    ['kick', host.config.streamKick],
+  ];
+  for (const [platform, url] of streamEntries) {
+    const cleaned = validateStreamUrl(url);
+    if (cleaned !== null) streams[platform] = cleaned;
+  }
+  body.streams = streams;
   // v1.8: always publish the Discord invite link (empty string clears it);
   // the relay sanitizes with validateDiscordUrl before storing.
   body.discord_url = host.config.discordUrl.trim().slice(0, 120);

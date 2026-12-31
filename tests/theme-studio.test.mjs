@@ -142,7 +142,7 @@ test("P7 markup: Theme Studio card, controls and script order in index.html", ()
   );
   const sw = read("web/sw.js");
   assert.match(sw, /"\/app-theme\.js"/, "service worker precaches app-theme.js");
-  assert.match(sw, /streamsync-v2\.3\.1/, "cache name bumped for v2.3.1");
+  assert.match(sw, /streamsync-v2\.3\.2/, "cache name bumped for v2.3.2");
 });
 
 test("P7 styles: Theme Studio rules present in style.css", () => {

@@ -14,10 +14,13 @@ let lastReactionSentAt = 0;
 /** Send a reaction over the room WS. Local cooldown mirrors the relay's. */
 function sendReaction(emoji) {
   if (!ALLOWED_REACTIONS.includes(emoji)) return;
-  if (!app.ws || app.ws.readyState !== WebSocket.OPEN) return;
   const now = Date.now();
   if (now - lastReactionSentAt < REACTION_MIN_INTERVAL_MS) return; // local cooldown
   lastReactionSentAt = now;
+  // v2.3.2: emit on the BroadcastChannel for every reaction-button click, even
+  // while the relay WS is down — overlay-reactions.js floats it in OBS previews.
+  broadcastReactionLocally(emoji);
+  if (!app.ws || app.ws.readyState !== WebSocket.OPEN) return;
   const msg = { type: "react", emoji };
   const nick = el.suggestNick.value.trim().slice(0, 32);
   if (nick) msg.sender = nick;
@@ -26,13 +29,14 @@ function sendReaction(emoji) {
   } catch { /* socket closing; ignore */ }
 }
 
-/* v2.3: mirror every received reaction to a same-origin BroadcastChannel so an
- * OBS overlay open in this browser keeps floating emojis even while its relay
- * WS is down (overlay-reactions.js picks them up; channel name is per-room). */
+/* v2.3.2: mirror every reaction to a same-origin BroadcastChannel so an OBS
+ * overlay open in this browser keeps floating emojis even while its relay WS
+ * is down (overlay-reactions.js picks them up; plain channel name — any
+ * StreamSync tab feeds every overlay instance). */
 function broadcastReactionLocally(emoji) {
   if (!app.room || typeof BroadcastChannel === "undefined") return;
   try {
-    const ch = new BroadcastChannel("streamsync-reactions-" + app.room);
+    const ch = new BroadcastChannel("streamsync-reactions");
     ch.postMessage({ type: "reaction", emoji, at: Date.now() });
     ch.close();
   } catch { /* channel unavailable; the relay WS path still covers it */ }

@@ -176,7 +176,7 @@ function loadOverlayReactions({ wsConnected = false, lastPacket = null } = {}) {
 test("overlay reaction fallback: BC message floats emoji while WS is down", () => {
   const h = loadOverlayReactions({ wsConnected: false });
   assert.equal(h.instances.length, 1);
-  assert.equal(h.instances[0].name, "streamsync-reactions-room123", "channel must be per-room");
+  assert.equal(h.instances[0].name, "streamsync-reactions", "channel must be the plain shared name (v2.3.2)");
   h.instances[0].onmessage({ data: { type: "reaction", emoji: "🔥" } });
   assert.deepEqual(h.spawned, ["🔥"]);
 });
@@ -197,7 +197,7 @@ test("overlay reaction fallback: spicy gate + identical-burst dedupe", () => {
   assert.deepEqual(h.spawned, ["🔥"], "identical burst must spawn once");
 });
 
-test("overlay reaction fallback: PWA sender mirrors reactions per-room", () => {
+test("overlay reaction fallback: PWA sender mirrors reactions on the shared channel", () => {
   const src = read("web/app-reactions.js");
   const fn = src.match(/function broadcastReactionLocally\(emoji\) \{[\s\S]*?\n\}/);
   assert.ok(fn, "app-reactions.js must define broadcastReactionLocally");
@@ -209,7 +209,7 @@ test("overlay reaction fallback: PWA sender mirrors reactions per-room", () => {
   vm.createContext(sandbox);
   vm.runInContext(fn[0] + "\nbroadcastReactionLocally('🔥');", sandbox);
   assert.equal(instances.length, 1);
-  assert.equal(instances[0].name, "streamsync-reactions-room456");
+  assert.equal(instances[0].name, "streamsync-reactions", "v2.3.2: plain channel name, not per-room");
   assert.equal(instances[0].posted.length, 1);
   assert.equal(instances[0].posted[0].type, "reaction");
   assert.equal(instances[0].posted[0].emoji, "🔥");

@@ -318,11 +318,16 @@
         <span class="ss-hint">Listeners get a “Join Discord” button in the web app. Must be a discord.gg or discord.com/invite link.</span>
       </label>
 
-      <label class="field">
-        <span class="field-label">Live stream URL</span>
-        <input id="set-stream" type="text" spellcheck="false" autocomplete="off" placeholder="https://twitch.tv/… or YouTube live">
-        <span class="ss-hint">Listeners can watch your stream alongside the synced music. Enable Stream Mode (−2.5s offset) so the music aligns with broadcast latency.</span>
-      </label>
+      <div class="field">
+        <span class="field-label">Multi-stream links <a class="hint" title="Shown to listeners as switcher pills in the web app.">?</a></span>
+        <input id="set-stream-youtube" type="text" spellcheck="false" autocomplete="off" placeholder="YouTube live URL">
+        <input id="set-stream-twitch" type="text" spellcheck="false" autocomplete="off" placeholder="Twitch channel URL">
+        <input id="set-stream-kick" type="text" spellcheck="false" autocomplete="off" placeholder="Kick channel URL">
+        <div class="row">
+          <button id="save-multi-stream" class="secondary small">Save Multi-Stream</button>
+        </div>
+        <span class="ss-hint">Listeners can watch your stream alongside the synced music via the switcher pills. Enable Stream Mode (−2.5s offset) so the music aligns with broadcast latency.</span>
+      </div>
 
       <label class="field">
         <span class="field-label">Private Discord webhook <a class="hint" title="Stored privately by the relay for Now Playing embeds. Never echoed back.">?</a></span>

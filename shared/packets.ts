@@ -1,4 +1,5 @@
 import type { DirectoryTag } from "./directory.ts";
+import type { ReactionBroadcast } from "./reactions.ts";
 import type { FederationMode } from "./federation.ts";
 import type { QueueItem, QueueMode } from "./queue.ts";
 import type { RelayTier, RoomMode, RoomStatus } from "./core.ts";
@@ -69,6 +70,11 @@ export interface RoomStatePacket {
   playlist_title?: string | null;
   /** v2.3: link to that playlist (YouTube Music / YouTube playlist URL, or null). */
   playlist_url?: string | null;
+  /** v2.3.2: optional room title set by the host in Host Studio (null when unset). */
+  room_title?: string | null;
+  /** v2.3.2: rolling recent reactions (best-effort, in-memory on the DO) so
+   *  poll-only OBS overlays can diff new emojis without a WebSocket. */
+  reactions?: ReactionBroadcast[];
 }
 
 /** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
@@ -117,4 +123,6 @@ export interface HostStatePublish {
   playlist_title?: string;
   /** v2.3: optional playlist link (YouTube Music / YouTube playlist URL; empty string clears). */
   playlist_url?: string;
+  /** v2.3.2: optional room title shown to listeners (empty string clears). */
+  room_title?: string;
 }

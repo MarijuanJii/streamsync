@@ -7,7 +7,9 @@
 
 const TEXT_SETTINGS = [
   ['set-discord', 'discordUrl'],
-  ['set-stream', 'streamUrl'],
+  ['set-stream-youtube', 'streamYoutube'],
+  ['set-stream-twitch', 'streamTwitch'],
+  ['set-stream-kick', 'streamKick'],
   ['set-webhook', 'webhookUrl'],
   ['set-nickname', 'nickname'],
 ];

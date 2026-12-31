@@ -92,9 +92,21 @@ export function mapPanelUi(root: HTMLElement): void {
       root,
       '[data-el="syncHostVolume"]',
     ),
-    streamUrlInput: requireEl<HTMLInputElement>(
+    streamYoutubeInput: requireEl<HTMLInputElement>(
       root,
-      '[data-el="streamUrlInput"]',
+      '[data-el="streamYoutubeInput"]',
+    ),
+    streamTwitchInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="streamTwitchInput"]',
+    ),
+    streamKickInput: requireEl<HTMLInputElement>(
+      root,
+      '[data-el="streamKickInput"]',
+    ),
+    saveMultiStreamBtn: requireEl<HTMLButtonElement>(
+      root,
+      '[data-el="saveMultiStreamBtn"]',
     ),
     discordUrlInput: requireEl<HTMLInputElement>(
       root,

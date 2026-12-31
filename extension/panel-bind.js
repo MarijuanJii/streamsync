@@ -38,6 +38,21 @@ function bindSettings() {
   $('set-accent').addEventListener('change', (ev) => setSettingNow('accentColor', ev.target.value));
   $('set-accent-clear').addEventListener('click', () => setSettingNow('accentColor', ''));
 
+  // v2.3.2: Save Multi-Stream — commit the three platform inputs at once and
+  // push them to the relay (hostStateBody publishes `streams` on its next tick).
+  const saveMulti = $('save-multi-stream');
+  if (saveMulti) {
+    saveMulti.addEventListener('click', async () => {
+      for (const [id, key] of TEXT_SETTINGS) {
+        if (!key.startsWith('stream')) continue;
+        const el = $(id);
+        lastEditAt.set(el, Date.now()); // keep local text through the refresh
+        await setSettingNow(key, el.value.trim());
+      }
+      flashStatus($('status-line'), 'Multi-stream links saved.');
+    });
+  }
+
   $('vod-export').addEventListener('click', exportVod);
   $('vod-chapters').addEventListener('click', copyChapters);
   $('vod-clear').addEventListener('click', async () => {

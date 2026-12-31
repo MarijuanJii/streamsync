@@ -19,6 +19,10 @@ const DEFAULT_SETTINGS = {
   tag: 'variety',
   discordUrl: '',
   streamUrl: '',
+  // v2.3.2: per-platform multi-stream set (Host Studio switcher pills).
+  streamYoutube: '',
+  streamTwitch: '',
+  streamKick: '',
   webhookUrl: '',
   accentColor: '',
   allowSuggestions: true,

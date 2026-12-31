@@ -2,6 +2,13 @@ import type { DirectoryTag } from './proto-directory';
 import type { QueueItem } from './proto-queue';
 import type { RelayTier, RoomMode, RoomStatus } from './proto-core';
 
+/** v2.3.2: per-platform multi-stream link set (switcher pills). */
+export interface StreamUrlSet {
+  youtube?: string;
+  twitch?: string;
+  kick?: string;
+}
+
 /** Exact `v: 1` per-room state packet (SPEC.md §4A). */
 export interface RoomStatePacket {
   v: 1;
@@ -44,6 +51,8 @@ export interface RoomStatePacket {
   ducking?: boolean;
   /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
   stream_url?: string | null;
+  /** v2.3.2: per-platform multi-stream links for the switcher pills (null when unset). */
+  streams?: StreamUrlSet | null;
   /** v1.8: optional Discord invite link (discord.gg / discord.com/invite/…) for the room's community. */
   discord_url?: string | null;
   /** v2.0: optional room accent color as `#rrggbb` hex, used to theme listener UIs. */
@@ -80,6 +89,8 @@ export interface HostStatePublish {
   ducking?: boolean;
   /** Optional live stream URL (Twitch/YouTube Live/Kick) shown to listeners. */
   stream_url?: string;
+  /** v2.3.2: per-platform multi-stream set (omitted preserves, {} clears). */
+  streams?: StreamUrlSet;
   /** v1.8: optional Discord invite link for the room's community. */
   discord_url?: string;
   /** v2.0: optional room accent color as `#rrggbb` hex (empty string clears). */

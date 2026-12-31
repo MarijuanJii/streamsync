@@ -6,8 +6,9 @@
  *   GET  <relay>/rooms/:room/state.json -> RoomStatePacket (poll fallback)
  *   WS   <relay>/rooms/:room/ws         -> { type:"state"|"reaction", ... }
  *
- * Query params: ?room=<id>&relay=<origin>&theme=dark|light&reactions=1&queue=1
+ * Query params: ?room=<id>&relay=<origin>&theme=dark|light&reactions=0|1&queue=1
  *               &lyrics=1&preview=1 (v2.3 dark stage backdrop)
+ *               &obs=1 (v2.3.2 force transparent background outside OBS)
  *
  * Split (Pass 4): accent color + LRCLIB lyrics pipeline live in
  * overlay-lyrics.js (loaded before this file); the v2.3 BroadcastChannel
@@ -82,7 +83,9 @@ let relayOrigin = DEFAULT_RELAY_ORIGIN;
     if (validated) relayOrigin = validated;
   }
 }
-const showReactions = params.get("reactions") === "1";
+// v2.3.2: floating reactions are ON by default (guaranteed from WS reaction
+// events, polled state.json diffs and the PWA BroadcastChannel); ?reactions=0 opts out.
+const showReactions = params.get("reactions") !== "0";
 const showQueue = params.get("queue") === "1";
 const showLyrics = params.get("lyrics") === "1"; // v2.0: LRCLIB synced lyrics
 {
@@ -91,6 +94,11 @@ const showLyrics = params.get("lyrics") === "1"; // v2.0: LRCLIB synced lyrics
 }
 // v2.3: ?preview=1 paints a dark stage backdrop for browser previews (no OBS).
 if (params.get("preview") === "1") document.documentElement.dataset.preview = "1";
+// v2.3.2: transparent background ONLY inside a real OBS browser source —
+// window.obsstudio is injected by OBS, or the host appends ?obs=1 explicitly.
+if (typeof window !== "undefined" && (window.obsstudio || params.get("obs") === "1")) {
+  document.documentElement.dataset.obs = "1";
+}
 
 function showError(message) {
   el.error.textContent = message;
@@ -160,7 +168,7 @@ function applyStatePacket(p) {
   // Track metadata + album cover (i.ytimg.com only — no YouTube embeds).
   const title = p.title || "";
   const artist = p.artist || "";
-  el.trackTitle.textContent = title || (p.video_id ? "Loading track…" : "Nothing playing yet");
+  el.trackTitle.textContent = title || (p.video_id ? "Loading track…" : "Waiting for track…");
   el.trackArtist.textContent = artist;
 
   if (p.video_id && p.video_id !== ov.currentVideoId) {
@@ -177,6 +185,10 @@ function applyStatePacket(p) {
   applyAccentColor(p); // v2.0: optional room accent color
   renderUpNext(p);
   tickProgress(); // repaint immediately, then interpolate locally
+  // v2.3.2: floating-reaction fallback — overlay-reactions.js (loaded after
+  // this file) defines ovOnPolledReactions to diff the packet's `reactions`
+  // ring while the WS is down; no-op otherwise.
+  if (typeof ovOnPolledReactions === "function") ovOnPolledReactions(p.reactions);
 }
 
 /** "Up Next" pill: the top-voted queue item (queue=1 only). */

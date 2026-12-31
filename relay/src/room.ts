@@ -54,6 +54,8 @@ import * as room_queue from "./room-queue.ts";
 
 import * as room_public_api from "./room-public-api.ts";
 
+import * as room_host_actions from "./room-host-actions.ts";
+
 
 
 export class RoomDurableObject {
@@ -136,7 +138,7 @@ export class RoomDurableObject {
       if (roomApi[2] === "queue" && request.method === "POST") return this.handleQueueAddHttp(request, apiRoom);
       return jsonResponse({ error: "method_not_allowed" }, 405);
     }
-    const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping|queue-remove)$/.exec(url.pathname);
+    const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping|queue-remove|skip|clear-queue)$/.exec(url.pathname);
     if (!match) return jsonResponse({ error: "not_found" }, 404);
     const room = validRoomId(decodeURIComponent(match[1]!));
     if (!room) return jsonResponse({ error: "invalid_room" }, 400);
@@ -145,6 +147,8 @@ export class RoomDurableObject {
     if (action === "claim" && request.method === "POST") return this.handleClaim(request, room);
     if (action === "state" && request.method === "POST") return this.handlePublish(request, room, origin);
     if (action === "queue-remove" && request.method === "POST") return this.handleQueueRemoveHttp(request, room);
+    if (action === "skip") return this.handleSkipHttp(request, room);
+    if (action === "clear-queue") return this.handleClearQueueHttp(request, room);
     if (action === "state.json" && request.method === "GET") return this.handleStateJson(room, origin);
     if (action === "ws" && request.method === "GET") return this.handleWebSocket(request, room);
     if (action === "ping" && request.method === "POST") return this.handlePing(request, room);
@@ -339,5 +343,8 @@ export class RoomDurableObject {
   handleQueueAddHttp(request: Request, room: string): Promise<Response> {
     return room_public_api.handleQueueAddHttp(this, request, room);
   }
+
+  handleSkipHttp(request: Request, room: string): Promise<Response> { return room_host_actions.handleSkipHttp(this, request, room); }
+  handleClearQueueHttp(request: Request, room: string): Promise<Response> { return room_host_actions.handleClearQueueHttp(this, request, room); }
 
 }

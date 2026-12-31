@@ -165,6 +165,17 @@ function closeWs() {
   }
 }
 
+/* ---------- v2.3.2: relay-driven "skip current track" hint ---------- */
+
+function handleSkipHint() {
+  if (settings.mode !== 'host') return;
+  const s = lastSnapshot;
+  // Seek to just before the end: the element fires 'ended' naturally, which
+  // drives the existing auto-advance path (queue head or radio next track).
+  if (!s || !Number.isFinite(s.duration) || s.duration <= 0.5) return;
+  dispatchRemote({ actions: [{ type: 'seek', seconds: Math.max(0, s.duration - 0.4) }] });
+}
+
 /* ---------- host socket (hello with relay key → receives suggestions + duck state) ---------- */
 
 function connectHostWs() {
@@ -224,6 +235,12 @@ function connectHostWs() {
         if (typeof parsed.emoji === 'string' && isValidReaction(parsed.emoji)) {
           dispatchToContentTabs({ type: 'streamsync:react', emoji: parsed.emoji, sender: parsed.sender || null });
         }
+        return;
+      }
+      if (parsed.type === 'queue_skip_hint') {
+        // v2.3.2: Host Studio "Skip Current Track" — best-effort seek to the
+        // end so the normal track-end path advances (queue head / radio next).
+        handleSkipHint();
         return;
       }
     }

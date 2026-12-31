@@ -38,6 +38,7 @@ import { verifySupporterPass } from "../../shared/supporter-pass.js";
 import { FREE_WS_LIMIT, FREE_WS_RESUME, POLL_INTERVAL_MS } from "./constants.ts";
 import { tierOf, clampVolume, clampMaxQueueDuration } from "./util.ts";
 import { clampMinTip, ensureQueueSchema, normalizeQueueMode } from "./paid-queue.ts";
+import { recentReactions } from "./room-host-actions.ts";
 import { normalizeFederationMode } from "../../shared/federation.ts";
 import type { ClaimRow, RoomRow, RoomSocketAttachment } from "./room-types.ts";
 import type { RoomDurableObject } from "./room.ts";
@@ -173,6 +174,11 @@ export function buildPacket(r: RoomDurableObject,
       playlist_url: validatePlaylistUrl(
         host.playlist_url !== undefined ? host.playlist_url : prev?.playlist_url,
       ),
+      // v2.3.2: optional room title; trimmed in publish validation, omitted
+      // preserves, empty clears. Reactions ring rides along for poll-only clients.
+      room_title:
+        host.room_title !== undefined ? host.room_title.trim() || null : (prev?.room_title ?? null),
+      reactions: recentReactions(r),
     };
   }
 
@@ -282,6 +288,8 @@ export function idlePacket(r: RoomDurableObject, room: string, origin: string, s
       accent_color: null,
       playlist_title: null,
       playlist_url: null,
+      room_title: null,
+      reactions: recentReactions(r),
     };
   }
 

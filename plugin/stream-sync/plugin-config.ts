@@ -83,6 +83,12 @@ export interface StreamSyncConfig extends PluginConfig {
   followHostVolume: boolean;
   /** v1.6 host setting: optional live stream URL (Twitch/YouTube Live/Kick). */
   streamUrl: string;
+  /** v2.3.2 host setting: per-platform multi-stream links (switcher pills). */
+  streamYoutube: string;
+  /** v2.3.2 host setting: Twitch channel URL for the switcher pills. */
+  streamTwitch: string;
+  /** v2.3.2 host setting: Kick channel URL for the switcher pills. */
+  streamKick: string;
   /** v1.8 host setting: optional Discord invite link for the room's community. */
   discordUrl: string;
   /** v2.0 host setting: optional room accent color as `#rrggbb` hex (empty = default theme). */
@@ -124,6 +130,9 @@ export const defaultConfig: StreamSyncConfig = {
   globalDuckShortcut: false,
   followHostVolume: false,
   streamUrl: '',
+  streamYoutube: '',
+  streamTwitch: '',
+  streamKick: '',
   discordUrl: '',
   accentColor: '',
   discordWebhookUrl: '',
@@ -223,6 +232,12 @@ export function normalizeConfig(
     followHostVolume: raw.followHostVolume === true,
     streamUrl:
       typeof raw.streamUrl === 'string' ? raw.streamUrl.trim().slice(0, 256) : '',
+    streamYoutube:
+      typeof raw.streamYoutube === 'string' ? raw.streamYoutube.trim().slice(0, 256) : '',
+    streamTwitch:
+      typeof raw.streamTwitch === 'string' ? raw.streamTwitch.trim().slice(0, 256) : '',
+    streamKick:
+      typeof raw.streamKick === 'string' ? raw.streamKick.trim().slice(0, 256) : '',
     discordUrl:
       typeof raw.discordUrl === 'string'
         ? raw.discordUrl.trim().slice(0, 120)

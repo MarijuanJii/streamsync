@@ -40,13 +40,15 @@
       --pill-bg: rgba(250, 250, 253, 0.82);
     }
 
-    /* Transparent page background for OBS browser sources. */
+    /* v2.3.2: default dark stage (#0b0d14) in normal browsers; the page goes
+       transparent ONLY for a real OBS browser source (window.obsstudio present
+       or ?obs=1), which overlay.js flags via html[data-obs="1"]. */
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      background: transparent !important;
+      background: #0b0d14;
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       color: var(--text);
@@ -58,6 +60,12 @@
       background: #0a0c13 !important;
     }
 
+    /* Transparent ONLY inside OBS (window.obsstudio or ?obs=1). */
+    html[data-obs="1"],
+    html[data-obs="1"] body {
+      background: transparent !important;
+    }
+
     .stage {
       position: fixed;
       left: 24px;
@@ -65,7 +73,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      max-width: 400px;
+      max-width: 460px; /* v2.3.2: fits the larger now-playing card */
       pointer-events: none; /* never intercept clicks in OBS */
     }
 
@@ -73,7 +81,11 @@
       display: flex;
       gap: 12px;
       align-items: center;
-      padding: 12px 14px;
+      /* v2.3.2: ~1.25x larger card for readability on stream. */
+      min-width: 340px;
+      max-width: 440px;
+      padding: 14px 18px;
+      font-size: 16px;
       background: var(--card-bg);
       border: 1px solid var(--card-border);
       border-radius: 14px;
@@ -221,8 +233,8 @@
       width: min(430px, calc(100vw - 32px));
       height: 230px;
       pointer-events: none;
-      overflow: visible;
-      z-index: 60;
+      overflow: visible; /* v2.3.2: emojis must drift past the column */
+      z-index: 9999;     /* v2.3.2: guaranteed above every overlay element */
     }
     .floating-emoji {
       position: absolute;
@@ -260,7 +272,7 @@
     <div class="now-playing" id="now-playing">
       <img class="cover" id="cover" alt="" hidden>
       <div class="meta">
-        <div class="track-title" id="track-title">StreamSync</div>
+        <div class="track-title" id="track-title">Waiting for track…</div>
         <div class="track-artist" id="track-artist"></div>
         <div class="progress-row">
           <div class="progress"><div class="progress-fill" id="progress-fill"></div></div>

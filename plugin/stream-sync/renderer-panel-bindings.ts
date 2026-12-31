@@ -221,8 +221,22 @@ export function bindPanelControls(): void {
   ui.streamMode.addEventListener('change', () => {
     updateConfig({ streamMode: state.ui?.streamMode.checked ?? false });
   });
-  ui.streamUrlInput.addEventListener('change', () => {
-    updateConfig({ streamUrl: state.ui?.streamUrlInput.value ?? '' });
+  for (const [el, key] of [
+    [ui.streamYoutubeInput, 'streamYoutube'],
+    [ui.streamTwitchInput, 'streamTwitch'],
+    [ui.streamKickInput, 'streamKick'],
+  ] as const) {
+    el.addEventListener('change', () => updateConfig({ [key]: el.value ?? '' }));
+  }
+  // v2.3.2: Save Multi-Stream — commit all three inputs at once and sync to relay.
+  ui.saveMultiStreamBtn.addEventListener('click', () => {
+    if (!state.ui) return;
+    updateConfig({
+      streamYoutube: state.ui.streamYoutubeInput.value ?? '',
+      streamTwitch: state.ui.streamTwitchInput.value ?? '',
+      streamKick: state.ui.streamKickInput.value ?? '',
+    });
+    showFeedback('Multi-stream links saved.');
   });
   ui.discordUrlInput.addEventListener('change', () => {
     updateConfig({ discordUrl: state.ui?.discordUrlInput.value ?? '' });

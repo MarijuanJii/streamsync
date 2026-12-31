@@ -45,6 +45,19 @@
 
   <!-- ================================================================ room -->
   <section id="room-view" hidden>
+    <!-- v2.3.2: dedicated top-nav tabs — Listen / Host Studio / Theme / VOD Replay.
+         The Host Studio tab is revealed by app-tabs.js only for hosts (saved
+         master key) or right after "+ Host a Room" from the lobby. -->
+    <nav id="main-tabs" class="main-tabs" role="tablist" aria-label="StreamSync sections">
+      <button id="main-tab-listen" class="main-tab" type="button" role="tab" aria-selected="true" aria-controls="tab-listen">🎧 Listen</button>
+      <button id="main-tab-host" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-host" hidden>🎛️ Host Studio</button>
+      <button id="main-tab-theme" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-theme">🎨 Theme</button>
+      <button id="main-tab-vod" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-vod">📼 VOD Replay</button>
+    </nav>
+
+    <div id="tab-listen" class="tab-pane" role="tabpanel">
+    <div class="listen-cols">
+      <div class="listen-col-main">
     <div class="card room-head-card">
       <div class="room-head">
         <div>
@@ -200,22 +213,13 @@
         <a id="lyrics-web" href="https://duckduckgo.com/" target="_blank" rel="noopener noreferrer">Web ↗</a>
       </p>
     </details>
+      </div><!-- /listen-col-main -->
 
-    <div id="suggest-card" class="card suggest-card" hidden>
-      <h3>Suggest a track</h3>
-      <form id="suggest-form">
-        <label for="suggest-nick">Nickname (optional)</label>
-        <input id="suggest-nick" type="text" maxlength="32" autocomplete="off" placeholder="Nickname (optional, max 32 chars)">
-        <label for="suggest-url">YouTube / YT Music URL or 11-char video ID</label>
-        <input id="suggest-url" type="text" inputmode="url" autocomplete="off" required
-               placeholder="https://music.youtube.com/watch?v=...">
-        <button class="btn btn-primary" type="submit">Send suggestion</button>
-        <p id="suggest-msg" class="hint" role="status"></p>
-      </form>
-    </div>
+      <!-- v2.3.2: Listen right rail — Up-Next Queue + Suggest (+ session history) -->
+      <div class="listen-col-side">
 
     <div id="queue-card" class="card queue-card" hidden>
-      <h3>Up-Next Queue</h3>
+      <h3>🎵 Up-Next Queue</h3>
       <ul id="queue-list" class="queue-list" aria-live="polite"></ul>
       <p id="queue-empty" class="hint" hidden>Queue is empty — add a track below.</p>
       <form id="queue-form" hidden>
@@ -229,6 +233,19 @@
       </form>
     </div>
 
+    <div id="suggest-card" class="card suggest-card" hidden>
+      <h3>💡 Suggest a track</h3>
+      <form id="suggest-form">
+        <label for="suggest-nick">Nickname (optional)</label>
+        <input id="suggest-nick" type="text" maxlength="32" autocomplete="off" placeholder="Nickname (optional, max 32 chars)">
+        <label for="suggest-url">YouTube / YT Music URL or 11-char video ID</label>
+        <input id="suggest-url" type="text" inputmode="url" autocomplete="off" required
+               placeholder="https://music.youtube.com/watch?v=...">
+        <button class="btn btn-primary" type="submit">Send suggestion</button>
+        <p id="suggest-msg" class="hint" role="status"></p>
+      </form>
+    </div>
+
     <!-- v1.9: per-session track history (hidden until the first track plays) -->
     <div id="session-history-card" class="card session-history-card" hidden>
       <div class="session-history-head">
@@ -237,11 +254,81 @@
       </div>
       <ul id="session-history-list" class="session-history-list"></ul>
     </div>
+      </div><!-- /listen-col-side -->
+    </div><!-- /listen-cols -->
+    </div><!-- /tab-listen -->
 
-    <!-- v2.3.1: Host Room controls — paid/tip-gated request mode (local UI;
-         the relay enforces paid_queue/min_tip for hosts via the extension) -->
+    <!-- v2.3.2: Host Studio tab — full host parity controls (multi-stream,
+         room title + directory listing, queue policy, skip/clear, ducking,
+         OBS overlay links). Visible only to hosts (app-tabs.js gating). -->
+    <div id="tab-host" class="tab-pane" role="tabpanel" hidden>
+
+    <!-- v2.3.2: Host Studio — full host-parity controls. The paid/tip rows keep
+         their v2.3.1 ids (host-paid-toggle / host-min-tip / host-copy-bot-btn)
+         so app-host.js keeps working; app-host-studio.js adds relay publishing
+         (multi-stream, room title, directory listing, queue policy, ducking)
+         plus skip/clear-queue and OBS overlay copy buttons. -->
     <section id="host-card" class="card host-card">
-      <h3>🎛️ Host Room</h3>
+      <h3>🎛️ Host Studio</h3>
+
+      <h4 class="hs-section-title">Multi-Stream Links</h4>
+      <div class="host-row hs-stream-row">
+        <label for="hs-stream-youtube">YouTube</label>
+        <input id="hs-stream-youtube" type="url" inputmode="url" autocomplete="off" maxlength="256"
+               placeholder="https://www.youtube.com/watch?v=...">
+      </div>
+      <div class="host-row hs-stream-row">
+        <label for="hs-stream-twitch">Twitch</label>
+        <input id="hs-stream-twitch" type="url" inputmode="url" autocomplete="off" maxlength="256"
+               placeholder="https://www.twitch.tv/channel">
+      </div>
+      <div class="host-row hs-stream-row">
+        <label for="hs-stream-kick">Kick</label>
+        <input id="hs-stream-kick" type="url" inputmode="url" autocomplete="off" maxlength="256"
+               placeholder="https://kick.com/channel">
+      </div>
+      <div class="host-row">
+        <button id="hs-save-streams" class="btn btn-primary btn-small" type="button">Save Multi-Stream</button>
+      </div>
+
+      <h4 class="hs-section-title">Room</h4>
+      <div class="host-row hs-stream-row">
+        <label for="hs-room-title">Room Title</label>
+        <input id="hs-room-title" type="text" maxlength="120" autocomplete="off"
+               placeholder="Shown to listeners (max 120 chars)">
+      </div>
+      <div class="host-row hs-listed-row">
+        <label class="host-toggle" title="List this room in the public directory">
+          <input type="checkbox" id="hs-listed"> Public Directory Listed
+        </label>
+        <label for="hs-directory-tag">Tag</label>
+        <select id="hs-directory-tag">
+          <option value="chill">chill</option>
+          <option value="lofi">lofi</option>
+          <option value="synthwave">synthwave</option>
+          <option value="hiphop">hiphop</option>
+          <option value="pop">pop</option>
+          <option value="rock">rock</option>
+          <option value="metal">metal</option>
+          <option value="electronic">electronic</option>
+          <option value="indie">indie</option>
+          <option value="jazz">jazz</option>
+          <option value="classical">classical</option>
+          <option value="gaming">gaming</option>
+          <option value="phonk">phonk</option>
+          <option value="variety" selected>variety</option>
+        </select>
+      </div>
+
+      <h4 class="hs-section-title">Queue Policy</h4>
+      <div class="host-row hs-stream-row">
+        <label for="hs-queue-policy">Policy</label>
+        <select id="hs-queue-policy">
+          <option value="open" selected>Open Queue</option>
+          <option value="suggestions">Suggestions Only (Host Approves)</option>
+          <option value="paid">Paid / Tip-Gated (!sr / !play)</option>
+        </select>
+      </div>
       <div class="host-row">
         <label class="host-toggle" title="Only tippers can add songs while this is on">
           <input type="checkbox" id="host-paid-toggle"> Paid / Tip-Gated Requests (!sr / !play)
@@ -252,10 +339,31 @@
         <input id="host-min-tip" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0.00">
         <button id="host-copy-bot-btn" class="btn btn-ghost btn-small" type="button" title="Copy the bot action line for your chat bots">Copy Bot Action</button>
       </div>
+
+      <h4 class="hs-section-title">Playback</h4>
+      <div class="host-row">
+        <button id="hs-skip-btn" class="btn btn-ghost btn-small" type="button" title="Skip the current track">⏭ Skip Current Track</button>
+        <button id="hs-clear-queue-btn" class="btn btn-ghost btn-small" type="button" title="Remove every queued track">🧹 Clear Queue</button>
+      </div>
+      <div class="host-row">
+        <label class="host-toggle" title="Lower the music volume automatically while the host is speaking">
+          <input type="checkbox" id="hs-duck-toggle"> Auto-Duck Music When Speaking
+        </label>
+      </div>
+
+      <h4 class="hs-section-title">OBS Overlay</h4>
+      <div class="host-row">
+        <button id="hs-copy-overlay-btn" class="btn btn-ghost btn-small" type="button" title="Transparent browser-source overlay URL (?obs=1)">📋 Copy OBS Overlay URL</button>
+        <button id="hs-copy-preview-btn" class="btn btn-ghost btn-small" type="button" title="Dark-stage preview URL (?preview=1)">👁 Copy Preview URL</button>
+      </div>
+
       <p id="host-status-msg" class="hint" role="status"></p>
+      <p id="hs-status-msg" class="hint" role="status"></p>
     </section>
+    </div><!-- /tab-host -->
 
     <!-- v2.3: Theme Studio — local-only listener theming (strict hex, WCAG guard) -->
+    <div id="tab-theme" class="tab-pane" role="tabpanel" hidden>
     <details class="card theme-card" id="theme-card">
       <summary>🎨 Theme Studio</summary>
       <div class="theme-row">
@@ -283,6 +391,13 @@
         <button id="theme-use-mine" class="btn btn-small" type="button" hidden>Use My Own Theme</button>
       </div>
     </details>
+    </div><!-- /tab-theme -->
+
+    <!-- v2.3.2: VOD Replay pane — lazy iframe (src assigned on first activation
+         by app-tabs.js so it costs nothing until the tab is opened) -->
+    <div id="tab-vod" class="tab-pane vod-pane" role="tabpanel" hidden>
+      <iframe id="vod-frame" class="vod-frame" data-src="/vod.html" title="VOD Replay" loading="lazy"></iframe>
+    </div><!-- /tab-vod -->
 
     <!-- v2.3: mobile bottom tab bar — Chat/Queue/Controls panel switcher (<768px only) -->
     <nav id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="Room panels">
@@ -314,6 +429,9 @@
           </div>
         </details>
         <button class="btn btn-primary" type="submit">Join room</button>
+        <!-- v2.3.2: one-click host flow — generates a fresh room id, joins it,
+             and reveals the Host Studio tab (app-tabs.js wires this up) -->
+        <button id="btn-host-room" class="btn btn-ghost" type="button">+ Host a Room</button>
         <p id="join-error" class="error" role="alert" hidden></p>
       </form>
       <!-- Host-key guard card (shared/host-key-guard.js): "Master Key Saved" + Copy/Backup. -->
@@ -360,6 +478,8 @@
 <script src="/app-embed.js" defer></script>
 <script src="/app-studio.js" defer></script>
 <script src="/app-host.js" defer></script>
+<script src="/app-host-studio.js" defer></script>
+<script src="/app-tabs.js" defer></script>
 <script src="/app-lyrics.js" defer></script>
 <script src="/app-theme.js" defer></script>
 <script src="/app.js" defer></script>

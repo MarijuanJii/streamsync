@@ -131,6 +131,14 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
     if (body.playlist_url !== undefined && typeof body.playlist_url !== "string") {
       return jsonResponse({ error: "invalid_playlist_url" }, 400);
     }
+    // v2.3.2: optional room title shown to listeners; trimmed, max 120 chars,
+    // empty string clears it.
+    if (body.room_title !== undefined && typeof body.room_title !== "string") {
+      return jsonResponse({ error: "invalid_room_title" }, 400);
+    }
+    if (typeof body.room_title === "string" && body.room_title.trim().length > 120) {
+      return jsonResponse({ error: "invalid_room_title" }, 400);
+    }
     // v2.0: accent color must be `#rrggbb` hex; an empty string is the host's
     // way of clearing it and stays allowed.
     if (
@@ -203,7 +211,8 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
       packet.discord_url === prev.discord_url &&
       packet.accent_color === prev.accent_color &&
       packet.playlist_title === prev.playlist_title &&
-      packet.playlist_url === prev.playlist_url;
+      packet.playlist_url === prev.playlist_url &&
+      packet.room_title === prev.room_title;
     let posAdvances = false;
     if (r.lastBroadcastPacket !== null && r.lastBroadcastAt !== null) {
       const last = r.lastBroadcastPacket;

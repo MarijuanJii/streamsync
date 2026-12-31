@@ -39,6 +39,7 @@ import { jsonResponse, randomSuggestionId, sanitizeSender, sanitizeReactionSende
 import type { WebSocketLike } from "./types.ts";
 import type { RoomSocketAttachment } from "./room-types.ts";
 import { acquireSupporterSlot, revokedSupporterIds } from "./supporter-slots.ts";
+import { pushReaction } from "./room-host-actions.ts";
 import type { RoomDurableObject } from "./room.ts";
 
 // WebSocketPair is a Workers runtime global (not in DOM lib types used here).
@@ -203,6 +204,10 @@ export function handleReact(r: RoomDurableObject, ws: WebSocketLike, emoji: unkn
     const broadcast: ReactionBroadcast = { type: "reaction", emoji, ts: now };
     const cleanedSender = sanitizeReactionSender(sender);
     if (cleanedSender !== null) broadcast.sender = cleanedSender;
+
+    // v2.3.2: keep the last ~24 reactions in a best-effort in-memory ring so
+    // poll-only OBS overlays can diff new emojis from state.json.
+    pushReaction(r, broadcast);
 
     const payload = JSON.stringify(broadcast);
     for (const socket of r.ctx.getWebSockets()) {

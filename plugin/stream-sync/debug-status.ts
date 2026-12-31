@@ -108,6 +108,9 @@ export function configsEqual(a: StreamSyncConfig, b: StreamSyncConfig): boolean 
     a.syncHostVolume === b.syncHostVolume &&
     a.duckLevel === b.duckLevel &&
     a.streamUrl === b.streamUrl &&
+    a.streamYoutube === b.streamYoutube &&
+    a.streamTwitch === b.streamTwitch &&
+    a.streamKick === b.streamKick &&
     a.discordUrl === b.discordUrl &&
     a.accentColor === b.accentColor &&
     a.discordWebhookUrl === b.discordWebhookUrl

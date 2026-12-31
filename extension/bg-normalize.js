@@ -49,6 +49,10 @@ function normalizeSetting(key, value) {
       return String(value || '').trim().slice(0, 120);
     case 'streamUrl':
       return String(value || '').trim().slice(0, 256);
+    case 'streamYoutube':
+    case 'streamTwitch':
+    case 'streamKick':
+      return String(value || '').trim().slice(0, 256);
     case 'webhookUrl':
       return String(value || '').trim().slice(0, 256);
     case 'accentColor': {

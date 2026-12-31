@@ -70,8 +70,13 @@ export function syncConfigUI(): void {
   state.ui.maxQueueDurationSelect.value = String(state.config.maxQueueDurationS);
   state.ui.autoPlayQueue.checked = state.config.autoPlayQueue;
   state.ui.syncHostVolume.checked = state.config.syncHostVolume;
-  if (document.activeElement !== state.ui.streamUrlInput)
-    state.ui.streamUrlInput.value = state.config.streamUrl;
+  for (const [el, value] of [
+    [state.ui.streamYoutubeInput, state.config.streamYoutube],
+    [state.ui.streamTwitchInput, state.config.streamTwitch],
+    [state.ui.streamKickInput, state.config.streamKick],
+  ] as const) {
+    if (document.activeElement !== el) el.value = value;
+  }
   if (document.activeElement !== state.ui.discordUrlInput)
     state.ui.discordUrlInput.value = state.config.discordUrl;
   if (document.activeElement !== state.ui.accentColorInput)

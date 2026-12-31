@@ -75,7 +75,10 @@ export interface PanelUI {
   maxQueueDurationSelect: HTMLSelectElement;
   autoPlayQueue: HTMLInputElement;
   syncHostVolume: HTMLInputElement;
-  streamUrlInput: HTMLInputElement;
+  streamYoutubeInput: HTMLInputElement;
+  streamTwitchInput: HTMLInputElement;
+  streamKickInput: HTMLInputElement;
+  saveMultiStreamBtn: HTMLButtonElement;
   discordUrlInput: HTMLInputElement;
   accentColorSwatch: HTMLInputElement;
   accentColorInput: HTMLInputElement;
