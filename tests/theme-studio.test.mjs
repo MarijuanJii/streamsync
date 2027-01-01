@@ -123,7 +123,8 @@ test("themeOwnActive override contract with applyAccentColor", () => {
 
 test("P7 markup: Theme Studio card, controls and script order in index.html", () => {
   const html = read("web/index.html");
-  assert.match(html, /<details class="card theme-card" id="theme-card">/);
+  assert.match(html, /<section id="theme-card" class="card theme-card">\s*<h3>🎨 Theme Studio<\/h3>/,
+    "v2.3.8: flat section with an h3 heading (no details/summary collapse)");
   for (const id of ["theme-picker", "theme-hex", "theme-apply", "theme-contrast-hint",
     "theme-tgl-accent", "theme-tgl-bg", "theme-tgl-card", "theme-platform", "theme-reset",
     "theme-presets", "theme-image", "theme-image-btn", "theme-image-clear",
@@ -147,7 +148,7 @@ test("P7 markup: Theme Studio card, controls and script order in index.html", ()
 
 test("P7 styles: Theme Studio rules present in style.css", () => {
   const css = read("web/style.css");
-  assert.match(css, /\.theme-card summary \{/);
+  assert.match(css, /\.theme-card > h3 \{/);
   assert.match(css, /\.theme-warn \{ color: #ffb454; \}/);
   assert.match(css, /\.theme-err \{ color: #ff5c7a; \}/);
   assert.match(css, /\.theme-presets \.swatch \{/);

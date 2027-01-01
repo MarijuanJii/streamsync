@@ -8,7 +8,7 @@
  *
  * Query params: ?room=<id>&relay=<origin>&theme=dark|light&reactions=0|1&queue=1
  *               &lyrics=1&preview=1 (v2.3 dark stage backdrop)
- *               &obs=1 (v2.3.2 force transparent background outside OBS)
+ *               &obs=1 (legacy no-op since v2.3.8 — transparency needs window.obsstudio)
  *
  * Split (Pass 4): accent color + LRCLIB lyrics pipeline live in
  * overlay-lyrics.js (loaded before this file); the v2.3 BroadcastChannel
@@ -94,9 +94,10 @@ const showLyrics = params.get("lyrics") === "1"; // v2.0: LRCLIB synced lyrics
 }
 // v2.3: ?preview=1 paints a dark stage backdrop for browser previews (no OBS).
 if (params.get("preview") === "1") document.documentElement.dataset.preview = "1";
-// v2.3.2: transparent background ONLY inside a real OBS browser source —
-// window.obsstudio is injected by OBS, or the host appends ?obs=1 explicitly.
-if (typeof window !== "undefined" && (window.obsstudio || params.get("obs") === "1")) {
+// v2.3.8: transparent background ONLY inside a real OBS browser source —
+// window.obsstudio is injected by OBS and nothing else sets data-obs, so
+// ?obs=1 in a normal tab can no longer punch a hole in the dark stage.
+if (typeof window !== "undefined" && Boolean(window.obsstudio)) {
   document.documentElement.dataset.obs = "1";
 }
 

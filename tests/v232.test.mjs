@@ -317,7 +317,8 @@ test("overlay.html: dark stage by default, transparent only under data-obs", () 
 test("overlay.js: reactions default on; OBS detection + polled-reaction hook wired", () => {
   const js = read("web/overlay.js");
   assert.match(js, /params\.get\("reactions"\) !== "0"/, "floating emojis are guaranteed unless explicitly disabled");
-  assert.match(js, /window\.obsstudio \|\| params\.get\("obs"\) === "1"/, "OBS detected via obsstudio or ?obs=1");
+  assert.match(js, /Boolean\(window\.obsstudio\)/, "v2.3.8: transparency gated on the real OBS bridge only");
+  assert.ok(!/params\.get\("obs"\) === "1"/.test(js), "?obs=1 no longer forces transparency in a normal tab");
   assert.match(js, /document\.documentElement\.dataset\.obs = "1"/);
   assert.match(js, /typeof ovOnPolledReactions === "function"\) ovOnPolledReactions\(p\.reactions\)/,
     "applyStatePacket forwards the reactions ring to the fallback handler");

@@ -51,6 +51,9 @@ if (hspKeyGenBtn) {
     hspKeyRevealed = true; // show the fresh key once so it can be backed up
     hspRenderKey();
     hsStatus("Master key generated — back it up! Host Studio publishing now works.");
+    // v2.3.8: first-time setup complete — hide the callout, return to ⚡ Live Controls.
+    const tabs = globalThis.StreamSyncTabs;
+    if (tabs && typeof tabs.firstRunDone === "function") tabs.firstRunDone();
     const guard = globalThis.StreamSyncHostKeyGuard;
     if (guard && typeof guard.mount === "function") {
       guard.mount(hspEl("key-guard-slot")).catch(() => {});

@@ -452,7 +452,14 @@
               <button id="hs-copy-overlay-btn" class="btn btn-ghost btn-small" type="button" title="Transparent browser-source overlay URL (?obs=1)">📋 Copy OBS Overlay URL</button>
               <button id="hs-copy-preview-btn" class="btn btn-ghost btn-small" type="button" title="Dark-stage preview URL (?preview=1)">👁 Copy Preview URL</button>
             </div>
+            <!-- v2.3.8: transparency only happens inside a real OBS browser source -->
+            <p class="hint">OBS Overlay URL is transparent inside OBS Browser Source; Preview URL tests the card on a dark background in your browser.</p>
           </div>
+
+          <!-- v2.3.8: one-time first-run setup callout — app-tabs.js reveals it
+               (and auto-routes to this sub-tab) when Host Studio opens with no
+               saved Master Key; hidden again once the key is generated/saved. -->
+          <p id="hs-first-run-callout" class="hint hs-first-run-callout" role="status" hidden>First-time setup (one time only): Click 🔑 Generate Host Key below to claim your room and unlock Live Controls. Your key is saved automatically in this browser.</p>
 
           <!-- v2.3.3: Host Key — crypto.getRandomValues master secret, same key
                shared/host-key-guard.js reads (localStorage streamsync-master-secret) -->
@@ -516,8 +523,10 @@
 
     <!-- v2.3: Theme Studio — local-only listener theming (strict hex, WCAG guard) -->
     <div id="tab-theme" class="tab-pane" role="tabpanel" hidden>
-    <details class="card theme-card" id="theme-card">
-      <summary>🎨 Theme Studio</summary>
+    <!-- v2.3.8: flattened from <details>/<summary> to a plain section — the
+         card is always expanded inside the 🎨 Theme tab (no collapse toggle). -->
+    <section id="theme-card" class="card theme-card">
+      <h3>🎨 Theme Studio</h3>
       <div class="theme-row">
         <label for="theme-picker">Accent</label>
         <input type="color" id="theme-picker" value="#8b5cf6" aria-label="Pick accent color">
@@ -542,7 +551,7 @@
         <button id="theme-share" class="btn btn-ghost btn-small" type="button">Copy Theme Link</button>
         <button id="theme-use-mine" class="btn btn-small" type="button" hidden>Use My Own Theme</button>
       </div>
-    </details>
+    </section>
     </div><!-- /tab-theme -->
 
     <!-- v2.3.2: VOD Replay pane — lazy iframe (src assigned on first activation
@@ -561,7 +570,7 @@
 
   <!-- =============================================================== lobby -->
   <section id="lobby-view">
-    <!-- Brand hero: Phase-Locked Waveform (web/hero-waveform.svg) -->
+    <!-- Brand hero: Phase-Locked Waveform (web/hero-waveform.svg?v=238) -->
     <img src="hero-waveform.svg" width="640" height="200"
          alt="StreamSync phase-locked waveform — interlocking scarlet, violet, and lime ribbons around a glowing play triangle"
          style="display:block;width:100%;max-width:640px;height:auto;margin:0 auto .75rem">

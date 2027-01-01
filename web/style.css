@@ -1303,9 +1303,9 @@ body.theater-mode .mobile-tabs { display: none !important; }
   textarea { min-height: 44px; }
 }
 
-/* ---- v2.3 P7: Theme Studio ---- */
-.theme-card summary {
-  cursor: pointer;
+/* ---- v2.3 P7: Theme Studio (v2.3.8: flat <section>, no <details>/<summary>) ---- */
+.theme-card > h3 {
+  margin: 0 0 .6rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -1484,6 +1484,17 @@ body.theater-mode .mobile-tabs { display: none !important; }
 }
 .hs-block { min-width: 0; }
 .hs-block .hs-section-title:first-child { margin-top: 8px; }
+
+/* v2.3.8: one-time first-run setup callout above the Master Key card. */
+.hs-first-run-callout {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(124, 108, 255, 0.45);
+  border-radius: 10px;
+  background: rgba(124, 108, 255, 0.08);
+  color: var(--text);
+  font-size: 0.9rem;
+}
 
 /* v2.3.5: brand logo in headers — flex-aligned, clickable home button. */
 .brand-home {

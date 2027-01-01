@@ -7,6 +7,9 @@
  *   - v2.3.5: Host Studio has three sub-tabs (⚡ Live Controls / 🛡️ Queue &
  *     Listeners / ⚙️ Room · OBS · Keys) toggled the same way, plus a clickable
  *     brand logo (#btn-home-brand) that leaves the room and returns to lobby.
+ *   - v2.3.8: first-time hosts (no saved Master Key) are auto-routed to the
+ *     ⚙️ Room / OBS · Keys sub-tab with a one-time setup callout above the
+ *     Master Key card; saving the key hides it and returns to ⚡ Live Controls.
  *   - The VOD pane's iframe is lazy: its src is assigned from data-src on
  *     first activation, so /vod.html costs nothing until the tab is opened.
  * Plain classic script sharing app-core globals; loaded after app-host.js. */
@@ -30,6 +33,8 @@ let activeMainTab = "listen";
 let activeHostSubtab = "live";
 let hostingFlag = false; // "+ Host a Room" was pressed this session
 
+const HS_FIRST_RUN_CALLOUT = "hs-first-run-callout"; // v2.3.8 one-time setup note
+
 function activateMainTab(name) {
   activeMainTab = name;
   for (const t of MAIN_TABS) {
@@ -45,6 +50,8 @@ function activateMainTab(name) {
     const frame = document.getElementById("vod-frame");
     if (frame && !frame.src && frame.dataset.src) frame.src = frame.dataset.src;
   }
+  // v2.3.8: opening Host Studio without a saved key routes to ⚙️ Room + callout.
+  if (name === "host") routeFirstTimeHost();
 }
 
 /** v2.3.5: switch Host Studio sub-tab panes (aria-selected + hidden). */
@@ -58,6 +65,28 @@ function activateHostSubtab(name) {
     btn.setAttribute("aria-selected", on ? "true" : "false");
     pane.hidden = !on;
   }
+}
+
+/** v2.3.8: first-time hosts (no saved Master Key) get auto-routed to the
+ *  ⚙️ Room / OBS · Keys sub-tab with a one-time setup callout above the key card.
+ *  Saved-key holders simply keep their current sub-tab and never see it. */
+function routeFirstTimeHost() {
+  let saved = null;
+  try { saved = localStorage.getItem("streamsync-master-secret"); } catch { /* private mode */ }
+  const callout = document.getElementById(HS_FIRST_RUN_CALLOUT);
+  if (saved && saved.trim()) {
+    if (callout) callout.hidden = true;
+    return;
+  }
+  activateHostSubtab("room");
+  if (callout) callout.hidden = false;
+}
+
+/** v2.3.8: Master Key saved — hide the callout and hand back to ⚡ Live Controls. */
+function firstRunDone() {
+  const callout = document.getElementById(HS_FIRST_RUN_CALLOUT);
+  if (callout) callout.hidden = true;
+  activateHostSubtab("live");
 }
 
 /** v2.3.5: brand logo click — leave the room (if in one) and return to lobby. */
@@ -121,7 +150,7 @@ function initMainTabs() {
   refreshHostTabVisibility();
 }
 
-globalThis.StreamSyncTabs = { activate: activateMainTab, refreshHost: refreshHostTabVisibility, subtab: activateHostSubtab, home: goHome };
+globalThis.StreamSyncTabs = { activate: activateMainTab, refreshHost: refreshHostTabVisibility, subtab: activateHostSubtab, home: goHome, firstRunDone };
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", initMainTabs);
