@@ -103,9 +103,20 @@ export function toSingleLine(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
+// DoS defense: unauthenticated callers (directory checkin/upsert/remove,
+// federation register) reach readJsonRecord before any field validation, so an
+// oversized JSON body would be fully buffered and parsed. Cap the body — the
+// declared Content-Length first (cheap reject), then the decoded text as a
+// backstop for chunked/streamed requests. Callers already map null → 400.
+const MAX_JSON_BODY_BYTES = 256 * 1024;
+
 export async function readJsonRecord(request: Request): Promise<Record<string, unknown> | null> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > MAX_JSON_BODY_BYTES) return null;
   try {
-    const parsed: unknown = await request.json();
+    const text = await request.text();
+    if (text.length > MAX_JSON_BODY_BYTES) return null;
+    const parsed: unknown = JSON.parse(text);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;
