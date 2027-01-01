@@ -122,5 +122,266 @@
   },
   "tapToSyncUnmute": {
     "message": "Toque para sincronizar e ativar o som"
+  },
+  "tabListen": {
+    "message": "🎧 Ouvir"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ Estúdio do host"
+  },
+  "tabTheme": {
+    "message": "🎨 Tema"
+  },
+  "tabVodReplay": {
+    "message": "📼 Replay de VOD"
+  },
+  "quotaWarningText": {
+    "message": "O relay da comunidade atingiu o limite gratuito diário (reinicia às 00:00 UTC)."
+  },
+  "quotaWarningLink": {
+    "message": "Insira um relay personalizado abaixo ou implante seu próprio relay gratuito do Cloudflare em 3 minutos →"
+  },
+  "ytSigninTip": {
+    "message": "Dica: Entre no YouTube neste navegador (e instale a extensão StreamSync) para que faixas com restrição de idade ou bloqueadas para incorporação abram automaticamente no YouTube Music e permaneçam sincronizadas."
+  },
+  "streamCardTitle": {
+    "message": "Assista ao stream ao vivo junto com a música"
+  },
+  "theaterMode": {
+    "message": "⛶ Cinema"
+  },
+  "streamUrlLabel": {
+    "message": "URL do stream (Twitch, YouTube Live ou Kick)"
+  },
+  "queueTitle": {
+    "message": "🎵 Fila a seguir"
+  },
+  "suggestTitle": {
+    "message": "💡 Sugerir uma faixa"
+  },
+  "mobileChatTab": {
+    "message": "💬 Bate-papo"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 Fila"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ Controles"
+  },
+  "chatEmptyHint": {
+    "message": "Diga oi — as mensagens somem quando você sai."
+  },
+  "chatNickAria": {
+    "message": "Apelido (opcional)"
+  },
+  "chatNickPlaceholder": {
+    "message": "Apelido"
+  },
+  "chatInputAria": {
+    "message": "Mensagem da sala"
+  },
+  "chatPlaceholder": {
+    "message": "Mensagem… (máx. 140)"
+  },
+  "chatSend": {
+    "message": "Enviar"
+  },
+  "roomMessagesTitle": {
+    "message": "Mensagens da sala"
+  },
+  "roomMessages": {
+    "message": "Mensagens da sala"
+  },
+  "chatModeOpen": {
+    "message": "Aberto — todos podem conversar"
+  },
+  "chatModeSlow": {
+    "message": "Lento — 1 mensagem a cada 10 s"
+  },
+  "chatModeOff": {
+    "message": "Desligado — chat da sala desativado"
+  },
+  "blockedWords": {
+    "message": "Palavras bloqueadas"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "spam, links…"
+  },
+  "publishChatSettings": {
+    "message": "Publicar configurações do chat"
+  },
+  "publishChatOk": {
+    "message": "Configurações do chat publicadas."
+  },
+  "chatSlowWait": {
+    "message": "O chat está lento — aguarde 10 segundos entre mensagens."
+  },
+  "streamLockPrompt": {
+    "message": "Hospede esta sala para carregar um multi-stream sincronizado"
+  },
+  "hsLiveControls": {
+    "message": "⚡ Controles ao vivo"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ Fila e ouvintes"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ Sala / OBS / chaves"
+  },
+  "sectionPlayback": {
+    "message": "Reprodução"
+  },
+  "sectionPlaylistImporter": {
+    "message": "Importador de playlists"
+  },
+  "sectionVodRecorder": {
+    "message": "Gravador de setlists de VOD"
+  },
+  "sectionQueuePolicy": {
+    "message": "Política da fila"
+  },
+  "queuePolicyOpen": {
+    "message": "Fila aberta"
+  },
+  "queuePolicySuggestions": {
+    "message": "Só sugestões (host aprova)"
+  },
+  "queuePolicyPaid": {
+    "message": "Pago / com gorjeta (!sr / !play)"
+  },
+  "sectionListenerControls": {
+    "message": "Controles do ouvinte"
+  },
+  "multiStreamLinks": {
+    "message": "Links multi-stream"
+  },
+  "sectionRoom": {
+    "message": "Sala"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "A URL do overlay do OBS é transparente dentro da fonte de navegador do OBS; a URL de visualização testa o cartão em fundo escuro no seu navegador."
+  },
+  "firstRunCallout": {
+    "message": "Configuração inicial (somente uma vez): Clique em 🔑 Gerar chave do host abaixo para reivindicar sua sala e desbloquear os controles ao vivo. Sua chave é salva automaticamente neste navegador."
+  },
+  "sectionHostKey": {
+    "message": "Chave do host"
+  },
+  "sectionRelay": {
+    "message": "Relay"
+  },
+  "sectionBranding": {
+    "message": "Identidade e Discord"
+  },
+  "roomBackdrop": {
+    "message": "Plano de fundo da sala"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "Brilho"
+  },
+  "themeBlur": {
+    "message": "Desfoque"
+  },
+  "themeGlassOpacity": {
+    "message": "Opacidade do vidro"
+  },
+  "followHostTheme": {
+    "message": "Seguir o tema da sala do host"
+  },
+  "hostARoom": {
+    "message": "🎛️ Hospedar uma sala"
+  },
+  "joinRoomBtn": {
+    "message": "Entrar na sala"
+  },
+  "customRelaySummary": {
+    "message": "Servidor relay personalizado (opcional)"
+  },
+  "relayOrigin": {
+    "message": "Origem do relay"
+  },
+  "relayHint": {
+    "message": "Deixe em branco para usar o relay padrão. http:// só é permitido para localhost / 127.0.0.1."
+  },
+  "savedRooms": {
+    "message": "Salas salvas e amigos"
+  },
+  "installBannerIos": {
+    "message": "Instale o StreamSync: toque em Compartilhar → Adicionar à tela inicial"
+  },
+  "installBannerFirefox": {
+    "message": "Instale o StreamSync: menu ☰ → Instalar o StreamSync…"
+  },
+  "installBannerAndroid": {
+    "message": "Instale o StreamSync: menu ⋮ → Adicionar à tela inicial / Instalar app"
+  },
+  "presetObsidianNeon": {
+    "message": "Obsidiana Neon"
+  },
+  "presetSynthwaveSunset": {
+    "message": "Pôr do sol synthwave"
+  },
+  "presetMatrixTerminal": {
+    "message": "Terminal Matrix"
+  },
+  "presetCleanFrosted": {
+    "message": "Vidro fosco limpo"
+  },
+  "vodBackLink": {
+    "message": "← Salas"
+  },
+  "vodTitle": {
+    "message": "Replay da trilha do VOD"
+  },
+  "vodIntroHint": {
+    "message": "Cole um link de VOD do YouTube e carregue o JSON do setlist gravado pelo host (painel StreamSync → modo Host → Gravar setlist do VOD — geralmente colado na descrição do VOD no YouTube ou compartilhado no Discord). O player da trilha abaixo segue o VOD para que cada música toque na hora certa."
+  },
+  "vodInputLabel": {
+    "message": "URL do VOD do YouTube ou ID do vídeo de 11 caracteres"
+  },
+  "vodSetlistLabel": {
+    "message": "JSON do setlist (colar)"
+  },
+  "vodUploadBtn": {
+    "message": "Enviar arquivo do setlist…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "Carregar replay"
+  },
+  "vodStreamTitle": {
+    "message": "VOD da stream"
+  },
+  "vodSoundtrackTitle": {
+    "message": "Trilha sonora"
+  },
+  "vodUnlockBtn": {
+    "message": "Toque para desbloquear o áudio da trilha"
+  },
+  "vodTracklistTitle": {
+    "message": "Lista de faixas"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "Carregar outro VOD"
+  },
+  "vodChapterHint": {
+    "message": "Clique em um capítulo para pular o VOD (e a trilha) para aquela música."
   }
 }

@@ -30,11 +30,17 @@ const HOST_BACKDROP_GRADIENTS = {
 
 /** One-tap studio looks: accent + card tint + blur + glass opacity together. */
 const STUDIO_PRESETS = [
-  { name: "Obsidian Neon", accent: "#a855f7", bg: "#0b0d12", card: "#171226", blur: 6, opacity: 72 },
-  { name: "Synthwave Sunset", accent: "#ff6ec4", bg: "#1a0b2e", card: "#2e0b3f", blur: 10, opacity: 65 },
-  { name: "Matrix Terminal", accent: "#39ff14", bg: "#04120a", card: "#0a2413", blur: 2, opacity: 80 },
-  { name: "Clean Frosted", accent: "#58c4dc", bg: "#0e1c28", card: "#16283a", blur: 14, opacity: 55 },
+  { name: "Obsidian Neon", i18n: "presetObsidianNeon", accent: "#a855f7", bg: "#0b0d12", card: "#171226", blur: 6, opacity: 72 },
+  { name: "Synthwave Sunset", i18n: "presetSynthwaveSunset", accent: "#ff6ec4", bg: "#1a0b2e", card: "#2e0b3f", blur: 10, opacity: 65 },
+  { name: "Matrix Terminal", i18n: "presetMatrixTerminal", accent: "#39ff14", bg: "#04120a", card: "#0a2413", blur: 2, opacity: 80 },
+  { name: "Clean Frosted", i18n: "presetCleanFrosted", accent: "#58c4dc", bg: "#0e1c28", card: "#16283a", blur: 14, opacity: 55 },
 ];
+
+/** v2.4 i18n: translated preset label with English fallback (t may be absent). */
+function studioPresetLabel(preset) {
+  if (preset.i18n && typeof t === "function") return t(preset.i18n);
+  return preset.name;
+}
 
 function tfxClamp(value, lo, hi) {
   const n = Number(value);
@@ -161,7 +167,7 @@ function renderStudioPresets() {
     const dot = document.createElement("span");
     dot.className = "swatch"; dot.style.background = preset.accent;
     btn.appendChild(dot);
-    btn.appendChild(document.createTextNode(preset.name));
+    btn.appendChild(document.createTextNode(studioPresetLabel(preset)));
     btn.addEventListener("click", () => applyStudioPreset(preset));
     wrap.appendChild(btn);
   }

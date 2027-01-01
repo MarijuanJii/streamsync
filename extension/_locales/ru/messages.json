@@ -3,44 +3,385 @@
     "message": "StreamSync",
     "description": "Product name — do not translate."
   },
-  "joinRoom": { "message": "Присоединиться к комнате" },
-  "roomId": { "message": "ID комнаты" },
-  "hostRoom": { "message": "Создать комнату" },
-  "leave": { "message": "Выйти" },
-  "share": { "message": "Поделиться" },
-  "copyLink": { "message": "Копировать ссылку" },
-  "queue": { "message": "Очередь" },
-  "chat": { "message": "Чат" },
-  "suggestTrack": { "message": "Предложить трек" },
-  "addSong": { "message": "Добавить в очередь" },
-  "lyrics": { "message": "Текст песни" },
-  "themeStudio": { "message": "Студия тем" },
-  "apply": { "message": "Применить" },
-  "reset": { "message": "Сбросить" },
-  "matchPlatform": { "message": "Подстроить под платформу стрима" },
-  "uploadBackground": { "message": "Загрузить фон…" },
-  "removeBackground": { "message": "Убрать фон" },
-  "useMyOwnTheme": { "message": "Своя тема" },
-  "copyThemeLink": { "message": "Копировать ссылку на тему" },
-  "notConnected": { "message": "Нет подключения" },
-  "nothingPlayingYet": { "message": "Пока ничего не играет" },
-  "sessionHistory": { "message": "История сессии" },
-  "copyTracklist": { "message": "Копировать трек-лист" },
-  "followHostVolume": { "message": "Повторять громкость ведущего" },
-  "snapToHost": { "message": "Синхронизировать с ведущим" },
-  "mute": { "message": "Без звука" },
-  "maxVolume": { "message": "Макс. громкость" },
-  "keepScreenAwake": { "message": "Держать экран активным" },
-  "showStreamChat": { "message": "Показать чат стрима" },
-  "loadStream": { "message": "Загрузить стрим" },
-  "randomRoom": { "message": "Случайная комната" },
-  "publicDirectory": { "message": "Открытый каталог" },
-  "popular": { "message": "Популярные" },
-  "newest": { "message": "Новые" },
-  "refresh": { "message": "Обновить" },
-  "gotIt": { "message": "Понятно" },
-  "hide": { "message": "Скрыть" },
-  "install": { "message": "Установить" },
-  "openSource": { "message": "Открытый код" },
-  "tapToSyncUnmute": { "message": "Нажмите для синхронизации и включения звука" }
+  "joinRoom": {
+    "message": "Присоединиться к комнате"
+  },
+  "roomId": {
+    "message": "ID комнаты"
+  },
+  "hostRoom": {
+    "message": "Создать комнату"
+  },
+  "leave": {
+    "message": "Выйти"
+  },
+  "share": {
+    "message": "Поделиться"
+  },
+  "copyLink": {
+    "message": "Копировать ссылку"
+  },
+  "queue": {
+    "message": "Очередь"
+  },
+  "chat": {
+    "message": "Чат"
+  },
+  "suggestTrack": {
+    "message": "Предложить трек"
+  },
+  "addSong": {
+    "message": "Добавить в очередь"
+  },
+  "lyrics": {
+    "message": "Текст песни"
+  },
+  "themeStudio": {
+    "message": "Студия тем"
+  },
+  "apply": {
+    "message": "Применить"
+  },
+  "reset": {
+    "message": "Сбросить"
+  },
+  "matchPlatform": {
+    "message": "Подстроить под платформу стрима"
+  },
+  "uploadBackground": {
+    "message": "Загрузить фон…"
+  },
+  "removeBackground": {
+    "message": "Убрать фон"
+  },
+  "useMyOwnTheme": {
+    "message": "Своя тема"
+  },
+  "copyThemeLink": {
+    "message": "Копировать ссылку на тему"
+  },
+  "notConnected": {
+    "message": "Нет подключения"
+  },
+  "nothingPlayingYet": {
+    "message": "Пока ничего не играет"
+  },
+  "sessionHistory": {
+    "message": "История сессии"
+  },
+  "copyTracklist": {
+    "message": "Копировать трек-лист"
+  },
+  "followHostVolume": {
+    "message": "Повторять громкость ведущего"
+  },
+  "snapToHost": {
+    "message": "Синхронизировать с ведущим"
+  },
+  "mute": {
+    "message": "Без звука"
+  },
+  "maxVolume": {
+    "message": "Макс. громкость"
+  },
+  "keepScreenAwake": {
+    "message": "Держать экран активным"
+  },
+  "showStreamChat": {
+    "message": "Показать чат стрима"
+  },
+  "loadStream": {
+    "message": "Загрузить стрим"
+  },
+  "randomRoom": {
+    "message": "Случайная комната"
+  },
+  "publicDirectory": {
+    "message": "Открытый каталог"
+  },
+  "popular": {
+    "message": "Популярные"
+  },
+  "newest": {
+    "message": "Новые"
+  },
+  "refresh": {
+    "message": "Обновить"
+  },
+  "gotIt": {
+    "message": "Понятно"
+  },
+  "hide": {
+    "message": "Скрыть"
+  },
+  "install": {
+    "message": "Установить"
+  },
+  "openSource": {
+    "message": "Открытый код"
+  },
+  "tapToSyncUnmute": {
+    "message": "Нажмите для синхронизации и включения звука"
+  },
+  "tabListen": {
+    "message": "🎧 Слушать"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ Студия ведущего"
+  },
+  "tabTheme": {
+    "message": "🎨 Тема"
+  },
+  "tabVodReplay": {
+    "message": "📼 Повтор VOD"
+  },
+  "quotaWarningText": {
+    "message": "Общий реле достиг дневного бесплатного лимита (сброс в 00:00 UTC)."
+  },
+  "quotaWarningLink": {
+    "message": "Укажите свой реле ниже или разверните собственный бесплатный реле на Cloudflare за 3 минуты →"
+  },
+  "ytSigninTip": {
+    "message": "Совет: войдите в YouTube в этом браузере (и установите расширение StreamSync), чтобы треки с возрастными ограничениями или блокировкой встраивания автоматически открывались в YouTube Music и оставались синхронизированными."
+  },
+  "streamCardTitle": {
+    "message": "Смотрите прямой эфир вместе с музыкой"
+  },
+  "theaterMode": {
+    "message": "⛶ Кинотеатр"
+  },
+  "streamUrlLabel": {
+    "message": "URL эфира (Twitch, YouTube Live или Kick)"
+  },
+  "queueTitle": {
+    "message": "🎵 Очередь — далее"
+  },
+  "suggestTitle": {
+    "message": "💡 Предложить трек"
+  },
+  "mobileChatTab": {
+    "message": "💬 Чат"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 Очередь"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ Управление"
+  },
+  "chatEmptyHint": {
+    "message": "Поздоровайся — сообщения исчезают, когда ты уходишь."
+  },
+  "chatNickAria": {
+    "message": "Ник (необязательно)"
+  },
+  "chatNickPlaceholder": {
+    "message": "Ник"
+  },
+  "chatInputAria": {
+    "message": "Сообщение в комнате"
+  },
+  "chatPlaceholder": {
+    "message": "Сообщение… (макс. 140)"
+  },
+  "chatSend": {
+    "message": "Отправить"
+  },
+  "roomMessagesTitle": {
+    "message": "Сообщения комнаты"
+  },
+  "roomMessages": {
+    "message": "Сообщения комнаты"
+  },
+  "chatModeOpen": {
+    "message": "Открыто — все могут писать"
+  },
+  "chatModeSlow": {
+    "message": "Медленно — 1 сообщение в 10 с"
+  },
+  "chatModeOff": {
+    "message": "Выкл — чат комнаты отключён"
+  },
+  "blockedWords": {
+    "message": "Заблокированные слова"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "спам, ссылки…"
+  },
+  "publishChatSettings": {
+    "message": "Опубликовать настройки чата"
+  },
+  "publishChatOk": {
+    "message": "Настройки чата опубликованы."
+  },
+  "chatSlowWait": {
+    "message": "Чат замедлен — ждите 10 секунд между сообщениями."
+  },
+  "streamLockPrompt": {
+    "message": "Ведите эту комнату, чтобы загрузить синхронизированный мульти-эфир"
+  },
+  "hsLiveControls": {
+    "message": "⚡ Управление в эфире"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ Очередь и слушатели"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ Комната / OBS / ключи"
+  },
+  "sectionPlayback": {
+    "message": "Воспроизведение"
+  },
+  "sectionPlaylistImporter": {
+    "message": "Импорт плейлистов"
+  },
+  "sectionVodRecorder": {
+    "message": "Рекордер сет-листов VOD"
+  },
+  "sectionQueuePolicy": {
+    "message": "Правила очереди"
+  },
+  "queuePolicyOpen": {
+    "message": "Открытая очередь"
+  },
+  "queuePolicySuggestions": {
+    "message": "Только предложения (одобряет ведущий)"
+  },
+  "queuePolicyPaid": {
+    "message": "Платно / за чаевые (!sr / !play)"
+  },
+  "sectionListenerControls": {
+    "message": "Управление слушателя"
+  },
+  "multiStreamLinks": {
+    "message": "Ссылки мульти-эфиров"
+  },
+  "sectionRoom": {
+    "message": "Комната"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "URL оверлея OBS прозрачен внутри браузерного источника OBS; URL предпросмотра тестирует карточку на тёмном фоне в браузере."
+  },
+  "firstRunCallout": {
+    "message": "Первая настройка (только один раз): нажмите 🔑 Сгенерировать ключ ведущего ниже, чтобы закрепить комнату и открыть управление в эфире. Ключ автоматически сохраняется в этом браузере."
+  },
+  "sectionHostKey": {
+    "message": "Ключ ведущего"
+  },
+  "sectionRelay": {
+    "message": "Реле"
+  },
+  "sectionBranding": {
+    "message": "Брендинг и Discord"
+  },
+  "roomBackdrop": {
+    "message": "Фон комнаты"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "Яркость"
+  },
+  "themeBlur": {
+    "message": "Размытие"
+  },
+  "themeGlassOpacity": {
+    "message": "Прозрачность стекла"
+  },
+  "followHostTheme": {
+    "message": "Следовать теме комнаты ведущего"
+  },
+  "hostARoom": {
+    "message": "🎛️ Хостить комнату"
+  },
+  "joinRoomBtn": {
+    "message": "Войти в комнату"
+  },
+  "customRelaySummary": {
+    "message": "Свой реле-сервер (необязательно)"
+  },
+  "relayOrigin": {
+    "message": "Адрес реле"
+  },
+  "relayHint": {
+    "message": "Оставьте пустым, чтобы использовать реле по умолчанию. http:// разрешён только для localhost / 127.0.0.1."
+  },
+  "savedRooms": {
+    "message": "Сохранённые комнаты и друзья"
+  },
+  "installBannerIos": {
+    "message": "Установите StreamSync: нажмите «Поделиться» → «На экран «Домой»»"
+  },
+  "installBannerFirefox": {
+    "message": "Установите StreamSync: меню ☰ → Установить StreamSync…"
+  },
+  "installBannerAndroid": {
+    "message": "Установите StreamSync: меню ⋮ → На «Домашний экран» / Установить приложение"
+  },
+  "presetObsidianNeon": {
+    "message": "Обсидиановый неон"
+  },
+  "presetSynthwaveSunset": {
+    "message": "Закат синтвейв"
+  },
+  "presetMatrixTerminal": {
+    "message": "Терминал Матрицы"
+  },
+  "presetCleanFrosted": {
+    "message": "Чистое матовое стекло"
+  },
+  "vodBackLink": {
+    "message": "← Комнаты"
+  },
+  "vodTitle": {
+    "message": "Повтор саундтрека VOD"
+  },
+  "vodIntroHint": {
+    "message": "Вставьте ссылку на VOD на YouTube и загрузите JSON сет-листа, записанный ведущим (панель StreamSync → режим ведущего → Записать сет-лист VOD — часто в описании VOD на YouTube или в Discord). Проигрыватель саундтрека ниже следует за VOD, чтобы каждая песня звучала в нужный момент."
+  },
+  "vodInputLabel": {
+    "message": "URL VOD на YouTube или 11-значный ID видео"
+  },
+  "vodSetlistLabel": {
+    "message": "JSON сет-листа (вставьте)"
+  },
+  "vodUploadBtn": {
+    "message": "Загрузить файл сет-листа…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "Загрузить повтор"
+  },
+  "vodStreamTitle": {
+    "message": "Эфир VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "Саундтрек"
+  },
+  "vodUnlockBtn": {
+    "message": "Нажмите, чтобы разблокировать звук саундтрека"
+  },
+  "vodTracklistTitle": {
+    "message": "Треклист"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "Загрузить другой VOD"
+  },
+  "vodChapterHint": {
+    "message": "Нажмите на главу, чтобы перемотать VOD (и саундтрек) к этой песне."
+  }
 }

@@ -36,6 +36,7 @@ import {
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
 import { handleDirectoryPrimary } from "./directory-federation.ts";
 import { DIRECTORY_TTL_MS } from "./constants.ts";
+import { allowDirectoryCheckin, checkinClientIp } from "./directory-limit.ts";
 import { isRoomStatus, jsonResponse, nowPlayingFrom, readJsonRecord } from "./util.ts";
 import type { DurableObjectStateLike, Env } from "./types.ts";
 
@@ -217,6 +218,7 @@ export class DirectoryDurableObject {
     if (lock && lock.key_sha256 !== keyHash) {
       return jsonResponse({ error: "directory_key_mismatch" }, 403);
     }
+    if (!allowDirectoryCheckin(checkinClientIp(request.headers), room)) return jsonResponse({ error: "rate_limited" }, 429); // v2.4.0 checkin-only limit, placed after auth/key-lock and before any write so a 429 records nothing
     if (!lock) {
       sql.exec(
         "INSERT INTO directory_locks (relay_url, room, key_sha256) VALUES (?1, ?2, ?3)",

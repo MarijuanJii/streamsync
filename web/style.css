@@ -1263,6 +1263,7 @@ body.theater-mode .mobile-tabs { display: none !important; }
   body.mob-panel-chat #queue-card,
   body.mob-panel-chat #suggest-card { display: none; }
   body.mob-panel-queue #stream-card { display: none; }
+  body.mob-panel-queue #room-chat-card { display: none; }
 
   .mobile-tabs {
     position: fixed;
@@ -1436,7 +1437,8 @@ body::before {
   /* Controls panel: focus on host controls + player — hide chat/lyrics/suggest. */
   body.mob-panel-controls #stream-chat-wrap,
   body.mob-panel-controls #lyrics-card,
-  body.mob-panel-controls #suggest-card { display: none; }
+  body.mob-panel-controls #suggest-card,
+  body.mob-panel-controls #room-chat-card { display: none; }
   input[type="number"] { min-height: 44px; } /* ≥44px tap target */
 }
 
@@ -1655,3 +1657,24 @@ body::before {
 html.vod-embed .app-header,
 html.vod-embed .app-footer { display: none; }
 html.vod-embed main { padding-top: 8px; }
+
+/* ---- v2.4.0 ephemeral room chat ---------------------------------------- */
+.room-chat-card .room-chat-list {
+  list-style: none; margin: 0.5rem 0 0; padding: 0;
+  max-height: 16rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem;
+}
+.room-chat-card .chat-item { font-size: 0.9rem; line-height: 1.35; overflow-wrap: anywhere; }
+.room-chat-card .chat-sender {
+  display: block; font-size: 0.72rem; opacity: 0.75; margin-bottom: 0.1rem;
+}
+.room-chat-card .chat-time { margin-left: 0.4rem; font-variant-numeric: tabular-nums; }
+.room-chat-card .chat-text img.chat-emote {
+  height: 1.6em; width: auto; vertical-align: -0.35em; margin: 0 0.08em;
+}
+.room-chat-card .chat-input-row { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+.room-chat-card .chat-input-row input[type="text"] {
+  min-width: 0; flex: 1; padding: 0.45rem 0.6rem; border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: var(--surface-2, rgba(255, 255, 255, 0.04)); color: inherit; font: inherit;
+}
+.room-chat-card .chat-input-row #chat-nick { flex: 0 0 6.5rem; }

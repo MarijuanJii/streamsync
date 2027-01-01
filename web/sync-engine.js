@@ -81,6 +81,10 @@ function connectWs() {
       handleReaction(msg);
       return;
     }
+    if (msg.type === "chat_msg") {
+      handleChatMsg(msg); // v2.4.0 ephemeral room chat (app-chat.js)
+      return;
+    }
     if (msg.type === "state" || typeof msg.video_id === "string") {
       applyStatePacket(msg);
     }

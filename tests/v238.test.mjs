@@ -31,8 +31,8 @@ const swJs = read("web/sw.js");
 
 test("index.html carries a hidden first-run callout with the exact copy above Host Key", () => {
   const text = "First-time setup (one time only): Click 🔑 Generate Host Key below to claim your room and unlock Live Controls. Your key is saved automatically in this browser.";
-  assert.ok(indexHtml.includes(`<p id="hs-first-run-callout" class="hint hs-first-run-callout" role="status" hidden>${text}</p>`),
-    "callout exists, starts hidden, exact text");
+  assert.ok(indexHtml.includes(`<p id="hs-first-run-callout" data-i18n="firstRunCallout" class="hint hs-first-run-callout" role="status" hidden>${text}</p>`),
+    "callout exists, starts hidden, exact text (i18n-wired since v2.4.0)");
   const calloutPos = indexHtml.indexOf('id="hs-first-run-callout"');
   const keyGenPos = indexHtml.indexOf('id="hs-key-gen"');
   assert.ok(calloutPos > 0 && calloutPos < keyGenPos, "callout sits above the Generate Host Key button");
@@ -170,6 +170,6 @@ test("index.html OBS Overlay block explains the transparency split", () => {
 
 /* ---------------- cache bump ---------------- */
 
-test("service worker cache is bumped to streamsync-v2.3.9", () => {
-  assert.match(swJs, /CACHE_NAME = "streamsync-v2\.3\.9"/); // exact bump re-pinned by v239.test.mjs
+test("service worker cache is bumped to streamsync-v2.4.0", () => {
+  assert.match(swJs, /CACHE_NAME = "streamsync-v2\.4\.0"/); // exact bump re-pinned by v240.test.mjs
 });

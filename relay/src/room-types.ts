@@ -27,6 +27,8 @@ export interface RoomSocketAttachment {
   last_queue_add_at?: number;
   /** Timestamp of this socket's last accepted queue vote (rate limiting). */
   last_queue_vote_at?: number;
+  /** Timestamp of this socket's last accepted chat message (slow-mode limit). */
+  last_chat_at?: number;
   /** Queue item ids this socket has upvoted (toggles +1/−1 per id). */
   voted?: string[];
   /** Set when the socket connected with a valid ?pass= supporter token. */

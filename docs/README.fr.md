@@ -4,32 +4,36 @@
 
 > **Fiches officielles sur les boutiques :** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-Lecture synchronisée sur **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **PWA Web/Mobile (iOS & Android)** et **OBS Studio** : une personne héberge, tous les autres suivent via un relais Cloudflare Workers léger avec correction automatique de la dérive d'horloge.
+**Langue :** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [简体中文](README.zh-CN.md)
+
+Lecture synchronisée sur **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **PWA Web/Mobile (iOS & Android)** et **OBS Studio** : une personne héberge, tous les autres suivent via un relais Cloudflare Workers léger avec correction automatique de la dérive d'horloge. StreamSync répond à deux cas d'usage dès l'installation : des sessions d'écoute synchronisée YouTube / YouTube Music pures, et des salons multi-streams en direct qui intègrent des streams Twitch / YouTube Live / Kick à côté de la musique.
 
 ![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
 
 *StreamSync n'est pas affilié à YouTube, Google ou YouTube Music.*
 
-## Capacité des auditeurs et paliers d'évolutivité
-
-| Palier | Coût | Capacité | Remarques |
-| --- | --- | --- | --- |
-| Relais communautaire gratuit | 0 $ | jusqu'à 95 000 requêtes/jour | Quota partagé Cloudflare Workers Free ; `state.json` est mis en cache en périphérie (`max-age=2, stale-while-revalidate=3`) ; le Supporter Pass contourne la limite |
-| Sidecar auto-hébergé gratuit + Cloudflare Tunnel | 0 $/mois | 1 500 à 5 000+ auditeurs simultanés, 24h/24 et 7j/7 | Exécutez votre propre sidecar relais et exposez-le via un tunnel `cloudflared` |
-| Palier grands streamers | 5 $/mois (Workers Paid) ou 5 à 10 $/mois (VPS) | 10 000 à 50 000+ auditeurs simultanés | Workers Paid supprime le plafond de requêtes du palier gratuit ; `state.json` mis en cache en périphérie absorbe le trafic de sondage |
-
 ## Téléchargements et installation rapides (Windows, macOS, Linux & Mobile)
 
-- **1. Extension Firefox (Bureau & Android — le plus simple, aucune application bureau nécessaire) :**
-  - Téléchargez `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` depuis la [**page des Releases**](https://github.com) (ou chargez `extension/manifest.json` via `about:debugging`).
-  - Fonctionne directement sur `https://music.youtube.com` et `https://www.youtube.com` sous Windows, macOS, Linux et Firefox pour Android, avec synchronisation complète Hôte/Auditeur, Salons enregistrés (liste d'amis avec badges de statut en direct), File collaborative, Réactions en direct et une Sidebar Firefox ancrable.
-- **2. Extension Chromium (Chrome, Edge, Brave, Opera — MV3) :**
-  - Téléchargez `streamsync-chromium-extension-v2.2.2.zip` depuis la [**page des Releases**](https://github.com), décompressez-la, puis dans `chrome://extensions` activez le **mode Developer** et cliquez sur **Load unpacked** sur le dossier décompressé (voir [Browser Extensions](#browser-extensions-chromium--firefox-mv3) ci-dessous pour la compilation depuis les sources).
-  - Même synchronisation Hôte/Auditeur, importateur de playlists, badge de playlist active et historique de session que la version Firefox.
-- **3. Application auditeur Web & Mobile (iOS, Android, Chrome, Edge, Brave — zéro installation) :**
+- **1. PWA Web & Mobile — zéro installation (iOS, Android, Chrome, Edge, Brave) :**
   - Ouvrez [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev) dans n'importe quel navigateur et rejoignez immédiatement n'importe quel salon.
-- **4. Plugin Pear Desktop (Windows, macOS & Linux) :**
+- **2. Chrome Web Store & Firefox Add-ons :**
+  - **Firefox (Bureau & Android) :** téléchargez `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` depuis la [**page des Releases**](https://github.com) (ou chargez `extension/manifest.json` via `about:debugging`). Fonctionne directement sur `https://music.youtube.com` et `https://www.youtube.com` sous Windows, macOS, Linux et Firefox pour Android, avec synchronisation complète Hôte/Auditeur, Salons enregistrés (liste d'amis avec badges de statut en direct), File collaborative, Réactions en direct et une Sidebar Firefox ancrable.
+  - **Chromium (Chrome, Edge, Brave, Opera — MV3) :** téléchargez `streamsync-chromium-extension-v2.2.2.zip` depuis la [**page des Releases**](https://github.com), décompressez-la, puis dans `chrome://extensions` activez le **mode Developer** et cliquez sur **Load unpacked** sur le dossier décompressé (voir [Browser Extensions](#browser-extensions-chromium--firefox-mv3) ci-dessous pour la compilation depuis les sources). Même synchronisation Hôte/Auditeur, importateur de playlists, badge de playlist active et historique de session que la version Firefox.
+- **3. Plugin Pear Desktop (Windows, macOS & Linux) :**
   - Téléchargez `stream-sync-pear-plugin-v2.2.2.zip` depuis la [**page des Releases**](https://github.com), décompressez le dossier `stream-sync/` dans le répertoire `src/plugins/` de Pear Desktop, et compilez Pear Desktop (`pnpm dist`).
+- **4. CLI Bridge sans interface :**
+  - Lancez la synchronisation sans aucune interface graphique via l'API locale de Pear Desktop — voir la section **CLI Bridge** ci-dessous.
+
+## v2.3.x – v2.4.0 Highlights
+
+- **v2.4.0 — Limitation de débit des check-ins d'annuaire :** le relais limite désormais les check-ins d'annuaire (par IP et par salon), renforçant la découverte des salons publics contre les abus.
+- **v2.4.0 — Messages éphémères du salon contrôlés par l'hôte :** modes ouvert / lent / désactivé plus mots bloqués, sans aucune persistance — les messages du salon ne sont jamais stockés.
+- **v2.4.0 — Emotes BTTV/7TV partagées :** affichées en ligne dans le chat et en réactions flottantes au-dessus de la scène Now Playing et de l'overlay OBS, derrière une CSP renforcée pour les CDN d'emotes.
+- **v2.4.0 — Verrouillage du bloc stream des salons hors ligne :** les salons hors ligne affichent désormais « Host this room to load a synced multi-stream » au lieu d'intégrations obsolètes.
+- **v2.4.0 — Premier rendu plus rapide :** pré-mise en cache des icônes et de l'illustration principale par le service worker.
+- **v2.3.x — Personnalisation avec Theme Studio :** curseurs Luminosité / Flou / Opacité du verre, 4 préréglages en un geste, préréglages Room Backdrop et Follow Host Room Theme.
+- **v2.3.x — Liens Multi-Stream :** pastilles de bascule YouTube / Twitch / Kick à côté de la musique synchronisée.
+- **v2.3.x — VOD Replay, Salons enregistrés, file tip-gated payante & fédération d'annuaire.**
 
 ## Application compagnon PWA Web & Mobile (iOS, Android & Web)
 
@@ -45,16 +49,15 @@ Aucune installation requise — les amis sans Pear Desktop ou les auditeurs sur 
 
 Par défaut, StreamSync utilise un relais communautaire partagé (`https://streamsync-relay.streamsync-app.workers.dev`). Si vous hébergez de grandes séances de visionnage partagées ou des streams, la configuration de votre propre relais Cloudflare privé prend environ 5 à 10 minutes et évite les limites quotidiennes partagées.
 
-### Choisir votre palier de relais (guide d'évolutivité)
+### Relay & Scaling Tiers
 
-| Configuration | Coût | Idéal pour | Budget de requêtes |
+| Palier | Coût | Capacité / Idéal pour | Remarques |
 | --- | --- | --- | --- |
-| **Relais communautaire partagé** (par défaut) | 0 $ | Groupes d'amis & petits streams | Pool gratuit partagé — suffisant pour l'écoute quotidienne, mais un événement public très fréquenté peut l'épuiser |
-| **Votre propre relais sur Workers Free** | 0 $ | Streams de taille moyenne & séances de visionnage régulières | 100 000 requêtes/jour sur votre propre compte (utilise automatiquement le polling HTTP si un salon devient fréquenté) |
-| **Workers Paid** (`RELAY_TIER=paid`) | 5 $/mois | Grands streams publics & salons permanents | 10 M de requêtes/mois — garde tout le monde sur des WebSockets en temps réel |
-
-- **Workers Free (0 $/mois) :** inclut 100 000 requêtes/jour et les Durable Objects SQLite. Parfait pour les groupes d'amis et les petits salons (utilise automatiquement le polling HTTP si un salon devient fréquenté).
-- **Workers Paid (5 $/mois) :** inclut 10 M de requêtes/mois. Idéal pour les grands streams et les salons publics (garde tout le monde sur des WebSockets en temps réel et relève les limites de débit par socket). Définissez `RELAY_TIER=paid` (voir les étapes de déploiement ci-dessous) pour en profiter.
+| **Relais communautaire partagé** (par défaut) | 0 $ | Groupes d'amis & petits streams | Quota partagé Cloudflare Workers Free — jusqu'à 95 000 requêtes/jour ; `state.json` est mis en cache en périphérie (`max-age=2, stale-while-revalidate=3`) ; le Supporter Pass contourne la limite. Suffisant pour l'écoute quotidienne, mais un événement public très fréquenté peut l'épuiser |
+| **Sidecar auto-hébergé gratuit + Cloudflare Tunnel** | 0 $/mois | 1 500 à 5 000+ auditeurs simultanés, 24h/24 et 7j/7 | Exécutez votre propre sidecar relais et exposez-le via un tunnel `cloudflared` |
+| **Votre propre relais sur Workers Free** | 0 $ | Streams de taille moyenne & séances de visionnage régulières | 100 000 requêtes/jour sur votre propre compte + Durable Objects SQLite (utilise automatiquement le polling HTTP si un salon devient fréquenté) |
+| **Workers Paid** (`RELAY_TIER=paid`) | 5 $/mois | Grands streams publics & salons permanents | 10 M de requêtes/mois — garde tout le monde sur des WebSockets en temps réel et relève les limites de débit par socket. Définissez `RELAY_TIER=paid` (voir les étapes de déploiement ci-dessous) pour en profiter |
+| **Palier grands streamers** | 5 $/mois (Workers Paid) ou 5 à 10 $/mois (VPS) | 10 000 à 50 000+ auditeurs simultanés | Workers Paid supprime le plafond de requêtes du palier gratuit ; `state.json` mis en cache en périphérie absorbe le trafic de sondage |
 
 ### Option A : déploiement navigateur en 1 clic (aucune compétence en codage ou terminal requise)
 
@@ -211,12 +214,13 @@ Les deux versions sont des répertoires de sortie ignorés par git ; les version
 | `extension/` | Source partagée d'extension de navigateur MV3 (variante Firefox ; transformée pour Chromium à la compilation) |
 | `scripts/build-chromium.mjs` / `scripts/build-firefox.mjs` | Scripts de compilation sans dépendances générant `dist-chromium/`, `dist-firefox/` et les versions empaquetées dans `dist-releases/` |
 | `relay/` | Relais Cloudflare Worker + salons Durable Object et annuaire (`wrangler.jsonc`) |
+| `wrangler.web.jsonc` | Configuration Cloudflare Workers pour le déploiement de la PWA web (déployée via `wrangler deploy -c wrangler.web.jsonc`) |
 | `bridge/src/index.ts` | Pont CLI sans interface qui dialogue avec le serveur d'API local de Pear Desktop |
 | `shared/protocol.ts` | Protocole de communication partagé par le plugin, le relais et le pont (SPEC.md §4A) |
 | `web/` | PWA d'auditeur web installable pour iOS, Android et bureau (`https://streamsync-web.streamsync-app.workers.dev`) |
 | `docs/index.html` | Page d'atterrissage d'invitation GitHub Pages (`?room=<id>&relay=<origin>`) |
 
-## Plugin (recommandé)
+## Pear Desktop Plugin
 
 1. Copiez ou créez un lien symbolique vers `plugin/stream-sync` dans votre répertoire de plugins Pear Desktop.
 2. Activez **StreamSync** depuis le menu des plugins.
@@ -279,6 +283,7 @@ fourni avec `--pear-token` ou les variables d'environnement `PEAR_API_TOKEN` / `
 - **Validation stricte des intégrations et des charges utiles** — les intégrations de flux en direct sont restreintes aux domaines HTTPS officiels (`twitch.tv`, `youtube.com`, `youtu.be`, `kick.com`), et toutes les entrées JSON WebSocket/VOD sont validées par schéma.
 - **Protection contre les abus & quotas** — limitation de débit par connexion et modération authentifiée par l'hôte protègent les salons publics et maintiennent les relais gratuits dans les limites quotidiennes de requêtes.
 - **Webhooks privés, jamais diffusés (v2.2)** — les URL de webhook Discord résident uniquement dans le stockage privé du Durable Object du salon : elles ne sont jamais incluses dans les paquets d'état, `state.json`, ni les diffusions WebSocket. Les URL entrantes doivent correspondre à une liste d'autorisation stricte `https://discord.com/api/webhooks/...` (prévention SSRF), les intégrations sortantes désactivent l'analyse des mentions (`allowed_mentions: { parse: [] }`) avec un texte de titre débarrassé des `@`, et le point d'accès public `/room/:id/next` n'expose que les métadonnées du titre en cours — jamais d'identifiants.
+- **Renforcement v2.3–v2.4** — une suite de tests adversariaux qui cherche à tout casser (break-it tests) protège chaque version ; les corps de requête JSON surdimensionnés sont plafonnés en périphérie ; les check-ins d'annuaire sont limités en débit par IP et par salon ; le chat éphémère du salon supprime les @mentions et les caractères de contrôle et n'est jamais stocké ; et une CSP renforcée régit les CDN d'emotes BTTV/7TV.
 
 ## Page d'invitation / domaine personnalisé
 

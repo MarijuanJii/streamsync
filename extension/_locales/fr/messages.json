@@ -3,44 +3,385 @@
     "message": "StreamSync",
     "description": "Product name — do not translate."
   },
-  "joinRoom": { "message": "Rejoindre un salon" },
-  "roomId": { "message": "ID du salon" },
-  "hostRoom": { "message": "Créer un salon" },
-  "leave": { "message": "Quitter" },
-  "share": { "message": "Partager" },
-  "copyLink": { "message": "Copier le lien" },
-  "queue": { "message": "File d'attente" },
-  "chat": { "message": "Discussion" },
-  "suggestTrack": { "message": "Proposer un morceau" },
-  "addSong": { "message": "Ajouter à la file" },
-  "lyrics": { "message": "Paroles" },
-  "themeStudio": { "message": "Studio de thèmes" },
-  "apply": { "message": "Appliquer" },
-  "reset": { "message": "Réinitialiser" },
-  "matchPlatform": { "message": "Adapter à la plateforme du stream" },
-  "uploadBackground": { "message": "Importer un arrière-plan…" },
-  "removeBackground": { "message": "Supprimer l'arrière-plan" },
-  "useMyOwnTheme": { "message": "Utiliser mon thème" },
-  "copyThemeLink": { "message": "Copier le lien du thème" },
-  "notConnected": { "message": "Non connecté" },
-  "nothingPlayingYet": { "message": "Aucune lecture pour le moment" },
-  "sessionHistory": { "message": "Historique de session" },
-  "copyTracklist": { "message": "Copier la liste des morceaux" },
-  "followHostVolume": { "message": "Suivre le volume de l'hôte" },
-  "snapToHost": { "message": "Aligner sur l'hôte" },
-  "mute": { "message": "Couper le son" },
-  "maxVolume": { "message": "Volume max." },
-  "keepScreenAwake": { "message": "Garder l'écran allumé" },
-  "showStreamChat": { "message": "Afficher le chat du stream" },
-  "loadStream": { "message": "Charger le stream" },
-  "randomRoom": { "message": "Salon aléatoire" },
-  "publicDirectory": { "message": "Annuaire public" },
-  "popular": { "message": "Populaires" },
-  "newest": { "message": "Plus récents" },
-  "refresh": { "message": "Actualiser" },
-  "gotIt": { "message": "J'ai compris" },
-  "hide": { "message": "Masquer" },
-  "install": { "message": "Installer" },
-  "openSource": { "message": "Open source" },
-  "tapToSyncUnmute": { "message": "Appuyez pour synchroniser et activer le son" }
+  "joinRoom": {
+    "message": "Rejoindre un salon"
+  },
+  "roomId": {
+    "message": "ID du salon"
+  },
+  "hostRoom": {
+    "message": "Créer un salon"
+  },
+  "leave": {
+    "message": "Quitter"
+  },
+  "share": {
+    "message": "Partager"
+  },
+  "copyLink": {
+    "message": "Copier le lien"
+  },
+  "queue": {
+    "message": "File d'attente"
+  },
+  "chat": {
+    "message": "Discussion"
+  },
+  "suggestTrack": {
+    "message": "Proposer un morceau"
+  },
+  "addSong": {
+    "message": "Ajouter à la file"
+  },
+  "lyrics": {
+    "message": "Paroles"
+  },
+  "themeStudio": {
+    "message": "Studio de thèmes"
+  },
+  "apply": {
+    "message": "Appliquer"
+  },
+  "reset": {
+    "message": "Réinitialiser"
+  },
+  "matchPlatform": {
+    "message": "Adapter à la plateforme du stream"
+  },
+  "uploadBackground": {
+    "message": "Importer un arrière-plan…"
+  },
+  "removeBackground": {
+    "message": "Supprimer l'arrière-plan"
+  },
+  "useMyOwnTheme": {
+    "message": "Utiliser mon thème"
+  },
+  "copyThemeLink": {
+    "message": "Copier le lien du thème"
+  },
+  "notConnected": {
+    "message": "Non connecté"
+  },
+  "nothingPlayingYet": {
+    "message": "Aucune lecture pour le moment"
+  },
+  "sessionHistory": {
+    "message": "Historique de session"
+  },
+  "copyTracklist": {
+    "message": "Copier la liste des morceaux"
+  },
+  "followHostVolume": {
+    "message": "Suivre le volume de l'hôte"
+  },
+  "snapToHost": {
+    "message": "Aligner sur l'hôte"
+  },
+  "mute": {
+    "message": "Couper le son"
+  },
+  "maxVolume": {
+    "message": "Volume max."
+  },
+  "keepScreenAwake": {
+    "message": "Garder l'écran allumé"
+  },
+  "showStreamChat": {
+    "message": "Afficher le chat du stream"
+  },
+  "loadStream": {
+    "message": "Charger le stream"
+  },
+  "randomRoom": {
+    "message": "Salon aléatoire"
+  },
+  "publicDirectory": {
+    "message": "Annuaire public"
+  },
+  "popular": {
+    "message": "Populaires"
+  },
+  "newest": {
+    "message": "Plus récents"
+  },
+  "refresh": {
+    "message": "Actualiser"
+  },
+  "gotIt": {
+    "message": "J'ai compris"
+  },
+  "hide": {
+    "message": "Masquer"
+  },
+  "install": {
+    "message": "Installer"
+  },
+  "openSource": {
+    "message": "Open source"
+  },
+  "tapToSyncUnmute": {
+    "message": "Appuyez pour synchroniser et activer le son"
+  },
+  "tabListen": {
+    "message": "🎧 Écouter"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ Studio hôte"
+  },
+  "tabTheme": {
+    "message": "🎨 Thème"
+  },
+  "tabVodReplay": {
+    "message": "📼 Replay VOD"
+  },
+  "quotaWarningText": {
+    "message": "Le relais communautaire a atteint sa limite gratuite quotidienne (réinitialisation à 00:00 UTC)."
+  },
+  "quotaWarningLink": {
+    "message": "Saisissez un relais personnalisé ci-dessous ou déployez votre propre relais Cloudflare gratuit en 3 minutes →"
+  },
+  "ytSigninTip": {
+    "message": "Astuce : connecte-toi à YouTube dans ce navigateur (et installe l'extension StreamSync) pour que les pistes à restriction d'âge ou bloquées à l'intégration s'ouvrent automatiquement dans YouTube Music et restent synchronisées."
+  },
+  "streamCardTitle": {
+    "message": "Regarder le stream en direct avec la musique"
+  },
+  "theaterMode": {
+    "message": "⛶ Cinéma"
+  },
+  "streamUrlLabel": {
+    "message": "URL du stream (Twitch, YouTube Live ou Kick)"
+  },
+  "queueTitle": {
+    "message": "🎵 File d'attente"
+  },
+  "suggestTitle": {
+    "message": "💡 Proposer un titre"
+  },
+  "mobileChatTab": {
+    "message": "💬 Discussion"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 File"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ Commandes"
+  },
+  "chatEmptyHint": {
+    "message": "Dis bonjour — les messages disparaissent quand tu pars."
+  },
+  "chatNickAria": {
+    "message": "Pseudo (facultatif)"
+  },
+  "chatNickPlaceholder": {
+    "message": "Pseudo"
+  },
+  "chatInputAria": {
+    "message": "Message du salon"
+  },
+  "chatPlaceholder": {
+    "message": "Message… (max. 140)"
+  },
+  "chatSend": {
+    "message": "Envoyer"
+  },
+  "roomMessagesTitle": {
+    "message": "Messages du salon"
+  },
+  "roomMessages": {
+    "message": "Messages du salon"
+  },
+  "chatModeOpen": {
+    "message": "Ouvert — tout le monde peut discuter"
+  },
+  "chatModeSlow": {
+    "message": "Lent — 1 message toutes les 10 s"
+  },
+  "chatModeOff": {
+    "message": "Désactivé — chat du salon désactivé"
+  },
+  "blockedWords": {
+    "message": "Mots bloqués"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "spam, liens…"
+  },
+  "publishChatSettings": {
+    "message": "Publier les réglages du chat"
+  },
+  "publishChatOk": {
+    "message": "Réglages du chat publiés."
+  },
+  "chatSlowWait": {
+    "message": "Le chat est lent — attends 10 secondes entre les messages."
+  },
+  "streamLockPrompt": {
+    "message": "Héberge ce salon pour charger un multi-stream synchronisé"
+  },
+  "hsLiveControls": {
+    "message": "⚡ Commandes en direct"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ File et auditeurs"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ Salon / OBS / clés"
+  },
+  "sectionPlayback": {
+    "message": "Lecture"
+  },
+  "sectionPlaylistImporter": {
+    "message": "Importateur de playlists"
+  },
+  "sectionVodRecorder": {
+    "message": "Enregistreur de setlists VOD"
+  },
+  "sectionQueuePolicy": {
+    "message": "Règles de la file"
+  },
+  "queuePolicyOpen": {
+    "message": "File ouverte"
+  },
+  "queuePolicySuggestions": {
+    "message": "Suggestions uniquement (l'hôte approuve)"
+  },
+  "queuePolicyPaid": {
+    "message": "Payant / avec pourboire (!sr / !play)"
+  },
+  "sectionListenerControls": {
+    "message": "Commandes de l'auditeur"
+  },
+  "multiStreamLinks": {
+    "message": "Liens multi-stream"
+  },
+  "sectionRoom": {
+    "message": "Salon"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "L'URL de l'overlay OBS est transparente dans la source navigateur OBS ; l'URL d'aperçu teste la carte sur fond sombre dans ton navigateur."
+  },
+  "firstRunCallout": {
+    "message": "Configuration initiale (une seule fois) : clique sur 🔑 Générer une clé hôte ci-dessous pour revendiquer ton salon et débloquer les commandes en direct. Ta clé est enregistrée automatiquement dans ce navigateur."
+  },
+  "sectionHostKey": {
+    "message": "Clé hôte"
+  },
+  "sectionRelay": {
+    "message": "Relais"
+  },
+  "sectionBranding": {
+    "message": "Image et Discord"
+  },
+  "roomBackdrop": {
+    "message": "Fond du salon"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "Luminosité"
+  },
+  "themeBlur": {
+    "message": "Flou"
+  },
+  "themeGlassOpacity": {
+    "message": "Opacité du verre"
+  },
+  "followHostTheme": {
+    "message": "Suivre le thème du salon de l'hôte"
+  },
+  "hostARoom": {
+    "message": "🎛️ Héberger un salon"
+  },
+  "joinRoomBtn": {
+    "message": "Rejoindre le salon"
+  },
+  "customRelaySummary": {
+    "message": "Serveur relais personnalisé (facultatif)"
+  },
+  "relayOrigin": {
+    "message": "Origine du relais"
+  },
+  "relayHint": {
+    "message": "Laisse vide pour utiliser le relais par défaut. http:// n'est autorisé que pour localhost / 127.0.0.1."
+  },
+  "savedRooms": {
+    "message": "Salons enregistrés et amis"
+  },
+  "installBannerIos": {
+    "message": "Installe StreamSync : touchez Partager → Sur l'écran d'accueil"
+  },
+  "installBannerFirefox": {
+    "message": "Installez StreamSync : menu ☰ → Installer StreamSync…"
+  },
+  "installBannerAndroid": {
+    "message": "Installez StreamSync : menu ⋮ → Ajouter à l'écran d'accueil / Installer l'appli"
+  },
+  "presetObsidianNeon": {
+    "message": "Obsidienne Néon"
+  },
+  "presetSynthwaveSunset": {
+    "message": "Coucher de soleil synthwave"
+  },
+  "presetMatrixTerminal": {
+    "message": "Terminal Matrix"
+  },
+  "presetCleanFrosted": {
+    "message": "Givre épuré"
+  },
+  "vodBackLink": {
+    "message": "← Salons"
+  },
+  "vodTitle": {
+    "message": "Relecture de la bande son VOD"
+  },
+  "vodIntroHint": {
+    "message": "Collez un lien de VOD YouTube et chargez le JSON du setlist enregistré par l'hôte (panneau StreamSync → mode Hôte → Enregistrer le setlist VOD — souvent collé dans la description du VOD YouTube ou partagé sur Discord). Le lecteur de bande son ci-dessous suit le VOD pour que chaque morceau arrive au bon moment."
+  },
+  "vodInputLabel": {
+    "message": "URL du VOD YouTube ou ID vidéo de 11 caractères"
+  },
+  "vodSetlistLabel": {
+    "message": "JSON du setlist (coller)"
+  },
+  "vodUploadBtn": {
+    "message": "Téléverser le fichier setlist…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "Charger la relecture"
+  },
+  "vodStreamTitle": {
+    "message": "VOD du stream"
+  },
+  "vodSoundtrackTitle": {
+    "message": "Bande son"
+  },
+  "vodUnlockBtn": {
+    "message": "Touchez pour déverrouiller l'audio de la bande son"
+  },
+  "vodTracklistTitle": {
+    "message": "Liste des morceaux"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "Charger un autre VOD"
+  },
+  "vodChapterHint": {
+    "message": "Cliquez sur un chapitre pour sauter le VOD (et la bande son) à ce morceau."
+  }
 }

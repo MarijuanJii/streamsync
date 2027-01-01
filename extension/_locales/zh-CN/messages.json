@@ -122,5 +122,266 @@
   },
   "tapToSyncUnmute": {
     "message": "点按以同步并取消静音"
+  },
+  "tabListen": {
+    "message": "🎧 收听"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ 主持人工作室"
+  },
+  "tabTheme": {
+    "message": "🎨 主题"
+  },
+  "tabVodReplay": {
+    "message": "📼 VOD 回放"
+  },
+  "quotaWarningText": {
+    "message": "社区中继已达到每日免费限额（00:00 UTC 重置）。"
+  },
+  "quotaWarningLink": {
+    "message": "在下方输入自定义中继，或花 3 分钟部署你自己的免费 Cloudflare 中继 →"
+  },
+  "ytSigninTip": {
+    "message": "提示：在此浏览器登录 YouTube（并安装 StreamSync 扩展），这样受年龄限制或禁止嵌入的曲目会自动在 YouTube Music 中打开并保持同步。"
+  },
+  "streamCardTitle": {
+    "message": "边听音乐边观看直播"
+  },
+  "theaterMode": {
+    "message": "⛶ 影院模式"
+  },
+  "streamUrlLabel": {
+    "message": "直播链接（Twitch、YouTube Live 或 Kick）"
+  },
+  "queueTitle": {
+    "message": "🎵 下一首队列"
+  },
+  "suggestTitle": {
+    "message": "💡 推荐曲目"
+  },
+  "mobileChatTab": {
+    "message": "💬 聊天"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 队列"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ 控制"
+  },
+  "chatEmptyHint": {
+    "message": "打个招呼吧——离开后消息就会消失。"
+  },
+  "chatNickAria": {
+    "message": "昵称（可选）"
+  },
+  "chatNickPlaceholder": {
+    "message": "昵称"
+  },
+  "chatInputAria": {
+    "message": "房间消息"
+  },
+  "chatPlaceholder": {
+    "message": "消息……（最多 140 字符）"
+  },
+  "chatSend": {
+    "message": "发送"
+  },
+  "roomMessagesTitle": {
+    "message": "房间消息"
+  },
+  "roomMessages": {
+    "message": "房间消息"
+  },
+  "chatModeOpen": {
+    "message": "开放——所有人可聊天"
+  },
+  "chatModeSlow": {
+    "message": "慢速——每 10 秒 1 条消息"
+  },
+  "chatModeOff": {
+    "message": "关闭——房间聊天已禁用"
+  },
+  "blockedWords": {
+    "message": "屏蔽词"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "垃圾信息、刷链接……"
+  },
+  "publishChatSettings": {
+    "message": "发布聊天设置"
+  },
+  "publishChatOk": {
+    "message": "聊天设置已发布。"
+  },
+  "chatSlowWait": {
+    "message": "聊天为慢速模式——请等待 10 秒再发下一条。"
+  },
+  "streamLockPrompt": {
+    "message": "主持此房间以加载同步多流直播"
+  },
+  "hsLiveControls": {
+    "message": "⚡ 直播控制"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ 队列与听众"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ 房间 / OBS / 密钥"
+  },
+  "sectionPlayback": {
+    "message": "播放"
+  },
+  "sectionPlaylistImporter": {
+    "message": "播放列表导入"
+  },
+  "sectionVodRecorder": {
+    "message": "VOD 歌单录制器"
+  },
+  "sectionQueuePolicy": {
+    "message": "队列策略"
+  },
+  "queuePolicyOpen": {
+    "message": "开放队列"
+  },
+  "queuePolicySuggestions": {
+    "message": "仅限建议（主持人批准）"
+  },
+  "queuePolicyPaid": {
+    "message": "付费／打赏解锁（!sr / !play）"
+  },
+  "sectionListenerControls": {
+    "message": "听众控制"
+  },
+  "multiStreamLinks": {
+    "message": "多流链接"
+  },
+  "sectionRoom": {
+    "message": "房间"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "OBS 叠加层 URL 在 OBS 浏览器源中是透明的；预览 URL 可在浏览器的深色背景上测试卡片。"
+  },
+  "firstRunCallout": {
+    "message": "首次设置（仅一次）：点击下方 🔑 生成主持人密钥来认领你的房间并解锁直播控制。密钥会自动保存在此浏览器中。"
+  },
+  "sectionHostKey": {
+    "message": "主持人密钥"
+  },
+  "sectionRelay": {
+    "message": "中继"
+  },
+  "sectionBranding": {
+    "message": "品牌与 Discord"
+  },
+  "roomBackdrop": {
+    "message": "房间背景"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "亮度"
+  },
+  "themeBlur": {
+    "message": "模糊"
+  },
+  "themeGlassOpacity": {
+    "message": "玻璃不透明度"
+  },
+  "followHostTheme": {
+    "message": "跟随主持人房间主题"
+  },
+  "hostARoom": {
+    "message": "🎛️ 主持房间"
+  },
+  "joinRoomBtn": {
+    "message": "加入房间"
+  },
+  "customRelaySummary": {
+    "message": "自定义中继服务器（可选）"
+  },
+  "relayOrigin": {
+    "message": "中继源地址"
+  },
+  "relayHint": {
+    "message": "留空则使用默认中继。http:// 仅允许用于 localhost / 127.0.0.1。"
+  },
+  "savedRooms": {
+    "message": "已保存的房间与好友"
+  },
+  "installBannerIos": {
+    "message": "安装 StreamSync：点按分享 → 添加到主屏幕"
+  },
+  "installBannerFirefox": {
+    "message": "安装 StreamSync：菜单 ☰ → 安装 StreamSync……"
+  },
+  "installBannerAndroid": {
+    "message": "安装 StreamSync：菜单 ⋮ → 添加到主屏幕／安装应用"
+  },
+  "presetObsidianNeon": {
+    "message": "黑曜霓虹"
+  },
+  "presetSynthwaveSunset": {
+    "message": "合成器浪潮落日"
+  },
+  "presetMatrixTerminal": {
+    "message": "黑客帝国终端"
+  },
+  "presetCleanFrosted": {
+    "message": "清爽磨砂"
+  },
+  "vodBackLink": {
+    "message": "← 房间列表"
+  },
+  "vodTitle": {
+    "message": "VOD 原声回放"
+  },
+  "vodIntroHint": {
+    "message": "粘贴 YouTube VOD 链接并加载主持人录制的歌单 JSON（StreamSync 面板 → 主持人模式 → 录制 VOD 歌单——通常粘贴在 YouTube VOD 描述中或在 Discord 分享）。下方的原声播放器会跟随 VOD，让每首歌在正确的时刻响起。"
+  },
+  "vodInputLabel": {
+    "message": "YouTube VOD 链接或 11 位视频 ID"
+  },
+  "vodSetlistLabel": {
+    "message": "歌单 JSON（粘贴）"
+  },
+  "vodUploadBtn": {
+    "message": "上传歌单文件……"
+  },
+  "vodLoadReplayBtn": {
+    "message": "加载回放"
+  },
+  "vodStreamTitle": {
+    "message": "直播 VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "原声"
+  },
+  "vodUnlockBtn": {
+    "message": "点按以解锁原声音频"
+  },
+  "vodTracklistTitle": {
+    "message": "曲目列表"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "加载另一个 VOD"
+  },
+  "vodChapterHint": {
+    "message": "点击任意章节即可将 VOD（及原声）跳转到该歌曲。"
   }
 }

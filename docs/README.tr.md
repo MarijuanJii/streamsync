@@ -4,32 +4,36 @@
 
 > **Resmi Maçaz Sayfaları:** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-**Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobil PWA (iOS & Android)** ve **OBS Studio** üzerinde senkronize oynatma: bir kişi sunuculuk yapar, diğer herkes hafif bir Cloudflare Workers rölesi üzerinden otomatik saat kayması düzeltmesiyle takip eder.
+**Dil:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · **Türkçe** · [简体中文](README.zh-CN.md)
+
+**Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobil PWA (iOS & Android)** ve **OBS Studio** üzerinde senkronize oynatma: bir kişi sunuculuk yapar, diğer herkes hafif bir Cloudflare Workers rölesi üzerinden otomatik saat kayması düzeltmesiyle takip eder. StreamSync kutudan çıktığı gibi iki kullanım senaryosunu destekler: tamamen senkronize YouTube / YouTube Music dinleme oturumları ve müziğin yanında Twitch / YouTube Live / Kick yayınlarını gömen canlı çok yayınlı odalar.
 
 ![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
 
 *StreamSync, YouTube, Google veya YouTube Music ile bağlantılı değildir.*
 
-## İzleyici Kapasitesi ve Ölçeklendirme Katmanları
-
-| Katman | Maliyet | Kapasite | Notlar |
-| --- | --- | --- | --- |
-| Ücretsiz Topluluk Rölesi | $0 | günde 95K isteğe kadar | Paylaşımlı Cloudflare Workers Free kotası; `state.json` kenar önbellekli (`max-age=2, stale-while-revalidate=3`); Supporter Pass sınırı atlatır |
-| Ücretsiz Kendi Sunucunuz Yan Servis + Cloudflare Tunnel | $0/ay | 1.500–5.000+ eş zamanlı izleyici, 7/24 | Kendi röle yan servisinizi çalıştırın ve `cloudflared` tüneli ile dışa açın |
-| Büyük Yayınçı Katmanı | $5/ay (Workers Paid) veya $5–$10/ay (VPS) | 10K–50K+ eş zamanlı izleyici | Workers Paid ücretsiz katman istek sınırını kaldırır; kenar önbellekli `state.json` yoklama trafiğini emer |
-
 ## Hızlı İndirmeler ve Kurulum (Windows, macOS, Linux & Mobil)
 
-- **1. Firefox Eklentisi (Masaüstü & Android — En Kolayı, Masaüstü Uygulaması Gerekmez):**
-  - `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` dosyasını [**Releases page**](https://github.com) adresinden indirin (veya `extension/manifest.json` dosyasını `about:debugging` üzerinden yükleyin).
-  - Windows, macOS, Linux ve Firefox for Android üzerinde `https://music.youtube.com` ve `https://www.youtube.com` üzerinde doğrudan çalışır; tam Sunucu/Dinleyici senkronizasyonu, Kayıtlı Odalar (canlı durum rozetleri olan Arkadaş listesi), İşbirlikçi Sıra, Canlı Tepkiler ve ayrılabilir bir Firefox Kenar Çubuğu içerir.
-- **2. Chromium Eklentisi (Chrome, Edge, Brave, Opera — MV3):**
-  - `streamsync-chromium-extension-v2.2.2.zip` dosyasını [**Releases page**](https://github.com) adresinden indirin, çıkarın ve ardından `chrome://extensions` içinde **Developer mode**'u etkinleştirip çıkarılan klasörde **Load unpacked** düğmesine tıklayın (kaynak koddan derlemek için aşağıda [Browser Extensions](#browser-extensions-chromium--firefox-mv3) bölümüne bakın).
-  - Firefox sürümüyle aynı Sunucu/Dinleyici senkronizasyonu, çalma listesi içe aktarıcı, etkin çalma listesi rozeti ve oturum geçmişi.
-- **3. Web & Mobil Dinleyici Uygulaması (iOS, Android, Chrome, Edge, Brave — Sıfır Kurulum):**
+- **1. Web & Mobil PWA — Sıfır Kurulum (iOS, Android, Chrome, Edge, Brave):**
   - Herhangi bir tarayıcıda [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev) adresini açın ve hemen herhangi bir odaya katılın.
-- **4. Pear Desktop Eklentisi (Windows, macOS & Linux):**
+- **2. Chrome Web Store & Firefox Add-ons:**
+  - **Firefox (Masaüstü & Android):** `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` dosyasını [**Releases page**](https://github.com) adresinden indirin (veya `extension/manifest.json` dosyasını `about:debugging` üzerinden yükleyin). Windows, macOS, Linux ve Firefox for Android üzerinde `https://music.youtube.com` ve `https://www.youtube.com` üzerinde doğrudan çalışır; tam Sunucu/Dinleyici senkronizasyonu, Kayıtlı Odalar (canlı durum rozetleri olan Arkadaş listesi), İşbirlikçi Sıra, Canlı Tepkiler ve ayrılabilir bir Firefox Kenar Çubuğu içerir.
+  - **Chromium (Chrome, Edge, Brave, Opera — MV3):** `streamsync-chromium-extension-v2.2.2.zip` dosyasını [**Releases page**](https://github.com) adresinden indirin, çıkarın ve ardından `chrome://extensions` içinde **Developer mode**'u etkinleştirip çıkarılan klasörde **Load unpacked** düğmesine tıklayın (kaynak koddan derlemek için aşağıda [Browser Extensions](#browser-extensions-chromium--firefox-mv3) bölümüne bakın). Firefox sürümüyle aynı Sunucu/Dinleyici senkronizasyonu, çalma listesi içe aktarıcı, etkin çalma listesi rozeti ve oturum geçmişi.
+- **3. Pear Desktop Eklentisi (Windows, macOS & Linux):**
   - `stream-sync-pear-plugin-v2.2.2.zip` dosyasını [**Releases page**](https://github.com) adresinden indirin, `stream-sync/` klasörünü Pear Desktop'un `src/plugins/` dizinine çıkarın ve Pear Desktop'u derleyin (`pnpm dist`).
+- **4. Köprü CLI (Başsız):**
+  - Herhangi bir grafik arayüz olmadan Pear Desktop'un yerel API'si üzerinden senkronizasyon çalıştırın — aşağıda [Köprü CLI](#köprü-cli-başsız--gelişmiş) bölümüne bakın.
+
+## v2.3.x – v2.4.0 Highlights
+
+- **v2.4.0 — Dizin check-in hız sınırlaması:** röle artık dizin check-in'lerini (IP başına ve oda başına) sınırlıyor; herkese açık oda keşfini kötüye kullanıma karşı güçlendiriyor.
+- **v2.4.0 — Sunucu kontrollü geçici oda mesajları:** açık / yavaş / kapalı kipleri artı engellenen kelimeler — sıfır kalıcılık: oda mesajları hiçbir zaman saklanmaz.
+- **v2.4.0 — Paylaşımlı BTTV/7TV emojileri:** sohbette satır içi olarak ve Şimdi Çalıyor sahnesi ile OBS yer overlay'i üzerinde yüzen tepkiler olarak işleniyor; emote CDN'leri için sıkılaştırılmış bir CSP arkasında.
+- **v2.4.0 — Çevrimdışı odalarda stream kutusu kilidi:** çevrimdışı odalar artık bayat gömmeler yerine «Senkronize çoklu stream yüklemek için bu odaya sunuculuk yapın» mesajını gösteriyor.
+- **v2.4.0 — Daha hızlı ilk çizim:** simgeler ve kahraman görselinin service worker ile ön önbelleği.
+- **v2.3.x — Theme Studio ile özelleştirme:** Parlaklık / Bulanıklık / Cam Opaklığı kaydırıcıları, 4 tek dokunuşlu ön ayar, Oda Arka Planı ön ayarları ve Oda Teması'nın Sunucuyu izlemesi.
+- **v2.3.x — Multi-Stream Links:** senkronize müziğin yanında YouTube / Twitch / Kick değiştirici haplar.
+- **v2.3.x — VOD Replay, Kayıtlı Odalar, bahşiş kapılı ücretli sıra & dizin federasyonu.**
 
 ## Web & Mobil PWA Eşlikçisi (iOS, Android, & Web)
 
@@ -45,16 +49,15 @@ Kurulum gerekmez—Pear Desktop'u olmayan arkadaşlar veya iPhone, iPad, Android
 
 Varsayılan olarak StreamSync paylaşımlı bir topluluk rölesi kullanır (`https://streamsync-relay.streamsync-app.workers.dev`). Büyük izleme partileri veya yayınlar düzenliyorsanız, kendi özel Cloudflare rölenizi kurmak yaklaşık 5–10 dakika sürer ve paylaşımlı günlük sınırlardan kaçınmanızı sağlar.
 
-## Röle Katmanınızı Seçme (Ölçeklendirme Rehberi)
+### Röle & Ölçeklendirme Katmanları
 
-| Kurulum | Maliyet | En uygun kullanım | İstek bütçesi |
+| Katman | Maliyet | Kapasite / En uygun kullanım | Notlar |
 | --- | --- | --- | --- |
-| **Paylaşımlı topluluk rölesi** (varsayılan) | $0 | Arkadaş grupları & küçük yayınlar | Paylaşımlı ücretsiz katman havuzu — günlük dinleme için yeterli, ancak çok yoğun bir herkese açık etkinlik bunu tüketebilir |
-| **Workers Free üzerinde kendi röleniz** | $0 | Orta ölçekli yayınlar & düzenli izleme partileri | Kendi hesabınızda günde 100.000 istek (bir oda yoğunlaşırsa otomatik olarak HTTP yoklaması kullanır) |
-| **Workers Paid** (`RELAY_TIER=paid`) | $5/ay | Büyük herkese açık yayınlar & her zaman açık odalar | Ayda 10M istek — herkesi gerçek zamanlı WebSockets'te tutar |
-
-- **Workers Free ($0/ay):** Günde 100.000 istek ve SQLite Durable Objects içerir. Arkadaş grupları ve küçük odalar için harika (bir oda yoğunlaşırsa otomatik olarak HTTP yoklaması kullanır).
-- **Workers Paid ($5/ay):** Ayda 10M istek içerir. Büyük yayınlar ve herkese açık odalar için en iyisi (herkesi gerçek zamanlı WebSockets'te tutar ve soket başına hız sınırlarını yükseltir). Devam etmek için `RELAY_TIER=paid` ayarlayın (aşağıdaki dağıtım adımlarına bakın).
+| **Paylaşımlı topluluk rölesi** (varsayılan) | $0 | Arkadaş grupları & küçük yayınlar | Paylaşımlı Cloudflare Workers Free kotası — günde 95 bin istek; `state.json` kenarda önbelleklenir (`max-age=2, stale-while-revalidate=3`); Supporter Pass bu sınırı atlar. Günlük dinleme için yeterli, ancak çok yoğun bir herkese açık etkinlik bunu tüketebilir |
+| **Ücretsiz kendi barındırmalı sidecar + Cloudflare Tunnel** | $0/ay | 1.500–5.000+ eşzamanlı izleyici, 7/24 | Kendi röle sidecar'ınızı çalıştırın ve bir `cloudflared` tüneli aracılığıyla dışa açın |
+| **Workers Free üzerinde kendi röleniz** | $0 | Orta ölçekli yayınlar & düzenli izleme partileri | Kendi hesabınızda günde 100.000 istek + SQLite Durable Objects (bir oda yoğunlaşırsa otomatik olarak HTTP yoklaması kullanır) |
+| **Workers Paid** (`RELAY_TIER=paid`) | $5/ay | Büyük herkese açık yayınlar & her zaman açık odalar | Ayda 10M istek — herkesi gerçek zamanlı WebSockets'te tutar ve soket başına hız sınırlarını yükseltir. Devam etmek için `RELAY_TIER=paid` ayarlayın (aşağıdaki dağıtım adımlarına bakın) |
+| **Büyük Yayıncı Katmanı** | $5/ay (Workers Paid) veya $5–$10/ay (VPS) | 10 bin–50 bin+ eşzamanlı izleyici | Workers Paid ücretsiz katman istek tavanını kaldırır; kenarda önbelleklenmiş `state.json` yoklama trafiğini emer |
 
 ### Seçenek A: Tek Tıkla Tarayıcıda Dağıtım (Kodlama veya Terminal Gerekmez)
 
@@ -211,12 +214,13 @@ Her iki derleme de gitignore edilen çıktı dizinleridir; `dist-releases/` içi
 | `extension/` | Paylaşımlı MV3 tarayıcı eklentisi kaynağı (Firefox tarzı; derleme zamanında Chromium için dönüştürülür) |
 | `scripts/build-chromium.mjs` / `scripts/build-firefox.mjs` | `dist-chromium/`, `dist-firefox/` ve `dist-releases/` içinde paketlenmiş sürümler üreten bağımlılıksız derleme betikleri |
 | `relay/` | Cloudflare Worker rölesi + Durable Object odaları ve dizin (`wrangler.jsonc`) |
+| `wrangler.web.jsonc` | Web PWA dağıtımı için Cloudflare Workers yapılandırması (`wrangler deploy -c wrangler.web.jsonc` ile dağıtılır) |
 | `bridge/src/index.ts` | Pear Desktop'un yerel API sunucusuyla konuşan başsız CLI köprüsü |
 | `shared/protocol.ts` | Eklenti, röle ve köprü tarafından paylaşılan tel protokolü (SPEC.md §4A) |
 | `web/` | Kurulabilir iOS, Android ve masaüstü web dinleyici PWA'sı (`https://streamsync-web.streamsync-app.workers.dev`) |
 | `docs/index.html` | GitHub Pages davet açılış sayfası (`?room=<id>&relay=<origin>`) |
 
-## Eklenti (önerilen)
+## Pear Desktop Plugin
 
 1. `plugin/stream-sync` klasörünü Pear Desktop eklenti dizininize kopyalayın veya sembolik bağlantı verin.
 2. Eklenti menüsünden **StreamSync**'i etkinleştirin.
@@ -268,6 +272,7 @@ npx tsx bridge/src/index.ts --mode listener --room <id> [--relay <origin>] [--ke
 - **Sıkı Gömme & Yük Doğrulaması** — Canlı yayın gömme elemanları resmi HTTPS alan adlarıyla (`twitch.tv`, `youtube.com`, `youtu.be`, `kick.com`) sınırlıdır ve tüm WebSocket/VOD JSON girdileri şema doğrulamalandan geçer.
 - **Kötüye Kullanım & Kota Koruması** — Bağlantı başına hız sınırlaması ve sunucu doğrulamalı moderasyon, herkese açık odaları korur ve ücretsiz katman rölelerini günlük istek sınırları içinde tutar.
 - **Özel Webhook'lar, Asla Yayınlanmaz (v2.2)** — Discord webhook URL'leri yalnızca oda Durable Object'inin özel deposunda bulunur: durum paketlerinde, `state.json`'da veya WebSocket yayında asla yer almaz. Gelen URL'ler sıkı bir `https://discord.com/api/webhooks/...` izin listesiyle eşleşmelidir (SSRF önleme), giden gömme elemanları `@`-temizlenmiş parça metniyle bahsetme ayrıştırmayı devre dışı bırakır (`allowed_mentions: { parse: [] }`) ve herkese açık `/room/:id/next` uç noktası yalnızca çalan parça meta verilerini ortaya koyar — asla kimlik bilgilerini değil.
+- **v2.3–v2.4 Sıkılaştırması** — her sürüm, düşmanca bir «kır onu» test paketiyle korunur; aşırı büyük JSON istek gövdeleri kenarda sınırlanır; dizin check-in'leri IP başına ve oda başına hız sınırlamasına tabidir; geçici oda sohbeti @bahsetmeleri/kontrol karakterlerini temizler ve hiçbir zaman saklanmaz; sıkılaştırılmış bir CSP BTTV/7TV emote CDN'lerini yönetir.
 
 ## Davet sayfası / özel alan adı
 

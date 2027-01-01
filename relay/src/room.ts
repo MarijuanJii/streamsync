@@ -56,6 +56,10 @@ import * as room_public_api from "./room-public-api.ts";
 
 import * as room_host_actions from "./room-host-actions.ts";
 
+import * as room_frame from "./room-frame.ts";
+
+import * as room_chat from "./room-chat.ts";
+
 
 
 export class RoomDurableObject {
@@ -157,55 +161,7 @@ export class RoomDurableObject {
 
   /** Lightweight RTT clock-sync ping/pong over the room socket (JSON, also "ping" text). */
   async webSocketMessage(ws: WebSocketLike, message: string | ArrayBuffer): Promise<void> {
-    const text = typeof message === "string" ? message : new TextDecoder().decode(message);
-    if (text === "ping") {
-      ws.send(JSON.stringify({ type: "pong", t0: null, server_stamp: Date.now() }));
-      return;
-    }
-    let parsed: {
-      type?: unknown;
-      t0?: unknown;
-      role?: unknown;
-      key?: unknown;
-      video_id?: unknown;
-      title?: unknown;
-      artist?: unknown;
-      sender?: unknown; tip_id?: unknown; tip_cents?: unknown;
-      emoji?: unknown;
-      id?: unknown;
-      duration_s?: unknown;
-    };
-    try {
-      parsed = JSON.parse(text) as typeof parsed;
-    } catch {
-      // Ignore non-JSON frames.
-      return;
-    }
-    if (parsed.type === "ping") {
-      ws.send(
-        JSON.stringify({
-          type: "pong",
-          t0: typeof parsed.t0 === "number" ? parsed.t0 : null,
-          server_stamp: Date.now(),
-        }),
-      );
-      return;
-    }
-    if (parsed.type === "hello" && parsed.role === "host") {
-      await this.handleHostHello(ws, parsed.key);
-      return;
-    }
-    if (parsed.type === "suggest") {
-      this.handleSuggest(ws, parsed.video_id, parsed.title, parsed.sender);
-    } else if (parsed.type === "react") {
-      this.handleReact(ws, parsed.emoji, parsed.sender);
-    } else if (parsed.type === "queue_add") {
-      this.handleQueueAdd(ws, parsed.video_id, parsed.title, parsed.artist, parsed.duration_s, parsed.sender, parsed.tip_id, parsed.tip_cents);
-    } else if (parsed.type === "queue_vote") {
-      this.handleQueueVote(ws, parsed.id);
-    } else if (parsed.type === "queue_remove") {
-      this.handleQueueRemove(ws, parsed.id, parsed.video_id);
-    }
+    await room_frame.handleWsFrame(this, ws, message);
   }
 
   webSocketClose(ws: WebSocketLike): void {
@@ -310,6 +266,10 @@ export class RoomDurableObject {
 
   handleReact(ws: WebSocketLike, emoji: unknown, sender: unknown): void {
     room_ws.handleReact(this, ws, emoji, sender);
+  }
+
+  handleChat(ws: WebSocketLike, text: unknown, sender: unknown): void {
+    room_chat.handleChat(this, ws, text, sender);
   }
 
   handleQueueAdd(ws: WebSocketLike, videoId: unknown, title: unknown, artist: unknown, durationS: unknown, sender: unknown, tipIdRaw?: unknown, tipCentsRaw?: unknown): void {

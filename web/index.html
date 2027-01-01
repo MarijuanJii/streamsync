@@ -29,20 +29,20 @@
 
   <div id="install-banner" class="banner banner-warn" hidden>
     <span id="install-banner-text"></span>
-    <button id="btn-install-pwa" class="btn btn-primary btn-small" type="button" hidden>Install</button>
+    <button id="btn-install-pwa" class="btn btn-primary btn-small" type="button" hidden data-i18n="install">Install</button>
     <button id="install-banner-dismiss" class="banner-dismiss" type="button" aria-label="Dismiss install banner">×</button>
   </div>
 
   <div id="quota-warning" class="banner banner-warn" hidden>
-    Community relay reached its daily free limit (resets at 00:00 UTC).
-    <a href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-beginner-friendly-guide" target="_blank" rel="noopener noreferrer">Enter a custom relay below or deploy your own free Cloudflare relay in 3 minutes →</a>
+    <span data-i18n="quotaWarningText">Community relay reached its daily free limit (resets at 00:00 UTC).</span>
+    <a data-i18n="quotaWarningLink" href="https://github.com/MarijuanJii/streamsync#self-hosting-your-own-cloudflare-relay-beginner-friendly-guide" target="_blank" rel="noopener noreferrer">Enter a custom relay below or deploy your own free Cloudflare relay in 3 minutes →</a>
     <button id="quota-dismiss" class="banner-dismiss" type="button" aria-label="Dismiss quota warning">×</button>
   </div>
 
   <!-- v2.4: one-time YouTube sign-in tip (dismissed forever via "Got it") -->
   <div id="yt-signin-notice" class="banner banner-warn yt-signin-notice" hidden>
-    <span>Tip: Sign into YouTube in this browser (and install the StreamSync extension) so age-restricted or embed-blocked tracks automatically open in YouTube Music and stay in sync.</span>
-    <button id="yt-signin-dismiss" class="btn btn-primary btn-small yt-signin-gotit" type="button">Got it</button>
+    <span data-i18n="ytSigninTip">Tip: Sign into YouTube in this browser (and install the StreamSync extension) so age-restricted or embed-blocked tracks automatically open in YouTube Music and stay in sync.</span>
+    <button id="yt-signin-dismiss" class="btn btn-primary btn-small yt-signin-gotit" type="button" data-i18n="gotIt">Got it</button>
   </div>
 
   <!-- ================================================================ room -->
@@ -51,10 +51,10 @@
          The Host Studio tab is revealed by app-tabs.js only for hosts (saved
          master key) or right after "+ Host a Room" from the lobby. -->
     <nav id="main-tabs" class="main-tabs" role="tablist" aria-label="StreamSync sections">
-      <button id="main-tab-listen" class="main-tab" type="button" role="tab" aria-selected="true" aria-controls="tab-listen">🎧 Listen</button>
-      <button id="main-tab-host" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-host" hidden>🎛️ Host Studio</button>
-      <button id="main-tab-theme" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-theme">🎨 Theme</button>
-      <button id="main-tab-vod" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-vod">📼 VOD Replay</button>
+      <button id="main-tab-listen" class="main-tab" type="button" role="tab" aria-selected="true" aria-controls="tab-listen" data-i18n="tabListen">🎧 Listen</button>
+      <button id="main-tab-host" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-host" hidden data-i18n="tabHostStudio">🎛️ Host Studio</button>
+      <button id="main-tab-theme" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-theme" data-i18n="tabTheme">🎨 Theme</button>
+      <button id="main-tab-vod" class="main-tab" type="button" role="tab" aria-selected="false" aria-controls="tab-vod" data-i18n="tabVodReplay">📼 VOD Replay</button>
     </nav>
 
     <div id="tab-listen" class="tab-pane" role="tabpanel">
@@ -106,18 +106,18 @@
 
       <div id="stream-card" class="card stream-card" hidden>
         <div class="stream-card-head">
-          <h3>Watch Live Stream Alongside Music</h3>
+          <h3 data-i18n="streamCardTitle">Watch Live Stream Alongside Music</h3>
           <div style="display:flex;gap:6px;align-items:center">
-            <button id="btn-stream-theater" class="btn btn-ghost btn-small" type="button" aria-pressed="false" title="Expand video and chat side-by-side">⛶ Theater</button>
-            <button id="btn-stream-collapse" class="btn btn-ghost btn-small" type="button" aria-expanded="true" aria-controls="stream-body">Hide</button>
+            <button id="btn-stream-theater" class="btn btn-ghost btn-small" type="button" aria-pressed="false" title="Expand video and chat side-by-side" data-i18n="theaterMode">⛶ Theater</button>
+            <button id="btn-stream-collapse" class="btn btn-ghost btn-small" type="button" aria-expanded="true" aria-controls="stream-body" data-i18n="hide">Hide</button>
           </div>
         </div>
         <div id="stream-body">
           <form id="stream-form">
-            <label for="stream-url-input">Stream URL (Twitch, YouTube Live, or Kick)</label>
+            <label for="stream-url-input" data-i18n="streamUrlLabel">Stream URL (Twitch, YouTube Live, or Kick)</label>
             <input id="stream-url-input" type="text" inputmode="url" autocomplete="off" maxlength="256"
                    placeholder="https://www.twitch.tv/channel">
-            <button class="btn btn-primary" type="submit">Load stream</button>
+            <button class="btn btn-primary" type="submit" data-i18n="loadStream">Load stream</button>
           </form>
           <!-- v2.3: host-published per-platform switcher pills (built by applyStreamPills) -->
           <div id="stream-pills" class="stream-pills" role="group" aria-label="Live stream platforms" hidden></div>
@@ -221,7 +221,7 @@
       <div class="listen-col-side">
 
     <div id="queue-card" class="card queue-card" hidden>
-      <h3>🎵 Up-Next Queue</h3>
+      <h3 data-i18n="queueTitle">🎵 Up-Next Queue</h3>
       <ul id="queue-list" class="queue-list" aria-live="polite"></ul>
       <p id="queue-empty" class="hint" hidden>Queue is empty — add a track below.</p>
       <form id="queue-form" hidden>
@@ -236,7 +236,7 @@
     </div>
 
     <div id="suggest-card" class="card suggest-card" hidden>
-      <h3>💡 Suggest a track</h3>
+      <h3 data-i18n="suggestTitle">💡 Suggest a track</h3>
       <form id="suggest-form">
         <label for="suggest-nick">Nickname (optional)</label>
         <input id="suggest-nick" type="text" maxlength="32" autocomplete="off" placeholder="Nickname (optional, max 32 chars)">
@@ -245,6 +245,23 @@
                placeholder="https://music.youtube.com/watch?v=...">
         <button class="btn btn-primary" type="submit">Send suggestion</button>
         <p id="suggest-msg" class="hint" role="status"></p>
+      </form>
+    </div>
+
+    <!-- v2.4.0: ephemeral room chat — messages render live and are never
+         persisted by the relay (see relay/src/room-chat.ts). -->
+    <div id="room-chat-card" class="card room-chat-card" hidden>
+      <h3 data-i18n="roomMessages">Room Messages</h3>
+      <ul id="room-chat-list" class="room-chat-list" aria-live="polite"></ul>
+      <p id="room-chat-empty" class="hint" hidden data-i18n="chatEmptyHint">Say hi — messages vanish when you leave.</p>
+      <form id="room-chat-form">
+        <div class="chat-input-row">
+          <input id="chat-nick" type="text" maxlength="32" autocomplete="off" data-i18n-aria="chatNickAria" data-i18n-placeholder="chatNickPlaceholder" aria-label="Nickname (optional)" placeholder="Nickname">
+          <input id="chat-input" type="text" maxlength="140" autocomplete="off" required
+                 data-i18n-aria="chatInputAria" data-i18n-placeholder="chatPlaceholder" aria-label="Room message" placeholder="Message… (max 140)">
+          <button class="btn btn-primary btn-small" type="submit" data-i18n="chatSend">Send</button>
+        </div>
+        <p id="chat-msg" class="hint" role="status"></p>
       </form>
     </div>
 
@@ -274,16 +291,16 @@
       <h3>🎛️ Host Studio</h3>
 
       <nav id="host-subtabs" class="host-subtabs" role="tablist" aria-label="Host Studio sections">
-        <button id="hs-subtab-live" class="hs-pill" type="button" role="tab" aria-selected="true" aria-controls="hs-pane-live">⚡ Live Controls</button>
-        <button id="hs-subtab-queue" class="hs-pill" type="button" role="tab" aria-selected="false" aria-controls="hs-pane-queue">🛡️ Queue &amp; Listeners</button>
-        <button id="hs-subtab-room" class="hs-pill" type="button" role="tab" aria-selected="false" aria-controls="hs-pane-room">⚙️ Room / OBS / Keys</button>
+        <button id="hs-subtab-live" class="hs-pill" type="button" role="tab" aria-selected="true" aria-controls="hs-pane-live" data-i18n="hsLiveControls">⚡ Live Controls</button>
+        <button id="hs-subtab-queue" class="hs-pill" type="button" role="tab" aria-selected="false" aria-controls="hs-pane-queue" data-i18n="hsQueueListeners">🛡️ Queue &amp; Listeners</button>
+        <button id="hs-subtab-room" class="hs-pill" type="button" role="tab" aria-selected="false" aria-controls="hs-pane-room" data-i18n="hsRoomObsKeys">⚙️ Room / OBS / Keys</button>
       </nav>
 
       <!-- ============ ⚡ Live Controls (default sub-tab) ============ -->
       <div id="hs-pane-live" class="hs-pane" role="tabpanel" aria-labelledby="hs-subtab-live">
         <div class="hs-grid">
           <div class="hs-block">
-            <h4 class="hs-section-title">Playback</h4>
+            <h4 class="hs-section-title" data-i18n="sectionPlayback">Playback</h4>
             <div class="host-row">
               <button id="hs-skip-btn" class="btn btn-ghost btn-small" type="button" title="Skip the current track">⏭ Skip Current Track</button>
               <button id="hs-clear-queue-btn" class="btn btn-ghost btn-small" type="button" title="Remove every queued track">🧹 Clear Queue</button>
@@ -304,7 +321,7 @@
 
           <!-- v2.3.3: YouTube / YT Music playlist importer (appends to Up-Next) -->
           <div class="hs-block">
-            <h4 class="hs-section-title">Playlist Importer</h4>
+            <h4 class="hs-section-title" data-i18n="sectionPlaylistImporter">Playlist Importer</h4>
             <div class="host-row hs-stream-row">
               <label for="hs-playlist-url">YouTube / YT Music Playlist</label>
               <input id="hs-playlist-url" type="url" inputmode="url" autocomplete="off"
@@ -318,7 +335,7 @@
 
           <!-- v2.3.3: VOD setlist recorder (mirrors extension/bg-vod.js) -->
           <div class="hs-block">
-            <h4 class="hs-section-title">VOD Setlist Recorder</h4>
+            <h4 class="hs-section-title" data-i18n="sectionVodRecorder">VOD Setlist Recorder</h4>
             <div class="host-row">
               <label class="host-toggle" title="Record a timestamped event every time the track changes">
                 <input type="checkbox" id="hs-vod-record"> Record Track Transitions
@@ -338,13 +355,13 @@
       <div id="hs-pane-queue" class="hs-pane" role="tabpanel" aria-labelledby="hs-subtab-queue" hidden>
         <div class="hs-grid">
           <div class="hs-block">
-            <h4 class="hs-section-title">Queue Policy</h4>
+            <h4 class="hs-section-title" data-i18n="sectionQueuePolicy">Queue Policy</h4>
             <div class="host-row hs-stream-row">
               <label for="hs-queue-policy">Policy</label>
               <select id="hs-queue-policy">
-                <option value="open" selected>Open Queue</option>
-                <option value="suggestions">Suggestions Only (Host Approves)</option>
-                <option value="paid">Paid / Tip-Gated (!sr / !play)</option>
+                <option value="open" selected data-i18n="queuePolicyOpen">Open Queue</option>
+                <option value="suggestions" data-i18n="queuePolicySuggestions">Suggestions Only (Host Approves)</option>
+                <option value="paid" data-i18n="queuePolicyPaid">Paid / Tip-Gated (!sr / !play)</option>
               </select>
             </div>
             <div class="host-row">
@@ -361,7 +378,7 @@
 
           <!-- v2.3.3: listener controls + queue length cap + volume sync -->
           <div class="hs-block">
-            <h4 class="hs-section-title">Listener Controls</h4>
+            <h4 class="hs-section-title" data-i18n="sectionListenerControls">Listener Controls</h4>
             <div class="host-row">
               <label class="host-toggle" title="Let listeners suggest tracks for you to approve">
                 <input type="checkbox" id="hs-allow-suggestions" checked> Allow Track Suggestions
@@ -387,6 +404,28 @@
               </label>
             </div>
           </div>
+
+          <!-- v2.4.0: ephemeral room chat — mode + blocked words, published to
+               the relay (chat_mode / blocked_words). Messages are never stored. -->
+          <div class="hs-block">
+            <h4 class="hs-section-title" data-i18n="roomMessagesTitle">Room Messages</h4>
+            <div class="host-row hs-stream-row">
+              <label for="hs-chat-mode" data-i18n="roomMessages">Room Messages</label>
+              <select id="hs-chat-mode">
+                <option value="open" selected data-i18n="chatModeOpen">Open — everyone can chat</option>
+                <option value="slow" data-i18n="chatModeSlow">Slow — 1 message per 10s</option>
+                <option value="off" data-i18n="chatModeOff">Off — room chat disabled</option>
+              </select>
+            </div>
+            <div class="host-row hs-stream-row">
+              <label for="hs-blocked-words" title="Comma-separated words or phrases blocked from room chat (max 32)" data-i18n="blockedWords">Blocked Words</label>
+              <input id="hs-blocked-words" type="text" autocomplete="off" maxlength="256" data-i18n-placeholder="blockedWordsPlaceholder" placeholder="spam, link drops…">
+            </div>
+            <div class="host-row">
+              <button id="hs-chat-save" class="btn btn-primary btn-small" type="button" data-i18n="publishChatSettings">Publish Chat Settings</button>
+              <span id="hs-chat-msg" class="hint" role="status"></span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -394,7 +433,7 @@
       <div id="hs-pane-room" class="hs-pane" role="tabpanel" aria-labelledby="hs-subtab-room" hidden>
         <div class="hs-grid">
           <div class="hs-block">
-            <h4 class="hs-section-title">Multi-Stream Links</h4>
+            <h4 class="hs-section-title" data-i18n="multiStreamLinks">Multi-Stream Links</h4>
             <div class="host-row hs-stream-row">
               <label for="hs-stream-youtube">YouTube</label>
               <input id="hs-stream-youtube" type="url" inputmode="url" autocomplete="off" maxlength="256"
@@ -416,7 +455,7 @@
           </div>
 
           <div class="hs-block">
-            <h4 class="hs-section-title">Room</h4>
+            <h4 class="hs-section-title" data-i18n="sectionRoom">Room</h4>
             <div class="host-row hs-stream-row">
               <label for="hs-room-title">Room Title</label>
               <input id="hs-room-title" type="text" maxlength="120" autocomplete="off"
@@ -447,24 +486,24 @@
           </div>
 
           <div class="hs-block">
-            <h4 class="hs-section-title">OBS Overlay</h4>
+            <h4 class="hs-section-title" data-i18n="sectionObsOverlay">OBS Overlay</h4>
             <div class="host-row">
               <button id="hs-copy-overlay-btn" class="btn btn-ghost btn-small" type="button" title="Transparent browser-source overlay URL (?obs=1)">📋 Copy OBS Overlay URL</button>
               <button id="hs-copy-preview-btn" class="btn btn-ghost btn-small" type="button" title="Dark-stage preview URL (?preview=1)">👁 Copy Preview URL</button>
             </div>
             <!-- v2.3.8: transparency only happens inside a real OBS browser source -->
-            <p class="hint">OBS Overlay URL is transparent inside OBS Browser Source; Preview URL tests the card on a dark background in your browser.</p>
+            <p class="hint" data-i18n="obsOverlayHint">OBS Overlay URL is transparent inside OBS Browser Source; Preview URL tests the card on a dark background in your browser.</p>
           </div>
 
           <!-- v2.3.8: one-time first-run setup callout — app-tabs.js reveals it
                (and auto-routes to this sub-tab) when Host Studio opens with no
                saved Master Key; hidden again once the key is generated/saved. -->
-          <p id="hs-first-run-callout" class="hint hs-first-run-callout" role="status" hidden>First-time setup (one time only): Click 🔑 Generate Host Key below to claim your room and unlock Live Controls. Your key is saved automatically in this browser.</p>
+          <p id="hs-first-run-callout" data-i18n="firstRunCallout" class="hint hs-first-run-callout" role="status" hidden>First-time setup (one time only): Click 🔑 Generate Host Key below to claim your room and unlock Live Controls. Your key is saved automatically in this browser.</p>
 
           <!-- v2.3.3: Host Key — crypto.getRandomValues master secret, same key
                shared/host-key-guard.js reads (localStorage streamsync-master-secret) -->
           <div class="hs-block">
-            <h4 class="hs-section-title">Host Key</h4>
+            <h4 class="hs-section-title" data-i18n="sectionHostKey">Host Key</h4>
             <div class="host-row hs-stream-row">
               <label for="hs-key-out">Master Key</label>
               <input id="hs-key-out" type="password" readonly autocomplete="off" spellcheck="false"
@@ -479,7 +518,7 @@
 
           <!-- v2.3.3: custom relay origin + self-host guide link -->
           <div class="hs-block">
-            <h4 class="hs-section-title">Relay</h4>
+            <h4 class="hs-section-title" data-i18n="sectionRelay">Relay</h4>
             <div class="host-row hs-stream-row">
               <label for="hs-relay-origin">Custom Relay Origin</label>
               <input id="hs-relay-origin" type="url" inputmode="url" autocomplete="off" spellcheck="false"
@@ -494,20 +533,20 @@
 
           <!-- v2.3.3: accent color + Discord invite/webhook -->
           <div class="hs-block">
-            <h4 class="hs-section-title">Branding &amp; Discord</h4>
+            <h4 class="hs-section-title" data-i18n="sectionBranding">Branding &amp; Discord</h4>
             <div class="host-row hs-stream-row">
               <label for="hs-accent">Room Accent Color</label>
               <input id="hs-accent" type="color" value="#8b5cf6" aria-label="Pick room accent color">
             </div>
             <!-- v2.3.9: host room backdrop preset (allowlisted gradients only) -->
             <div class="host-row hs-stream-row">
-              <label for="hs-backdrop">Room Backdrop</label>
+              <label for="hs-backdrop" data-i18n="roomBackdrop">Room Backdrop</label>
               <select id="hs-backdrop" aria-label="Pick room backdrop preset">
-                <option value="none" selected>None</option>
-                <option value="obsidian-studio">Obsidian Studio</option>
-                <option value="synthwave-grid">Synthwave Grid</option>
-                <option value="matrix-pulse">Matrix Pulse</option>
-                <option value="midnight-glass">Midnight Glass</option>
+                <option value="none" selected data-i18n="backdropNone">None</option>
+                <option value="obsidian-studio" data-i18n="backdropObsidianStudio">Obsidian Studio</option>
+                <option value="synthwave-grid" data-i18n="backdropSynthwaveGrid">Synthwave Grid</option>
+                <option value="matrix-pulse" data-i18n="backdropMatrixPulse">Matrix Pulse</option>
+                <option value="midnight-glass" data-i18n="backdropMidnightGlass">Midnight Glass</option>
               </select>
             </div>
             <div class="host-row hs-stream-row">
@@ -558,20 +597,20 @@
       <!-- v2.3.9: Theme Studio Customization Suite — sliders, studio presets,
            follow-host toggle (wired by app-theme-custom.js) -->
       <div class="theme-row theme-fx">
-        <label for="theme-fx-brightness">Brightness <span id="theme-fx-brightness-val" class="theme-fx-val">100%</span></label>
+        <label for="theme-fx-brightness"><span data-i18n="themeBrightness">Brightness</span> <span id="theme-fx-brightness-val" class="theme-fx-val">100%</span></label>
         <input type="range" id="theme-fx-brightness" min="20" max="120" step="1" value="100">
       </div>
       <div class="theme-row theme-fx">
-        <label for="theme-fx-blur">Blur <span id="theme-fx-blur-val" class="theme-fx-val">0px</span></label>
+        <label for="theme-fx-blur"><span data-i18n="themeBlur">Blur</span> <span id="theme-fx-blur-val" class="theme-fx-val">0px</span></label>
         <input type="range" id="theme-fx-blur" min="0" max="20" step="1" value="0">
       </div>
       <div class="theme-row theme-fx">
-        <label for="theme-fx-opacity">Glass Opacity <span id="theme-fx-opacity-val" class="theme-fx-val">85%</span></label>
+        <label for="theme-fx-opacity"><span data-i18n="themeGlassOpacity">Glass Opacity</span> <span id="theme-fx-opacity-val" class="theme-fx-val">85%</span></label>
         <input type="range" id="theme-fx-opacity" min="35" max="95" step="1" value="85">
       </div>
       <div id="theme-studio-presets" class="theme-row theme-presets"></div>
       <div class="theme-row theme-toggles">
-        <label><input type="checkbox" id="theme-follow-host" checked> Follow Host Room Theme</label>
+        <label><input type="checkbox" id="theme-follow-host" checked> <span data-i18n="followHostTheme">Follow Host Room Theme</span></label>
       </div>
       <div class="theme-row theme-actions">
         <input type="file" id="theme-image" accept="image/*" hidden aria-label="Upload background image">
@@ -591,9 +630,9 @@
 
     <!-- v2.3: mobile bottom tab bar — Chat/Queue/Controls panel switcher (<768px only) -->
     <nav id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="Room panels">
-      <button id="mobile-tab-chat" class="mobile-tab" type="button" role="tab" aria-selected="true">💬 Chat</button>
-      <button id="mobile-tab-queue" class="mobile-tab" type="button" role="tab" aria-selected="false">🎵 Queue</button>
-      <button id="mobile-tab-controls" class="mobile-tab" type="button" role="tab" aria-selected="false">🎛️ Controls</button>
+      <button id="mobile-tab-chat" class="mobile-tab" type="button" role="tab" aria-selected="true" data-i18n="mobileChatTab">💬 Chat</button>
+      <button id="mobile-tab-queue" class="mobile-tab" type="button" role="tab" aria-selected="false" data-i18n="mobileQueueTab">🎵 Queue</button>
+      <button id="mobile-tab-controls" class="mobile-tab" type="button" role="tab" aria-selected="false" data-i18n="mobileControlsTab">🎛️ Controls</button>
     </nav>
   </section>
 
@@ -604,28 +643,28 @@
          alt="StreamSync phase-locked waveform — interlocking scarlet, violet, and lime ribbons around a glowing play triangle"
          style="display:block;width:100%;max-width:640px;height:auto;margin:0 auto .75rem">
     <div class="card join-card">
-      <h2>Join a room</h2>
+      <h2 data-i18n="joinRoom">Join a room</h2>
       <!-- v2.3.3: prominent full-width primary CTA — opens Host Studio immediately -->
-      <button id="btn-host-room" class="btn btn-primary btn-host-cta" type="button">🎛️ Host a Room</button>
+      <button id="btn-host-room" class="btn btn-primary btn-host-cta" type="button" data-i18n="hostARoom">🎛️ Host a Room</button>
       <form id="join-form">
-        <label for="room-input">Room ID</label>
+        <label for="room-input" data-i18n="roomId">Room ID</label>
         <input id="room-input" type="text" autocomplete="off" autocapitalize="none"
                spellcheck="false" placeholder="e.g. lofi-lounge" required>
         <details>
-          <summary>Custom relay server (optional)</summary>
+          <summary data-i18n="customRelaySummary">Custom relay server (optional)</summary>
           <div class="relay-body">
-            <label for="relay-input">Relay origin</label>
+            <label for="relay-input" data-i18n="relayOrigin">Relay origin</label>
             <input id="relay-input" type="url" autocomplete="off" spellcheck="false"
                    placeholder="https://streamsync-relay.streamsync-app.workers.dev">
-            <p class="hint">Leave blank to use the default relay. http:// is only allowed for localhost / 127.0.0.1.</p>
+            <p class="hint" data-i18n="relayHint">Leave blank to use the default relay. http:// is only allowed for localhost / 127.0.0.1.</p>
           </div>
         </details>
-        <button class="btn btn-primary" type="submit">Join room</button>
+        <button class="btn btn-primary" type="submit" data-i18n="joinRoomBtn">Join room</button>
         <p id="join-error" class="error" role="alert" hidden></p>
       </form>
       <!-- v2.3.3: saved rooms / friends quick list (app-saved-rooms.js) -->
       <div id="saved-rooms-card" class="saved-rooms-card" hidden>
-        <h3>Saved Rooms &amp; Friends</h3>
+        <h3 data-i18n="savedRooms">Saved Rooms &amp; Friends</h3>
         <div id="saved-rooms-list" class="saved-rooms-list"></div>
       </div>
       <!-- Host-key guard card (shared/host-key-guard.js): "Master Key Saved" + Copy/Backup. -->
@@ -634,10 +673,10 @@
 
     <div class="card directory-card">
       <div class="directory-head">
-        <h2>Public directory</h2>
+        <h2 data-i18n="publicDirectory">Public directory</h2>
         <div class="directory-actions">
-          <button id="btn-random" class="btn btn-ghost" type="button">Join random</button>
-          <button id="btn-refresh" class="btn btn-ghost" type="button">Refresh</button>
+          <button id="btn-random" class="btn btn-ghost" type="button" data-i18n="randomRoom">Join random</button>
+          <button id="btn-refresh" class="btn btn-ghost" type="button" data-i18n="refresh">Refresh</button>
         </div>
       </div>
 
@@ -645,8 +684,8 @@
       <input id="directory-search" type="search" maxlength="64" placeholder="Search rooms, artists, or songs…" aria-label="Search public rooms" style="width:100%;margin:.65rem 0 .25rem;padding:.55rem .75rem;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,.14));background:var(--surface-2,rgba(255,255,255,.04));color:inherit;font:inherit" />
 
       <div class="sort-row" role="group" aria-label="Sort rooms">
-        <button id="sort-popular" class="btn btn-sort active" type="button">Popular</button>
-        <button id="sort-new" class="btn btn-sort" type="button">Newest</button>
+        <button id="sort-popular" class="btn btn-sort active" type="button" data-i18n="popular">Popular</button>
+        <button id="sort-new" class="btn btn-sort" type="button" data-i18n="newest">Newest</button>
       </div>
 
       <div id="room-list" class="room-list" aria-live="polite"></div>
@@ -660,6 +699,9 @@
 
 <script type="module" src="/shared/supporter-pass.js"></script>
 <script src="/shared/host-key-guard.js" defer></script>
+<script src="/i18n.js" defer></script>
+<script src="/emote-catalog.js" defer></script>
+<script src="/stream-lock.js" defer></script>
 <script src="/sync-engine.js" defer></script>
 <script src="/player-embed.js" defer></script>
 <script src="/queue-ui.js" defer></script>
@@ -679,6 +721,7 @@
 <script src="/app-saved-rooms.js" defer></script>
 <script src="/app-tabs.js" defer></script>
 <script src="/app-lyrics.js" defer></script>
+<script src="/app-chat.js" defer></script>
 <script src="/app-theme.js" defer></script>
 <script src="/app-theme-custom.js" defer></script>
 <script src="/app.js" defer></script>

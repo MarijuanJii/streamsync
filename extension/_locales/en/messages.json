@@ -1,43 +1,387 @@
 {
-  "appName": { "message": "StreamSync", "description": "Product name — do not translate." },
-  "joinRoom": { "message": "Join a room" },
-  "roomId": { "message": "Room ID" },
-  "hostRoom": { "message": "Host a room" },
-  "leave": { "message": "Leave" },
-  "share": { "message": "Share" },
-  "copyLink": { "message": "Copy link" },
-  "queue": { "message": "Queue" },
-  "chat": { "message": "Chat" },
-  "suggestTrack": { "message": "Suggest a track" },
-  "addSong": { "message": "Add to queue" },
-  "lyrics": { "message": "Lyrics" },
-  "themeStudio": { "message": "Theme Studio" },
-  "apply": { "message": "Apply" },
-  "reset": { "message": "Reset" },
-  "matchPlatform": { "message": "Match Active Stream Platform" },
-  "uploadBackground": { "message": "Upload Background…" },
-  "removeBackground": { "message": "Remove Background" },
-  "useMyOwnTheme": { "message": "Use My Own Theme" },
-  "copyThemeLink": { "message": "Copy Theme Link" },
-  "notConnected": { "message": "Not connected" },
-  "nothingPlayingYet": { "message": "Nothing playing yet" },
-  "sessionHistory": { "message": "Session History" },
-  "copyTracklist": { "message": "Copy Tracklist" },
-  "followHostVolume": { "message": "Follow Host Volume" },
-  "snapToHost": { "message": "Snap to Host" },
-  "mute": { "message": "Mute" },
-  "maxVolume": { "message": "Max volume" },
-  "keepScreenAwake": { "message": "Keep Screen Awake" },
-  "showStreamChat": { "message": "Show Stream Chat" },
-  "loadStream": { "message": "Load stream" },
-  "randomRoom": { "message": "Random room" },
-  "publicDirectory": { "message": "Public directory" },
-  "popular": { "message": "Popular" },
-  "newest": { "message": "Newest" },
-  "refresh": { "message": "Refresh" },
-  "gotIt": { "message": "Got it" },
-  "hide": { "message": "Hide" },
-  "install": { "message": "Install" },
-  "openSource": { "message": "Open Source" },
-  "tapToSyncUnmute": { "message": "Tap to Sync & Unmute" }
+  "appName": {
+    "message": "StreamSync",
+    "description": "Product name — do not translate."
+  },
+  "joinRoom": {
+    "message": "Join a room"
+  },
+  "roomId": {
+    "message": "Room ID"
+  },
+  "hostRoom": {
+    "message": "Host a room"
+  },
+  "leave": {
+    "message": "Leave"
+  },
+  "share": {
+    "message": "Share"
+  },
+  "copyLink": {
+    "message": "Copy link"
+  },
+  "queue": {
+    "message": "Queue"
+  },
+  "chat": {
+    "message": "Chat"
+  },
+  "suggestTrack": {
+    "message": "Suggest a track"
+  },
+  "addSong": {
+    "message": "Add to queue"
+  },
+  "lyrics": {
+    "message": "Lyrics"
+  },
+  "themeStudio": {
+    "message": "Theme Studio"
+  },
+  "apply": {
+    "message": "Apply"
+  },
+  "reset": {
+    "message": "Reset"
+  },
+  "matchPlatform": {
+    "message": "Match Active Stream Platform"
+  },
+  "uploadBackground": {
+    "message": "Upload Background…"
+  },
+  "removeBackground": {
+    "message": "Remove Background"
+  },
+  "useMyOwnTheme": {
+    "message": "Use My Own Theme"
+  },
+  "copyThemeLink": {
+    "message": "Copy Theme Link"
+  },
+  "notConnected": {
+    "message": "Not connected"
+  },
+  "nothingPlayingYet": {
+    "message": "Nothing playing yet"
+  },
+  "sessionHistory": {
+    "message": "Session History"
+  },
+  "copyTracklist": {
+    "message": "Copy Tracklist"
+  },
+  "followHostVolume": {
+    "message": "Follow Host Volume"
+  },
+  "snapToHost": {
+    "message": "Snap to Host"
+  },
+  "mute": {
+    "message": "Mute"
+  },
+  "maxVolume": {
+    "message": "Max volume"
+  },
+  "keepScreenAwake": {
+    "message": "Keep Screen Awake"
+  },
+  "showStreamChat": {
+    "message": "Show Stream Chat"
+  },
+  "loadStream": {
+    "message": "Load stream"
+  },
+  "randomRoom": {
+    "message": "Random room"
+  },
+  "publicDirectory": {
+    "message": "Public directory"
+  },
+  "popular": {
+    "message": "Popular"
+  },
+  "newest": {
+    "message": "Newest"
+  },
+  "refresh": {
+    "message": "Refresh"
+  },
+  "gotIt": {
+    "message": "Got it"
+  },
+  "hide": {
+    "message": "Hide"
+  },
+  "install": {
+    "message": "Install"
+  },
+  "openSource": {
+    "message": "Open Source"
+  },
+  "tapToSyncUnmute": {
+    "message": "Tap to Sync & Unmute"
+  },
+  "tabListen": {
+    "message": "🎧 Listen"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ Host Studio"
+  },
+  "tabTheme": {
+    "message": "🎨 Theme"
+  },
+  "tabVodReplay": {
+    "message": "📼 VOD Replay"
+  },
+  "quotaWarningText": {
+    "message": "Community relay reached its daily free limit (resets at 00:00 UTC)."
+  },
+  "quotaWarningLink": {
+    "message": "Enter a custom relay below or deploy your own free Cloudflare relay in 3 minutes →"
+  },
+  "ytSigninTip": {
+    "message": "Tip: Sign into YouTube in this browser (and install the StreamSync extension) so age-restricted or embed-blocked tracks automatically open in YouTube Music and stay in sync."
+  },
+  "streamCardTitle": {
+    "message": "Watch Live Stream Alongside Music"
+  },
+  "theaterMode": {
+    "message": "⛶ Theater"
+  },
+  "streamUrlLabel": {
+    "message": "Stream URL (Twitch, YouTube Live, or Kick)"
+  },
+  "queueTitle": {
+    "message": "🎵 Up-Next Queue"
+  },
+  "suggestTitle": {
+    "message": "💡 Suggest a track"
+  },
+  "mobileChatTab": {
+    "message": "💬 Chat"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 Queue"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ Controls"
+  },
+  "chatEmptyHint": {
+    "message": "Say hi — messages vanish when you leave."
+  },
+  "chatNickAria": {
+    "message": "Nickname (optional)"
+  },
+  "chatNickPlaceholder": {
+    "message": "Nickname"
+  },
+  "chatInputAria": {
+    "message": "Room message"
+  },
+  "chatPlaceholder": {
+    "message": "Message… (max 140)"
+  },
+  "chatSend": {
+    "message": "Send"
+  },
+  "roomMessagesTitle": {
+    "message": "Room Messages"
+  },
+  "roomMessages": {
+    "message": "Room Messages"
+  },
+  "chatModeOpen": {
+    "message": "Open — everyone can chat"
+  },
+  "chatModeSlow": {
+    "message": "Slow — 1 message per 10s"
+  },
+  "chatModeOff": {
+    "message": "Off — room chat disabled"
+  },
+  "blockedWords": {
+    "message": "Blocked Words"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "spam, link drops…"
+  },
+  "publishChatSettings": {
+    "message": "Publish Chat Settings"
+  },
+  "publishChatOk": {
+    "message": "Room chat settings published."
+  },
+  "chatSlowWait": {
+    "message": "Chat is slow — wait 10 seconds between messages."
+  },
+  "streamLockPrompt": {
+    "message": "Host this room to load a synced multi-stream"
+  },
+  "hsLiveControls": {
+    "message": "⚡ Live Controls"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ Queue & Listeners"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ Room / OBS / Keys"
+  },
+  "sectionPlayback": {
+    "message": "Playback"
+  },
+  "sectionPlaylistImporter": {
+    "message": "Playlist Importer"
+  },
+  "sectionVodRecorder": {
+    "message": "VOD Setlist Recorder"
+  },
+  "sectionQueuePolicy": {
+    "message": "Queue Policy"
+  },
+  "queuePolicyOpen": {
+    "message": "Open Queue"
+  },
+  "queuePolicySuggestions": {
+    "message": "Suggestions Only (Host Approves)"
+  },
+  "queuePolicyPaid": {
+    "message": "Paid / Tip-Gated (!sr / !play)"
+  },
+  "sectionListenerControls": {
+    "message": "Listener Controls"
+  },
+  "multiStreamLinks": {
+    "message": "Multi-Stream Links"
+  },
+  "sectionRoom": {
+    "message": "Room"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "OBS Overlay URL is transparent inside OBS Browser Source; Preview URL tests the card on a dark background in your browser."
+  },
+  "firstRunCallout": {
+    "message": "First-time setup (one time only): Click 🔑 Generate Host Key below to claim your room and unlock Live Controls. Your key is saved automatically in this browser."
+  },
+  "sectionHostKey": {
+    "message": "Host Key"
+  },
+  "sectionRelay": {
+    "message": "Relay"
+  },
+  "sectionBranding": {
+    "message": "Branding & Discord"
+  },
+  "roomBackdrop": {
+    "message": "Room Backdrop"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "Brightness"
+  },
+  "themeBlur": {
+    "message": "Blur"
+  },
+  "themeGlassOpacity": {
+    "message": "Glass Opacity"
+  },
+  "followHostTheme": {
+    "message": "Follow Host Room Theme"
+  },
+  "hostARoom": {
+    "message": "🎛️ Host a Room"
+  },
+  "joinRoomBtn": {
+    "message": "Join room"
+  },
+  "customRelaySummary": {
+    "message": "Custom relay server (optional)"
+  },
+  "relayOrigin": {
+    "message": "Relay origin"
+  },
+  "relayHint": {
+    "message": "Leave blank to use the default relay. http:// is only allowed for localhost / 127.0.0.1."
+  },
+  "savedRooms": {
+    "message": "Saved Rooms & Friends"
+  },
+  "installBannerIos": {
+    "message": "Install StreamSync: tap Share → Add to Home Screen"
+  },
+  "installBannerFirefox": {
+    "message": "Install StreamSync: menu ☰ → Install StreamSync…"
+  },
+  "installBannerAndroid": {
+    "message": "Install StreamSync: menu ⋮ → Add to Home screen / Install app"
+  },
+  "presetObsidianNeon": {
+    "message": "Obsidian Neon"
+  },
+  "presetSynthwaveSunset": {
+    "message": "Synthwave Sunset"
+  },
+  "presetMatrixTerminal": {
+    "message": "Matrix Terminal"
+  },
+  "presetCleanFrosted": {
+    "message": "Clean Frosted"
+  },
+  "vodBackLink": {
+    "message": "← Rooms"
+  },
+  "vodTitle": {
+    "message": "VOD Soundtrack Replay"
+  },
+  "vodIntroHint": {
+    "message": "Paste a YouTube VOD link and load the setlist JSON recorded by the host (StreamSync panel → Host mode → Record VOD Setlist — often pasted in the YouTube VOD description or shared in Discord). The soundtrack player below follows the VOD so every song hits at the right moment."
+  },
+  "vodInputLabel": {
+    "message": "YouTube VOD URL or 11-char video ID"
+  },
+  "vodSetlistLabel": {
+    "message": "Setlist JSON (paste)"
+  },
+  "vodUploadBtn": {
+    "message": "Upload setlist file…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "Load replay"
+  },
+  "vodStreamTitle": {
+    "message": "Stream VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "Soundtrack"
+  },
+  "vodUnlockBtn": {
+    "message": "Tap to unlock soundtrack audio"
+  },
+  "vodTracklistTitle": {
+    "message": "Tracklist"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "Load another VOD"
+  },
+  "vodChapterHint": {
+    "message": "Click any chapter to jump the VOD (and soundtrack) to that song."
+  }
 }

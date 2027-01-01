@@ -101,17 +101,19 @@ boot();
   const android = /Android/i.test(ua);
   if (!ios && !android) return;
   let deferredInstall = null;
+  const installText = (key, fallback) =>
+    typeof t === "function" ? t(key) : fallback; // v2.4 i18n with English fallback
   if (ios) {
-    el.installBannerText.textContent = "Install StreamSync as an app: tap Share (↑) at the bottom of Safari, then Add to Home Screen.";
+    el.installBannerText.textContent = installText("installBannerIos", "Install StreamSync as an app: tap Share (↑) at the bottom of Safari, then Add to Home Screen.");
     el.installBanner.hidden = false;
   } else if (/Firefox/i.test(ua)) {
-    el.installBannerText.textContent = "Install StreamSync as an app: tap Menu (⋮) → More → Add app to Home screen.";
+    el.installBannerText.textContent = installText("installBannerFirefox", "Install StreamSync as an app: tap Menu (⋮) → More → Add app to Home screen.");
     el.installBanner.hidden = false;
   } else {
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredInstall = e;
-      el.installBannerText.textContent = "Install StreamSync on your Home Screen (tip: use Firefox on Android for simultaneous stream + music audio).";
+      el.installBannerText.textContent = installText("installBannerAndroid", "Install StreamSync on your Home Screen (tip: use Firefox on Android for simultaneous stream + music audio).");
       el.btnInstallPwa.hidden = false;
       el.installBanner.hidden = false;
     });

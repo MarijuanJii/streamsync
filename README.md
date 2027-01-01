@@ -4,32 +4,36 @@
 
 > **Official Store Listings:** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobile PWA (iOS & Android)**, and **OBS Studio**: one person hosts, everyone else follows through a lightweight Cloudflare Workers relay with automatic clock-drift correction.
+**Language:** English · [Deutsch](docs/README.de.md) · [Español](docs/README.es.md) · [Français](docs/README.fr.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md) · [Русский](docs/README.ru.md) · [Türkçe](docs/README.tr.md) · [简体中文](docs/README.zh-CN.md)
+
+Synchronized playback across **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobile PWA (iOS & Android)**, and **OBS Studio**: one person hosts, everyone else follows through a lightweight Cloudflare Workers relay with automatic clock-drift correction. StreamSync serves two use cases out of the box: pure synced YouTube / YouTube Music listening sessions, and live multi-stream rooms that embed Twitch / YouTube Live / Kick streams alongside the music.
 
 ![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
 
 *StreamSync is not affiliated with YouTube, Google, or YouTube Music.*
 
-## Viewer Capacity & Scaling Tiers
-
-| Tier | Cost | Capacity | Notes |
-| --- | --- | --- | --- |
-| Free Community Relay | $0 | up to 95K requests/day | Shared Cloudflare Workers Free quota; `state.json` is edge-cached (`max-age=2, stale-while-revalidate=3`); Supporter Pass bypasses the cap |
-| Free Self-Hosted Sidecar + Cloudflare Tunnel | $0/mo | 1,500–5,000+ concurrent viewers, 24/7 | Run your own relay sidecar and expose it via `cloudflared` tunnel |
-| Big Streamer Tier | $5/mo (Workers Paid) or $5–$10/mo (VPS) | 10K–50K+ concurrent viewers | Workers Paid removes the free-tier request ceiling; edge-cached `state.json` absorbs poll traffic |
-
 ## Quick Downloads & Setup (Windows, macOS, Linux & Mobile)
 
-- **1. Firefox Add-on (Desktop & Android — Easiest, No Desktop App Needed):**
-  - Download `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` from the [**Releases page**](https://github.com) (or load `extension/manifest.json` via `about:debugging`).
-  - Works directly on `https://music.youtube.com` and `https://www.youtube.com` across Windows, macOS, Linux, and Firefox for Android with full Host/Listener sync, Saved Rooms (Friends list with live status badges), Collaborative Queue, Live Reactions, and a dockable Firefox Sidebar.
-- **2. Chromium Extension (Chrome, Edge, Brave, Opera — MV3):**
-  - Download `streamsync-chromium-extension-v2.2.2.zip` from the [**Releases page**](https://github.com), extract it, then in `chrome://extensions` enable **Developer mode** and click **Load unpacked** on the extracted folder (see [Browser Extensions](#browser-extensions-chromium--firefox-mv3) below for building from source).
-  - Same Host/Listener sync, playlist importer, active-playlist badge, and session history as the Firefox build.
-- **3. Web & Mobile Listener App (iOS, Android, Chrome, Edge, Brave — Zero Install):**
+- **1. Web & Mobile PWA — Zero Install (iOS, Android, Chrome, Edge, Brave):**
   - Open [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev) in any browser and join any room immediately.
-- **4. Pear Desktop Plugin (Windows, macOS & Linux):**
+- **2. Chrome Web Store & Firefox Add-ons:**
+  - **Firefox (Desktop & Android):** download `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` from the [**Releases page**](https://github.com) (or load `extension/manifest.json` via `about:debugging`). Works directly on `https://music.youtube.com` and `https://www.youtube.com` across Windows, macOS, Linux, and Firefox for Android with full Host/Listener sync, Saved Rooms (Friends list with live status badges), Collaborative Queue, Live Reactions, and a dockable Firefox Sidebar.
+  - **Chromium (Chrome, Edge, Brave, Opera — MV3):** download `streamsync-chromium-extension-v2.2.2.zip` from the [**Releases page**](https://github.com), extract it, then in `chrome://extensions` enable **Developer mode** and click **Load unpacked** on the extracted folder (see [Browser Extensions](#browser-extensions-chromium--firefox-mv3) below for building from source). Same Host/Listener sync, playlist importer, active-playlist badge, and session history as the Firefox build.
+- **3. Pear Desktop Plugin (Windows, macOS & Linux):**
   - Download `stream-sync-pear-plugin-v2.2.2.zip` from the [**Releases page**](https://github.com), extract the `stream-sync/` folder into Pear Desktop's `src/plugins/` directory, and build Pear Desktop (`pnpm dist`).
+- **4. Headless CLI Bridge:**
+  - Run sync without any GUI against Pear Desktop's local API — see [Bridge CLI](#bridge-cli-headless--advanced) below.
+
+## v2.3.x – v2.4.0 Highlights
+
+- **v2.4.0 — Directory check-in rate limiting:** the relay now rate-limits directory check-ins (per IP and per room), hardening public-room discovery against abuse.
+- **v2.4.0 — Host-controlled ephemeral room messages:** open / slow / off modes plus blocked words, with zero persistence — room messages are never stored.
+- **v2.4.0 — Shared BTTV/7TV emotes:** rendered inline in chat and as floating reactions over the Now-Playing stage and the OBS overlay, behind a hardened CSP for emote CDNs.
+- **v2.4.0 — Offline-room stream box lock:** offline rooms now show "Host this room to load a synced multi-stream" instead of stale embeds.
+- **v2.4.0 — Faster first paint:** service-worker pre-cache of icons and hero art.
+- **v2.3.x — Theme Studio customization:** Brightness / Blur / Glass Opacity sliders, 4 one-tap presets, Room Backdrop presets, and Follow Host Room Theme.
+- **v2.3.x — Multi-Stream Links:** YouTube / Twitch / Kick switcher pills alongside the synced music.
+- **v2.3.x — VOD Replay, Saved Rooms, paid tip-gated queue & directory federation.**
 
 ## Web & Mobile PWA Companion (iOS, Android, & Web)
 
@@ -45,16 +49,15 @@ No installation required—friends without Pear Desktop or listeners on iPhone, 
 
 By default, StreamSync uses a shared community relay (`https://streamsync-relay.streamsync-app.workers.dev`). If you host large watch-parties or streams, setting up your own private Cloudflare relay takes about 5–10 minutes and avoids shared daily limits.
 
-### Choosing Your Relay Tier (Scaling Guide)
+### Relay & Scaling Tiers
 
-| Setup | Cost | Best for | Request budget |
+| Tier | Cost | Capacity / Best for | Notes |
 | --- | --- | --- | --- |
-| **Shared community relay** (the default) | $0 | Friend groups & small streams | Shared free-tier pool — fine for everyday listening, but a very busy public event can exhaust it |
-| **Your own relay on Workers Free** | $0 | Mid-size streams & regular watch-parties | 100,000 requests/day on your own account (automatically uses HTTP polling if a room gets busy) |
-| **Workers Paid** (`RELAY_TIER=paid`) | $5/month | Large public streams & always-on rooms | 10M requests/month — keeps everyone on real-time WebSockets |
-
-- **Workers Free ($0/month):** Includes 100,000 requests/day and SQLite Durable Objects. Great for friend groups and small rooms (automatically uses HTTP polling if a room gets busy).
-- **Workers Paid ($5/month):** Includes 10M requests/month. Best for large streams and public rooms (keeps everyone on real-time WebSockets and raises per-socket rate limits). Set `RELAY_TIER=paid` (see the deploy steps below) to opt in.
+| **Shared community relay** (default) | $0 | Friend groups & small streams | Shared Cloudflare Workers Free quota — up to 95K requests/day; `state.json` is edge-cached (`max-age=2, stale-while-revalidate=3`); Supporter Pass bypasses the cap. Fine for everyday listening, but a very busy public event can exhaust it |
+| **Free self-hosted sidecar + Cloudflare Tunnel** | $0/mo | 1,500–5,000+ concurrent viewers, 24/7 | Run your own relay sidecar and expose it via a `cloudflared` tunnel |
+| **Your own relay on Workers Free** | $0 | Mid-size streams & regular watch-parties | 100,000 requests/day on your own account + SQLite Durable Objects (automatically uses HTTP polling if a room gets busy) |
+| **Workers Paid** (`RELAY_TIER=paid`) | $5/month | Large public streams & always-on rooms | 10M requests/month — keeps everyone on real-time WebSockets and raises per-socket rate limits. Set `RELAY_TIER=paid` (see the deploy steps below) to opt in |
+| **Big Streamer Tier** | $5/mo (Workers Paid) or $5–$10/mo (VPS) | 10K–50K+ concurrent viewers | Workers Paid removes the free-tier request ceiling; edge-cached `state.json` absorbs poll traffic |
 
 ### Option A: 1-Click Browser Deploy (No Coding or Terminal Needed)
 
@@ -211,12 +214,13 @@ Both builds are gitignored output directories; the packaged releases in `dist-re
 | `extension/` | Shared MV3 browser-extension source (Firefox-flavored; transformed for Chromium at build time) |
 | `scripts/build-chromium.mjs` / `scripts/build-firefox.mjs` | Zero-dependency build scripts emitting `dist-chromium/`, `dist-firefox/`, and packaged releases in `dist-releases/` |
 | `relay/` | Cloudflare Worker relay + Durable Object rooms and directory (`wrangler.jsonc`) |
+| `wrangler.web.jsonc` | Cloudflare Workers config for the web PWA deploy (deployed via `wrangler deploy -c wrangler.web.jsonc`) |
 | `bridge/src/index.ts` | Headless CLI bridge that talks to Pear Desktop's local API server |
 | `shared/protocol.ts` | Wire protocol shared by plugin, relay, and bridge (SPEC.md §4A) |
 | `web/` | Installable iOS, Android, and desktop web listener PWA (`https://streamsync-web.streamsync-app.workers.dev`) |
 | `docs/index.html` | GitHub Pages invite landing page (`?room=<id>&relay=<origin>`) |
 
-## Plugin (recommended)
+## Pear Desktop Plugin
 
 1. Copy or symlink `plugin/stream-sync` into your Pear Desktop plugins directory.
 2. Enable **StreamSync** from the plugin menu.
@@ -279,6 +283,7 @@ passed with `--pear-token` or the `PEAR_API_TOKEN` / `PEAR_TOKEN` environment va
 - **Strict Embed & Payload Validation** — live stream embeds are restricted to official HTTPS domains (`twitch.tv`, `youtube.com`, `youtu.be`, `kick.com`), and all WebSocket/VOD JSON inputs are schema-validated.
 - **Abuse & Quota Protection** — per-connection rate limiting and host-authenticated moderation protect public rooms and keep free-tier relays within daily request limits.
 - **Private Webhooks, Never Broadcast (v2.2)** — Discord webhook URLs live only in the room Durable Object's private storage: they are never included in state packets, `state.json`, or WebSocket broadcasts. Incoming URLs must match a strict `https://discord.com/api/webhooks/...` allowlist (SSRF prevention), outgoing embeds disable mention parsing (`allowed_mentions: { parse: [] }`) with `@`-stripped track text, and the public `/room/:id/next` endpoint exposes only now-playing metadata — never credentials.
+- **v2.3–v2.4 Hardening** — an adversarial break-it test suite guards every release; oversized-JSON request bodies are capped at the edge; directory check-ins are rate-limited per IP and per room; ephemeral room chat strips @mentions/control characters and is never stored; and a hardened CSP governs the BTTV/7TV emote CDNs.
 
 ## Invite page / custom domain
 

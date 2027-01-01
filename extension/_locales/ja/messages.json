@@ -122,5 +122,266 @@
   },
   "tapToSyncUnmute": {
     "message": "タップして同期＆ミュート解除"
+  },
+  "tabListen": {
+    "message": "🎧 聴く"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ ホストスタジオ"
+  },
+  "tabTheme": {
+    "message": "🎨 テーマ"
+  },
+  "tabVodReplay": {
+    "message": "📼 VODリプレイ"
+  },
+  "quotaWarningText": {
+    "message": "コミュニティリレーが1日の無料制限に達しました（00:00 UTCにリセット）。"
+  },
+  "quotaWarningLink": {
+    "message": "下方でカスタムリレーを入力するか、3分で無料のCloudflareリレーをデプロイ →"
+  },
+  "ytSigninTip": {
+    "message": "ヒント：このブラウザでYouTubeにサインインし（StreamSync拡張もインストール）、年齢制限や埋め込み禁止の曲が自動的にYouTube Musicで開き、同期を維持するようにします。"
+  },
+  "streamCardTitle": {
+    "message": "音楽と同時にライブ配信を見る"
+  },
+  "theaterMode": {
+    "message": "⛶ シアター"
+  },
+  "streamUrlLabel": {
+    "message": "配信URL（Twitch、YouTube Live、Kick）"
+  },
+  "queueTitle": {
+    "message": "🎵 次の曲キュー"
+  },
+  "suggestTitle": {
+    "message": "💡 曲を提案"
+  },
+  "mobileChatTab": {
+    "message": "💬 チャット"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 キュー"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ コントロール"
+  },
+  "chatEmptyHint": {
+    "message": "こんにちは — メッセージは退出すると消えます。"
+  },
+  "chatNickAria": {
+    "message": "ニックネーム（任意）"
+  },
+  "chatNickPlaceholder": {
+    "message": "ニックネーム"
+  },
+  "chatInputAria": {
+    "message": "ルームメッセージ"
+  },
+  "chatPlaceholder": {
+    "message": "メッセージ…（最大140文字）"
+  },
+  "chatSend": {
+    "message": "送信"
+  },
+  "roomMessagesTitle": {
+    "message": "ルームメッセージ"
+  },
+  "roomMessages": {
+    "message": "ルームメッセージ"
+  },
+  "chatModeOpen": {
+    "message": "オープン — 全員がチャット可能"
+  },
+  "chatModeSlow": {
+    "message": "スロー — 10秒に1メッセージ"
+  },
+  "chatModeOff": {
+    "message": "オフ — ルームチャット無効"
+  },
+  "blockedWords": {
+    "message": "禁止ワード"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "スパム、リンク連投…"
+  },
+  "publishChatSettings": {
+    "message": "チャット設定を公開"
+  },
+  "publishChatOk": {
+    "message": "チャット設定を公開しました。"
+  },
+  "chatSlowWait": {
+    "message": "チャットはスローモードです — メッセージ間は10秒待ってください。"
+  },
+  "streamLockPrompt": {
+    "message": "このルームをホストして同期マルチ配信を読み込む"
+  },
+  "hsLiveControls": {
+    "message": "⚡ ライブコントロール"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ キューとリスナー"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ ルーム / OBS / キー"
+  },
+  "sectionPlayback": {
+    "message": "再生"
+  },
+  "sectionPlaylistImporter": {
+    "message": "プレイリストインポーター"
+  },
+  "sectionVodRecorder": {
+    "message": "VODセットリストレコーダー"
+  },
+  "sectionQueuePolicy": {
+    "message": "キューポリシー"
+  },
+  "queuePolicyOpen": {
+    "message": "オープンキュー"
+  },
+  "queuePolicySuggestions": {
+    "message": "提案のみ（ホストが承認）"
+  },
+  "queuePolicyPaid": {
+    "message": "有料／投げ銭ゲート（!sr / !play）"
+  },
+  "sectionListenerControls": {
+    "message": "リスナーコントロール"
+  },
+  "multiStreamLinks": {
+    "message": "マルチ配信リンク"
+  },
+  "sectionRoom": {
+    "message": "ルーム"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "OBSオーバーレイURLはOBSブラウザソース内で透明です。プレビューURLはブラウザ上の暗い背景でカードをテストします。"
+  },
+  "firstRunCallout": {
+    "message": "初回セットアップ（一度きり）：下の🔑ホストキーを生成をクリックしてルームを取得し、ライブコントロールを解除しましょう。キーはこのブラウザに自動保存されます。"
+  },
+  "sectionHostKey": {
+    "message": "ホストキー"
+  },
+  "sectionRelay": {
+    "message": "リレー"
+  },
+  "sectionBranding": {
+    "message": "ブランディングとDiscord"
+  },
+  "roomBackdrop": {
+    "message": "ルームの背景"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "明るさ"
+  },
+  "themeBlur": {
+    "message": "ぼかし"
+  },
+  "themeGlassOpacity": {
+    "message": "ガラスの不透明度"
+  },
+  "followHostTheme": {
+    "message": "ホストのルームテーマに従う"
+  },
+  "hostARoom": {
+    "message": "🎛️ ルームをホスト"
+  },
+  "joinRoomBtn": {
+    "message": "ルームに参加"
+  },
+  "customRelaySummary": {
+    "message": "カスタムリレーサーバー（任意）"
+  },
+  "relayOrigin": {
+    "message": "リレーオリジン"
+  },
+  "relayHint": {
+    "message": "空欄にするとデフォルトのリレーを使用します。http:// は localhost / 127.0.0.1 のみ許可されます。"
+  },
+  "savedRooms": {
+    "message": "保存済みルームと友達"
+  },
+  "installBannerIos": {
+    "message": "StreamSyncをインストール：共有タップ → ホーム画面に追加"
+  },
+  "installBannerFirefox": {
+    "message": "StreamSyncをインストール：メニュー☰ → StreamSync的安装…"
+  },
+  "installBannerAndroid": {
+    "message": "StreamSyncをインストール：メニュー⋮ → ホーム画面に追加/アプリをインストール"
+  },
+  "presetObsidianNeon": {
+    "message": "オブシディアンネオン"
+  },
+  "presetSynthwaveSunset": {
+    "message": "シンセウェーブサンセット"
+  },
+  "presetMatrixTerminal": {
+    "message": "マトリックスターミナル"
+  },
+  "presetCleanFrosted": {
+    "message": "クリーンフロスティング"
+  },
+  "vodBackLink": {
+    "message": "← ルーム一覧"
+  },
+  "vodTitle": {
+    "message": "VODサウンドトラック再生"
+  },
+  "vodIntroHint": {
+    "message": "YouTubeのVODリンクを貼り付け、ホストが記録したセットリストJSONを読み込みます（StreamSyncパネル → ホストモード → VODセットリスト録音 — YouTubeのVOD説明に記載またはDiscordで共有されていることが多い）。下のサウンドトラックプレイヤーはVODに追従し、すべての曲が正しいタイミングで再生されます。"
+  },
+  "vodInputLabel": {
+    "message": "YouTube VOD URL または 11 文字の動画 ID"
+  },
+  "vodSetlistLabel": {
+    "message": "セットリスト JSON（貼り付け）"
+  },
+  "vodUploadBtn": {
+    "message": "セットリストファイルをアップロード…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "再生を読み込む"
+  },
+  "vodStreamTitle": {
+    "message": "配信 VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "サウンドトラック"
+  },
+  "vodUnlockBtn": {
+    "message": "タップしてサウンドトラックの音声を解除"
+  },
+  "vodTracklistTitle": {
+    "message": "曲目リスト"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "別の VOD を読み込む"
+  },
+  "vodChapterHint": {
+    "message": "章をクリックすると VOD（とサウンドトラック）がその曲に移動します。"
   }
 }

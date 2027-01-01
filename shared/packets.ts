@@ -10,6 +10,18 @@ export interface StreamUrlSet {
   kick?: string | null;
 }
 
+/** v2.4: host-toggled room chat modes — open, slow (1 msg/10s), or off. */
+export type ChatMode = "open" | "slow" | "off";
+
+/** v2.4: ephemeral room chat frame broadcast over /ws (never persisted). */
+export interface ChatBroadcast {
+  type: "chat_msg";
+  id: string;
+  sender: string;
+  text: string;
+  ts: number;
+}
+
 /** Exact `v: 1` per-room state packet (SPEC.md §4A). */
 export interface RoomStatePacket {
   v: 1;
@@ -77,6 +89,10 @@ export interface RoomStatePacket {
   /** v2.3.2: rolling recent reactions (best-effort, in-memory on the DO) so
    *  poll-only OBS overlays can diff new emojis without a WebSocket. */
   reactions?: ReactionBroadcast[];
+  /** v2.4: host chat mode for ephemeral room chat (default "open"). */
+  chat_mode?: ChatMode;
+  /** v2.4: host blocked-words list for room chat (sanitized, lowercased). */
+  blocked_words?: string[];
 }
 
 /** Host-published fields; the relay stamps `started_at` / `server_stamp` / `seq`. */
@@ -129,4 +145,8 @@ export interface HostStatePublish {
   playlist_url?: string;
   /** v2.3.2: optional room title shown to listeners (empty string clears). */
   room_title?: string;
+  /** v2.4: host chat mode toggle ("open" | "slow" | "off"; default "open"). */
+  chat_mode?: ChatMode;
+  /** v2.4: comma-separated blocked words for room chat (empty string clears). */
+  blocked_words?: string;
 }

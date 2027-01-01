@@ -28,7 +28,7 @@
     <span id="conn-dot" class="conn-dot dot-live" aria-hidden="true"></span>
     <h1><a href="./index.html" style="color:inherit;text-decoration:none">StreamSync</a></h1>
   </div>
-  <a href="./index.html" class="vod-back-link">← Rooms</a>
+  <a href="./index.html" class="vod-back-link" data-i18n="vodBackLink">← Rooms</a>
 </header>
 
 <main>
@@ -36,27 +36,27 @@
   <!-- =============================================================== setup -->
   <section id="setup-view">
     <div class="card join-card">
-      <h2>VOD Soundtrack Replay</h2>
-      <p class="hint">
+      <h2 data-i18n="vodTitle">VOD Soundtrack Replay</h2>
+      <p class="hint" data-i18n="vodIntroHint">
         Paste a YouTube VOD link and load the setlist JSON recorded by the host
         (StreamSync panel → Host mode → Record VOD Setlist — often pasted in the YouTube VOD description or shared in Discord). The soundtrack
         player below follows the VOD so every song hits at the right moment.
       </p>
       <form id="setup-form">
-        <label for="vod-input">YouTube VOD URL or 11-char video ID</label>
+        <label for="vod-input" data-i18n="vodInputLabel">YouTube VOD URL or 11-char video ID</label>
         <input id="vod-input" type="text" inputmode="url" autocomplete="off"
                spellcheck="false" placeholder="https://www.youtube.com/watch?v=...">
 
-        <label for="setlist-text">Setlist JSON (paste)</label>
+        <label for="setlist-text" data-i18n="vodSetlistLabel">Setlist JSON (paste)</label>
         <textarea id="setlist-text" rows="5" spellcheck="false"
                   placeholder='{"v":1,"room":"...","events":[...]}'></textarea>
 
         <div class="control-row">
-          <button id="btn-file" class="btn btn-ghost" type="button">Upload setlist file…</button>
+          <button id="btn-file" class="btn btn-ghost" type="button" data-i18n="vodUploadBtn">Upload setlist file…</button>
           <input id="setlist-file" type="file" accept=".json,application/json" hidden>
         </div>
 
-        <button class="btn btn-primary" type="submit">Load replay</button>
+        <button class="btn btn-primary" type="submit" data-i18n="vodLoadReplayBtn">Load replay</button>
         <p id="setup-error" class="error" role="alert" hidden></p>
       </form>
     </div>
@@ -65,7 +65,7 @@
   <!-- =============================================================== replay -->
   <section id="replay-view" hidden>
     <div class="card">
-      <h2>Stream VOD</h2>
+      <h2 data-i18n="vodStreamTitle">Stream VOD</h2>
       <div class="player-shell">
         <div id="vod-player"></div>
       </div>
@@ -73,11 +73,11 @@
     </div>
 
     <div class="card">
-      <h2>Soundtrack</h2>
+      <h2 data-i18n="vodSoundtrackTitle">Soundtrack</h2>
       <div class="player-shell">
         <div id="st-player"></div>
         <div id="st-unlock-overlay">
-          <button id="btn-st-unlock" class="btn btn-primary btn-lg" type="button">Tap to unlock soundtrack audio</button>
+          <button id="btn-st-unlock" class="btn btn-primary btn-lg" type="button" data-i18n="vodUnlockBtn">Tap to unlock soundtrack audio</button>
         </div>
       </div>
       <div class="now-playing">
@@ -89,10 +89,10 @@
 
     <div class="card directory-card">
       <div class="directory-head">
-        <h2>Tracklist</h2>
-        <button id="btn-reload" class="btn btn-ghost" type="button">Load another VOD</button>
+        <h2 data-i18n="vodTracklistTitle">Tracklist</h2>
+        <button id="btn-reload" class="btn btn-ghost" type="button" data-i18n="vodLoadAnotherBtn">Load another VOD</button>
       </div>
-      <p class="hint">Click any chapter to jump the VOD (and soundtrack) to that song.</p>
+      <p class="hint" data-i18n="vodChapterHint">Click any chapter to jump the VOD (and soundtrack) to that song.</p>
       <div id="tracklist" class="room-list" aria-live="polite"></div>
     </div>
   </section>
@@ -100,6 +100,7 @@
 </main>
 <footer class="app-footer"><a href="https://github.com/pear-devs/pear-desktop/releases" target="_blank" rel="noopener noreferrer">Host with Pear Desktop ↗</a> &middot; Built by <a href="https://github.com/MarijuanJii/streamsync" target="_blank" rel="noopener noreferrer">MarijuanJii</a> &middot; <a href="https://github.com/MarijuanJii/streamsync" target="_blank" rel="noopener noreferrer">Open Source</a></footer>
 
+<script src="i18n.js" defer></script>
 <script src="vod-player.js" defer></script>
 <script src="vod-sync.js" defer></script>
 <script src="vod.js" defer></script>

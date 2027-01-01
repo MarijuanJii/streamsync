@@ -1,5 +1,5 @@
-const CACHE_NAME = "streamsync-v2.3.9";
-const ASSETS = ["/", "/index.html", "/style.css", "/app.js", "/app-core.js", "/app-packet.js", "/app-media.js", "/app-reactions.js", "/app-controls.js", "/app-embed.js", "/app-studio.js", "/app-host.js", "/app-host-studio.js", "/app-host-parity.js", "/app-playlist-import.js", "/app-vod-recorder.js", "/app-saved-rooms.js", "/app-tabs.js", "/app-theme.js", "/app-theme-custom.js", "/app-lyrics.js", "/overlay.html", "/overlay.js", "/overlay-lyrics.js", "/overlay-reactions.js", "/vod.html", "/vod.js", "/vod-player.js", "/vod-sync.js", "/manifest.webmanifest"];
+const CACHE_NAME = "streamsync-v2.4.0";
+const ASSETS = ["/", "/index.html", "/style.css", "/app.js", "/app-core.js", "/app-packet.js", "/app-media.js", "/app-reactions.js", "/app-controls.js", "/app-embed.js", "/app-studio.js", "/app-host.js", "/app-host-studio.js", "/app-host-parity.js", "/app-playlist-import.js", "/app-vod-recorder.js", "/app-saved-rooms.js", "/app-tabs.js", "/app-theme.js", "/app-theme-custom.js", "/app-lyrics.js", "/emote-catalog.js", "/i18n.js", "/overlay.html", "/overlay.js", "/overlay-lyrics.js", "/overlay-reactions.js", "/vod.html", "/vod.js", "/vod-player.js", "/vod-sync.js", "/manifest.webmanifest", "/icon-32.png", "/icon-128.png", "/hero-waveform.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));

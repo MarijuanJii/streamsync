@@ -3,44 +3,385 @@
     "message": "StreamSync",
     "description": "Product name — do not translate."
   },
-  "joinRoom": { "message": "Odaya katıl" },
-  "roomId": { "message": "Oda Kimliği" },
-  "hostRoom": { "message": "Oda oluştur" },
-  "leave": { "message": "Ayrıl" },
-  "share": { "message": "Paylaş" },
-  "copyLink": { "message": "Bağlantıyı kopyala" },
-  "queue": { "message": "Sıra" },
-  "chat": { "message": "Sohbet" },
-  "suggestTrack": { "message": "Parça öner" },
-  "addSong": { "message": "Sıraya ekle" },
-  "lyrics": { "message": "Sözler" },
-  "themeStudio": { "message": "Tema Stüdyosu" },
-  "apply": { "message": "Uygula" },
-  "reset": { "message": "Sıfırla" },
-  "matchPlatform": { "message": "Akış Platformuna Uyarla" },
-  "uploadBackground": { "message": "Arka Plan Yükle…" },
-  "removeBackground": { "message": "Arka Planı Kaldır" },
-  "useMyOwnTheme": { "message": "Kendi Temamı Kullan" },
-  "copyThemeLink": { "message": "Tema Bağlantısını Kopyala" },
-  "notConnected": { "message": "Bağlı değil" },
-  "nothingPlayingYet": { "message": "Henüz bir şey çalmıyor" },
-  "sessionHistory": { "message": "Oturum Geçmişi" },
-  "copyTracklist": { "message": "Parça Listesini Kopyala" },
-  "followHostVolume": { "message": "Oda Sahibi Sesini Takip Et" },
-  "snapToHost": { "message": "Oda Sahibine Eşitle" },
-  "mute": { "message": "Sessize Al" },
-  "maxVolume": { "message": "Maks. Ses" },
-  "keepScreenAwake": { "message": "Ekranı Açık Tut" },
-  "showStreamChat": { "message": "Akış Sohbetini Göster" },
-  "loadStream": { "message": "Akışı Yükle" },
-  "randomRoom": { "message": "Rastgele Oda" },
-  "publicDirectory": { "message": "Herkese Açık Dizin" },
-  "popular": { "message": "Popüler" },
-  "newest": { "message": "En Yeni" },
-  "refresh": { "message": "Yenile" },
-  "gotIt": { "message": "Anladım" },
-  "hide": { "message": "Gizle" },
-  "install": { "message": "Kur" },
-  "openSource": { "message": "Açık Kaynak" },
-  "tapToSyncUnmute": { "message": "Eşitlemek ve Sesi Açmak İçin Dokun" }
+  "joinRoom": {
+    "message": "Odaya katıl"
+  },
+  "roomId": {
+    "message": "Oda Kimliği"
+  },
+  "hostRoom": {
+    "message": "Oda oluştur"
+  },
+  "leave": {
+    "message": "Ayrıl"
+  },
+  "share": {
+    "message": "Paylaş"
+  },
+  "copyLink": {
+    "message": "Bağlantıyı kopyala"
+  },
+  "queue": {
+    "message": "Sıra"
+  },
+  "chat": {
+    "message": "Sohbet"
+  },
+  "suggestTrack": {
+    "message": "Parça öner"
+  },
+  "addSong": {
+    "message": "Sıraya ekle"
+  },
+  "lyrics": {
+    "message": "Sözler"
+  },
+  "themeStudio": {
+    "message": "Tema Stüdyosu"
+  },
+  "apply": {
+    "message": "Uygula"
+  },
+  "reset": {
+    "message": "Sıfırla"
+  },
+  "matchPlatform": {
+    "message": "Akış Platformuna Uyarla"
+  },
+  "uploadBackground": {
+    "message": "Arka Plan Yükle…"
+  },
+  "removeBackground": {
+    "message": "Arka Planı Kaldır"
+  },
+  "useMyOwnTheme": {
+    "message": "Kendi Temamı Kullan"
+  },
+  "copyThemeLink": {
+    "message": "Tema Bağlantısını Kopyala"
+  },
+  "notConnected": {
+    "message": "Bağlı değil"
+  },
+  "nothingPlayingYet": {
+    "message": "Henüz bir şey çalmıyor"
+  },
+  "sessionHistory": {
+    "message": "Oturum Geçmişi"
+  },
+  "copyTracklist": {
+    "message": "Parça Listesini Kopyala"
+  },
+  "followHostVolume": {
+    "message": "Oda Sahibi Sesini Takip Et"
+  },
+  "snapToHost": {
+    "message": "Oda Sahibine Eşitle"
+  },
+  "mute": {
+    "message": "Sessize Al"
+  },
+  "maxVolume": {
+    "message": "Maks. Ses"
+  },
+  "keepScreenAwake": {
+    "message": "Ekranı Açık Tut"
+  },
+  "showStreamChat": {
+    "message": "Akış Sohbetini Göster"
+  },
+  "loadStream": {
+    "message": "Akışı Yükle"
+  },
+  "randomRoom": {
+    "message": "Rastgele Oda"
+  },
+  "publicDirectory": {
+    "message": "Herkese Açık Dizin"
+  },
+  "popular": {
+    "message": "Popüler"
+  },
+  "newest": {
+    "message": "En Yeni"
+  },
+  "refresh": {
+    "message": "Yenile"
+  },
+  "gotIt": {
+    "message": "Anladım"
+  },
+  "hide": {
+    "message": "Gizle"
+  },
+  "install": {
+    "message": "Kur"
+  },
+  "openSource": {
+    "message": "Açık Kaynak"
+  },
+  "tapToSyncUnmute": {
+    "message": "Eşitlemek ve Sesi Açmak İçin Dokun"
+  },
+  "tabListen": {
+    "message": "🎧 Dinle"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ Sunucu Stüdyosu"
+  },
+  "tabTheme": {
+    "message": "🎨 Tema"
+  },
+  "tabVodReplay": {
+    "message": "📼 VOD Tekrarı"
+  },
+  "quotaWarningText": {
+    "message": "Topluluk aktarıcısı günlük ücretsiz sınırına ulaştı (00:00 UTC'de sıfırlanır)."
+  },
+  "quotaWarningLink": {
+    "message": "Aşağıya özel bir aktarıcı girin veya 3 dakikada kendi ücretsiz Cloudflare aktarıcınızı kurun →"
+  },
+  "ytSigninTip": {
+    "message": "İpucu: Bu tarayıcıda YouTube'da oturum açın (ve StreamSync eklentisini kurun), böylece yaş kısıtlamalı veya gömme engelli parçalar otomatik olarak YouTube Music'te açılır ve senkron kalır."
+  },
+  "streamCardTitle": {
+    "message": "Müzikle birlikte canlı yayını izleyin"
+  },
+  "theaterMode": {
+    "message": "⛶ Sinema"
+  },
+  "streamUrlLabel": {
+    "message": "Yayın URL'si (Twitch, YouTube Live veya Kick)"
+  },
+  "queueTitle": {
+    "message": "🎵 Sıradaki Kuyruk"
+  },
+  "suggestTitle": {
+    "message": "💡 Parça öner"
+  },
+  "mobileChatTab": {
+    "message": "💬 Sohbet"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 Kuyruk"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ Kontroller"
+  },
+  "chatEmptyHint": {
+    "message": "Selam ver — mesajlar ayrıldığında kaybolur."
+  },
+  "chatNickAria": {
+    "message": "Takma ad (isteğe bağlı)"
+  },
+  "chatNickPlaceholder": {
+    "message": "Takma ad"
+  },
+  "chatInputAria": {
+    "message": "Oda mesajı"
+  },
+  "chatPlaceholder": {
+    "message": "Mesaj… (en fazla 140)"
+  },
+  "chatSend": {
+    "message": "Gönder"
+  },
+  "roomMessagesTitle": {
+    "message": "Oda Mesajları"
+  },
+  "roomMessages": {
+    "message": "Oda Mesajları"
+  },
+  "chatModeOpen": {
+    "message": "Açık — herkes sohbet edebilir"
+  },
+  "chatModeSlow": {
+    "message": "Yavaş — 10 saniyede 1 mesaj"
+  },
+  "chatModeOff": {
+    "message": "Kapalı — oda sohbeti devre dışı"
+  },
+  "blockedWords": {
+    "message": "Engelli Kelimeler"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "spam, link yağmuru…"
+  },
+  "publishChatSettings": {
+    "message": "Sohbet Ayarlarını Yayınla"
+  },
+  "publishChatOk": {
+    "message": "Sohbet ayarları yayınlandı."
+  },
+  "chatSlowWait": {
+    "message": "Sohbet yavaş modda — mesajlar arasında 10 saniye bekleyin."
+  },
+  "streamLockPrompt": {
+    "message": "Senkronize çoklu yayın yüklemek için bu odayı barındırın"
+  },
+  "hsLiveControls": {
+    "message": "⚡ Canlı Kontroller"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ Kuyruk ve Dinleyiciler"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ Oda / OBS / Anahtarlar"
+  },
+  "sectionPlayback": {
+    "message": "Oynatma"
+  },
+  "sectionPlaylistImporter": {
+    "message": "Çalma Listesi İçe Aktarıcı"
+  },
+  "sectionVodRecorder": {
+    "message": "VOD Set Listesi Kaydedici"
+  },
+  "sectionQueuePolicy": {
+    "message": "Kuyruk Politikası"
+  },
+  "queuePolicyOpen": {
+    "message": "Açık Kuyruk"
+  },
+  "queuePolicySuggestions": {
+    "message": "Yalnızca Öneriler (Sunucu onaylar)"
+  },
+  "queuePolicyPaid": {
+    "message": "Ücretli / bahşiş kapılı (!sr / !play)"
+  },
+  "sectionListenerControls": {
+    "message": "Dinleyici Kontrolleri"
+  },
+  "multiStreamLinks": {
+    "message": "Çoklu Yayın Bağlantıları"
+  },
+  "sectionRoom": {
+    "message": "Oda"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "OBS Overlay URL'si OBS Tarayıcı Kaynağı içinde şeffaftır; Önizleme URL'si kartı tarayıcında koyu bir zeminde test eder."
+  },
+  "firstRunCallout": {
+    "message": "İlk kurulum (yalnızca bir kez): Odanı talep etmek ve Canlı Kontroller'i açmak için aşağıdaki 🔑 Sunucu Anahtarı Oluştur'a tıkla. Anahtarın bu tarayıcıya otomatik kaydedilir."
+  },
+  "sectionHostKey": {
+    "message": "Sunucu Anahtarı"
+  },
+  "sectionRelay": {
+    "message": "Aktarıcı"
+  },
+  "sectionBranding": {
+    "message": "Marka ve Discord"
+  },
+  "roomBackdrop": {
+    "message": "Oda Arka Planı"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "Parlaklık"
+  },
+  "themeBlur": {
+    "message": "Bulanıklık"
+  },
+  "themeGlassOpacity": {
+    "message": "Cam opaklığı"
+  },
+  "followHostTheme": {
+    "message": "Sunucu Odası Temasını İzle"
+  },
+  "hostARoom": {
+    "message": "🎛️ Oda Barındır"
+  },
+  "joinRoomBtn": {
+    "message": "Odaya Katıl"
+  },
+  "customRelaySummary": {
+    "message": "Özel aktarıcı sunucusu (isteğe bağlı)"
+  },
+  "relayOrigin": {
+    "message": "Aktarıcı adresi"
+  },
+  "relayHint": {
+    "message": "Varsayılan aktarıcıyı kullanmak için boş bırakın. http:// yalnızca localhost / 127.0.0.1 için izinlidir."
+  },
+  "savedRooms": {
+    "message": "Kayıtlı Odalar ve Arkadaşlar"
+  },
+  "installBannerIos": {
+    "message": "StreamSync'i yükleyin: Paylaş'a dokunun → Ana Ekrana Ekle"
+  },
+  "installBannerFirefox": {
+    "message": "StreamSync'i yükleyin: menü ☰ → StreamSync'i yükle…"
+  },
+  "installBannerAndroid": {
+    "message": "StreamSync'i yükleyin: menü ⋮ → Ana ekrana ekle / Uygulamayı yükle"
+  },
+  "presetObsidianNeon": {
+    "message": "Obsidyen Neon"
+  },
+  "presetSynthwaveSunset": {
+    "message": "Synthwave Günbatımı"
+  },
+  "presetMatrixTerminal": {
+    "message": "Matrix Terminali"
+  },
+  "presetCleanFrosted": {
+    "message": "Temiz Buzlu Cam"
+  },
+  "vodBackLink": {
+    "message": "← Odalar"
+  },
+  "vodTitle": {
+    "message": "VOD Müzik Tekrarı"
+  },
+  "vodIntroHint": {
+    "message": "Bir YouTube VOD bağlantısı yapıştırın ve host tarafından kaydedilen set listesi JSON'ını yükleyin (StreamSync paneli → Host modu → VOD Set Listesi Kaydet — genellikle YouTube VOD açıklamasına yapıştırılır veya Discord'da paylaşılır). Aşağıdaki müzik oynatıcı VOD'u takip eder böylece her parça tam zamanında çalar."
+  },
+  "vodInputLabel": {
+    "message": "YouTube VOD URL'si veya 11 karakterlik video kimliği"
+  },
+  "vodSetlistLabel": {
+    "message": "Set listesi JSON (yapıştırın)"
+  },
+  "vodUploadBtn": {
+    "message": "Set listesi dosyası yükle…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "Tekrarı yükle"
+  },
+  "vodStreamTitle": {
+    "message": "Yayın VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "Müzikler"
+  },
+  "vodUnlockBtn": {
+    "message": "Müzik sesinin kilidini açmak için dokunun"
+  },
+  "vodTracklistTitle": {
+    "message": "Parça Listesi"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "Başka bir VOD yükle"
+  },
+  "vodChapterHint": {
+    "message": "Herhangi bir bölüme tıklayarak VOD'u (ve müzikleri) o parçaya atlayın."
+  }
 }

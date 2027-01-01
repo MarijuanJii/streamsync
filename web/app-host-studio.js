@@ -204,6 +204,27 @@ if (hsDuckToggle) {
   });
 }
 
+/* ------------------------------------------------ room messages (v2.4.0) */
+
+const hsChatMode = document.getElementById("hs-chat-mode");
+const hsBlockedWords = document.getElementById("hs-blocked-words");
+const hsChatSaveBtn = document.getElementById("hs-chat-save");
+
+function hsChatBody() {
+  const mode = hsChatMode && ["open", "slow", "off"].includes(hsChatMode.value) ? hsChatMode.value : "open";
+  // blocked_words ships as a comma-separated string; the relay sanitizes it.
+  const words = hsBlockedWords ? hsBlockedWords.value.trim().slice(0, 256) : "";
+  return { chat_mode: mode, blocked_words: words };
+}
+
+if (hsChatSaveBtn) {
+  hsChatSaveBtn.addEventListener("click", async () => {
+    const body = hsChatBody();
+    const ok = await hsPublish(body, typeof t === "function" ? t("publishChatOk") : "Room chat settings published.");
+    if (ok) hsSaveState({ chatMode: body.chat_mode, blockedWords: body.blocked_words });
+  });
+}
+
 /* ------------------------------------------------------------ OBS overlay */
 
 const hsCopyOverlayBtn = document.getElementById("hs-copy-overlay-btn");
@@ -237,4 +258,6 @@ if (hsCopyPreviewBtn) {
   if (hsDirectoryTag && typeof saved.tag === "string") hsDirectoryTag.value = saved.tag;
   if (hsQueuePolicy && typeof saved.queuePolicy === "string") hsQueuePolicy.value = saved.queuePolicy;
   if (hsDuckToggle && typeof saved.ducking === "boolean") hsDuckToggle.checked = saved.ducking;
+  if (hsChatMode && typeof saved.chatMode === "string") hsChatMode.value = saved.chatMode;
+  if (hsBlockedWords && typeof saved.blockedWords === "string") hsBlockedWords.value = saved.blockedWords;
 })();

@@ -12,6 +12,8 @@ export const SUGGEST_MIN_INTERVAL_MS = 15_000; // max one listener suggestion pe
 export const REACTION_MIN_INTERVAL_MS = 1_500; // max one live emoji reaction per socket per 1.5s
 export const QUEUE_ADD_MIN_INTERVAL_MS = 5_000; // max one Up-Next Queue add per socket per 5s
 export const QUEUE_VOTE_MIN_INTERVAL_MS = 500; // max one Up-Next Queue vote per socket per 500ms
+// v2.4: max one ephemeral room chat message per socket per 10s in "slow" mode.
+export const CHAT_SLOW_MIN_INTERVAL_MS = 10_000;
 // v1.9: when the active host socket closes without an explicit idle publish,
 // keep the room live for this long before transitioning it to "idle" — a host
 // that reconnects (claim/publish/host hello) within the window cancels it.

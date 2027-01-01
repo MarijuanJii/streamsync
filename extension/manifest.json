@@ -34,6 +34,9 @@
       "background.js"
     ]
   },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' data: https://cdn.betterttv.net https://cdn.7tv.app"
+  },
   "action": {
     "default_title": "StreamSync",
     "default_popup": "panel.html"

@@ -93,6 +93,8 @@ function applyStatePacket(p) {
     app.lastSeekAt = 0;
   }
   app.prevRoomStatus = status;
+  applyStreamLock(); // v2.4: offline rooms disable the local stream loader
+  if (typeof applyChatMode === "function") applyChatMode(p.chat_mode); // v2.4: host chat mode
 
   if (typeof p.listeners === "number") updateListenerBadge(p.listeners);
 

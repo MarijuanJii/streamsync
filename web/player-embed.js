@@ -82,6 +82,7 @@ function isIosDevice() {
 
 /** Show the embed card and load a stream URL. Returns true on success. */
 function loadStream(raw, override) {
+  if (roomStreamLocked()) return showStreamLockPrompt(); // v2.4: offline-room lock
   const parsed = parseStreamUrl(raw);
   if (!parsed) {
     el.streamMsg.textContent =

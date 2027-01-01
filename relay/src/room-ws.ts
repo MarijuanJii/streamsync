@@ -78,6 +78,7 @@ export async function handleWebSocket(r: RoomDurableObject, request: Request, ro
       last_react_at: 0,
       last_queue_add_at: 0,
       last_queue_vote_at: 0,
+      last_chat_at: 0,
       voted: [],
     };
     if (supporter) attachment.supporter = supporter;

@@ -191,6 +191,9 @@ function enterRoom(room, relayOrigin) {
   autoHandoffDone.clear(); // fresh room entry: allow one auto-handoff per new track
   clearBlockWatchdog(); // v2.4: don't let the previous room's watchdog fire here
   releaseHandoffHold(); // v2.4.1: lift any pause/mute hold from the previous room
+  resetRoomChat(); // v2.4: fresh room, empty ephemeral chat
+  const chatCard = document.getElementById("room-chat-card");
+  if (chatCard) chatCard.hidden = false;
   el.driftStatus.textContent = "";
   el.trackTitle.textContent = "Connecting…";
   el.trackArtist.textContent = "";
@@ -236,6 +239,9 @@ function leaveRoom() {
   app.prevRoomStatus = null;
   stopVolumeRamp();
   resetStreamUI();
+  resetRoomChat(); // v2.4: ephemeral chat does not survive leaving a room
+  const chatCardOut = document.getElementById("room-chat-card");
+  if (chatCardOut) chatCardOut.hidden = true;
   el.streamPills.hidden = true; // v2.3: switcher row cleared with the embed card
   app.appliedStreamPills = null;
   el.btnJoinDiscord.hidden = true; // v1.8

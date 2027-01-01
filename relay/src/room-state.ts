@@ -12,11 +12,13 @@ import {
   isValidDiscordWebhookUrl,
   isValidReaction,
   isValidVideoId,
+  sanitizeBlockedWords,
   sha256OfKey,
   validDirectoryTag,
   validRoomId,
   validateAccentColor,
   validateBackdropPreset,
+  validateChatMode,
   validateDirectoryRelayUrl,
   validateDiscordUrl,
   validateDiscordWebhookUrl,
@@ -184,6 +186,12 @@ export function buildPacket(r: RoomDurableObject,
       // preserves, empty clears. Reactions ring rides along for poll-only clients.
       room_title:
         host.room_title !== undefined ? host.room_title.trim() || null : (prev?.room_title ?? null),
+      // v2.4: host room-chat settings for ephemeral chat; defaults preserve
+      // pre-v2.4 behavior (open mode, no blocked words). Only these settings
+      // are persisted — chat messages themselves are never written to SQLite.
+      chat_mode: validateChatMode(host.chat_mode ?? prev?.chat_mode) ?? "open",
+      blocked_words:
+        host.blocked_words !== undefined ? sanitizeBlockedWords(host.blocked_words) : (prev?.blocked_words ?? []),
       reactions: recentReactions(r),
     };
   }
@@ -296,6 +304,8 @@ export function idlePacket(r: RoomDurableObject, room: string, origin: string, s
       playlist_title: null,
       playlist_url: null,
       room_title: null,
+      chat_mode: "open",
+      blocked_words: [],
       reactions: recentReactions(r),
     };
   }

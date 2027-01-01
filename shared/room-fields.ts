@@ -1,4 +1,4 @@
-import type { StreamUrlSet } from "./packets.ts";
+import type { ChatMode, StreamUrlSet } from "./packets.ts";
 
 /** Hosts allowed in a room's `stream_url` (live stream embed). */
 export const STREAM_URL_HOSTS = ["twitch.tv","www.twitch.tv","m.twitch.tv","youtube.com","www.youtube.com","m.youtube.com","youtu.be","kick.com","www.kick.com","m.kick.com"] as const;
@@ -226,4 +226,65 @@ export function validateDiscordWebhookUrl(value: unknown): string | null {
 
 export function isValidDiscordWebhookUrl(value: unknown): boolean {
   return validateDiscordWebhookUrl(value) !== null;
+}
+
+/** v2.4: the closed allowlist of host room-chat modes. */
+export const CHAT_MODES = ["open", "slow", "off"] as const;
+
+/** True when `value` is one of the allowed chat modes. */
+export function isChatMode(value: unknown): value is ChatMode {
+  return (CHAT_MODES as readonly string[]).includes(value as string);
+}
+
+/** Sanitize a chat mode for storage/broadcast: null unless allowlisted. */
+export function validateChatMode(value: unknown): ChatMode | null {
+  return isChatMode(value) ? value : null;
+}
+
+/** v2.4: max length of an accepted room chat message (after sanitizing). */
+export const CHAT_MAX_LEN = 140;
+
+/** Max blocked words kept per room (each ≤32 chars after sanitizing). */
+export const CHAT_BLOCKED_WORDS_MAX = 32;
+
+/**
+ * v2.4: sanitize one chat message: strip control/format characters and `@`
+ * symbols (so a message can never ping anyone), collapse whitespace, trim.
+ * No length cap here — callers enforce CHAT_MAX_LEN on the result.
+ */
+export function sanitizeChatText(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replace(/@/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * v2.4: sanitize the host's comma-separated blocked-words list into a bounded
+ * lowercased array: control chars and `@` stripped, empties dropped, duplicates
+ * collapsed, capped at CHAT_BLOCKED_WORDS_MAX entries of ≤32 chars each.
+ */
+export function sanitizeBlockedWords(value: unknown): string[] {
+  if (typeof value !== "string") return [];
+  const out: string[] = [];
+  for (const part of value.split(",")) {
+    const word = part
+      .replace(/[\p{Cc}\p{Cf}]/gu, "")
+      .replace(/@/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase()
+      .slice(0, 32);
+    if (word.length > 0 && !out.includes(word)) out.push(word);
+    if (out.length >= CHAT_BLOCKED_WORDS_MAX) break;
+  }
+  return out;
+}
+
+/** v2.4: true when `text` contains any blocked word (case-insensitive). */
+export function containsBlockedWord(text: string, blocked: readonly string[]): boolean {
+  const lower = text.toLowerCase();
+  return blocked.some((word) => word.length > 0 && lower.includes(word));
 }

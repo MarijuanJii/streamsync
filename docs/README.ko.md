@@ -4,32 +4,35 @@
 
 > **공식 스토어 등록 페이지:** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-**Firefox(YouTube & YouTube Music)**, **Pear Desktop**, **웹/모바일 PWA(iOS & Android)**, **OBS Studio** 전반에 걸친 동기화 재생: 한 사람이 호스트가 되고, 나머지 모두는 자동 시계 드리보정 기능이 있는 가벼운 Cloudflare Workers 릴레이를 통해 따라갑니다.
+**언어:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · **한국어** · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [简体中文](README.zh-CN.md)
+
+**Firefox(YouTube & YouTube Music)**, **Pear Desktop**, **웹/모바일 PWA(iOS & Android)**, **OBS Studio** 전반에 걸친 동기화 재생: 한 사람이 호스트가 되고, 나머지 모두는 자동 시계 드리보정 기능이 있는 가벼운 Cloudflare Workers 릴레이를 통해 따라갑니다. StreamSync는 기본적으로 두 가지 사용 사례를 지원합니다: 순수한 동기화 YouTube / YouTube Music 청취 세션, 그리고 음악과 함께 Twitch / YouTube Live / Kick 스트림을 임베드하는 라이브 멀티스트림 방입니다.
 
 ![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
 
 *StreamSync는 YouTube, Google, 또는 YouTube Music과 제휴되어 있지 않습니다.*
 
-## 청중 수용 능력 & 확장 티어
-
-| 티어 | 비용 | 수용 능력 | 비고 |
-| --- | --- | --- | --- |
-| 무료 커뮤니티 릴레이 | $0 | 하루 최대 95K 요청 | 공유 Cloudflare Workers 무료 할당량 사용; `state.json`은 엣지 캐시됨(`max-age=2, stale-while-revalidate=3`); Supporter Pass는 상한을 우회함 |
-| 무료 자체 호스팅 사이드카 + Cloudflare Tunnel | $0/월 | 동시 청중 1,500–5,000+ 명, 24/7 | 직접 릴레이 사이드카를 실행하고 `cloudflared` 터널로 노출 |
-| 대형 스트리머 티어 | $5/월 (Workers Paid) 또는 $5–$10/월 (VPS) | 동시 청중 10K–50K+ 명 | Workers Paid는 무료 티어 요청 상한을 제거; 엣지 캐시된 `state.json`이 폴링 트래픽을 흡수 |
-
 ## 빠른 다운로드 & 설정 (Windows, macOS, Linux & 모바일)
 
-- **1. Firefox 애드온 (데스크톱 & Android — 가장 간단하며 데스크톱 앱 불필요):**
-  - [**Releases 페이지**](https://github.com)에서 `streamsync-firefox-extension-v2.2.2.zip` / `.xpi`를 다운로드하거나(`about:debugging`를 통해 `extension/manifest.json`을 로드).
-  - Windows, macOS, Linux 및 Firefox for Android 전역에서 `https://music.youtube.com`과 `https://www.youtube.com`에서 직접 작동하며, 전체 호스트/청취자 동기화, 저장된 방(라이브 상태 배지가 있는 친구 목록), 협업 큐, 라이브 리액션, 그리고 도킹 가능한 Firefox 사이드바를 지원합니다.
-- **2. Chromium 확장 프로그램 (Chrome, Edge, Brave, Opera — MV3):**
-  - [**Releases 페이지**](https://github.com)에서 `streamsync-chromium-extension-v2.2.2.zip`를 다운로드한 후 압축을 풀고, `chrome://extensions`에서 **Developer mode**를 활성화하고 압축을 푼 폴더에서 **Load unpacked**를 클릭합니다(소스에서 빌드하는 방법은 아래 [Browser Extensions](#browser-extensions-chromium--firefox-mv3) 참조).
-  - Firefox 빌드와 동일한 호스트/청취자 동기화, 재생목록 가져오기, 활성 재생목록 배지, 세션 기록을 지원합니다.
-- **3. 웹 & 모바일 청취자 앱 (iOS, Android, Chrome, Edge, Brave — 설치 불필요):**
+- **1. 웹 & 모바일 PWA (iOS, Android, Chrome, Edge, Brave — 제로 설치):**
   - 아무 브라우저에서나 [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev)를 열고 즉시 모든 방에 참여할 수 있습니다.
-- **4. Pear Desktop 플러그인 (Windows, macOS & Linux):**
+- **2. Chrome Web Store & Firefox 애드온 (데스크톱 & Android):**
+  - **Firefox 애드온 (가장 간단하며 데스크톱 앱 불필요):** [**Releases 페이지**](https://github.com)에서 `streamsync-firefox-extension-v2.2.2.zip` / `.xpi`를 다운로드하거나(`about:debugging`를 통해 `extension/manifest.json`을 로드). Windows, macOS, Linux 및 Firefox for Android 전역에서 `https://music.youtube.com`과 `https://www.youtube.com`에서 직접 작동하며, 전체 호스트/청취자 동기화, 저장된 방(라이브 상태 배지가 있는 친구 목록), 협업 큐, 라이브 리액션, 그리고 도킹 가능한 Firefox 사이드바를 지원합니다.
+  - **Chromium 확장 프로그램 (Chrome, Edge, Brave, Opera — MV3):** [**Releases 페이지**](https://github.com)에서 `streamsync-chromium-extension-v2.2.2.zip`를 다운로드한 후 압축을 풀고, `chrome://extensions`에서 **Developer mode**를 활성화하고 압축을 푼 폴더에서 **Load unpacked**를 클릭합니다(소스에서 빌드하는 방법은 아래 [Browser Extensions](#browser-extensions-chromium--firefox-mv3) 참조). Firefox 빌드와 동일한 호스트/청취자 동기화, 재생목록 가져오기, 활성 재생목록 배지, 세션 기록을 지원합니다.
+- **3. Pear Desktop 플러그인 (Windows, macOS & Linux):**
   - [**Releases 페이지**](https://github.com)에서 `stream-sync-pear-plugin-v2.2.2.zip`를 다운로드하고, `stream-sync/` 폴더를 Pear Desktop의 `src/plugins/` 디렉터리로 압축 해제한 후 Pear Desktop을 빌드합니다(`pnpm dist`).
+- **4. 헤드리스 CLI 브리지 (신규):** GUI 없이 Pear Desktop의 로컬 API에 대해 동기화를 실행합니다 — 아래 **Bridge CLI** 섹션을 참조하세요.
+
+## v2.3.x – v2.4.0 Highlights
+
+- **v2.4.0 — 디렉터리 체크인 속도 제한:** 릴레이가 이제 디렉터리 체크인을 속도 제한(IP별 & 방별)하여 공개 방 검색을 악용으로부터 강화했습니다.
+- **v2.4.0 — 호스트 제어 일회성 방 메시지:** open / slow / off 모드 + 차단 단어, 영구 저장 없음 — 방 메시지는 절대 저장되지 않습니다.
+- **v2.4.0 — 공유 BTTV/7TV 이모트:** 채팅에 인라인으로 렌더링되고 Now Playing 스테이지와 OBS 오버레이 위에 플로팅 리액션으로도 표시되며, 이모트 CDN용 강화된 CSP 뒤에 보호됩니다.
+- **v2.4.0 — 오프라인 방 스트림 박스 잠금:** 오프라인 방은 이제 오래된 임베드 대신 "Host this room to load a synced multi-stream"을 표시합니다.
+- **v2.4.0 — 더 빠른 첫 페인트:** 서비스 워커의 아이콘 & 히어로 아트 사전 캐싱.
+- **v2.3.x — Theme Studio 사용자 정의:** Brightness / Blur / Glass Opacity 슬라이더, 4개의 원탭 프리셋, Room Backdrop 프리셋, 그리고 Follow Host Room Theme.
+- **v2.3.x — 멀티스트림 링크:** 동기화된 음악 옆에 YouTube / Twitch / Kick 전환 필.
+- **v2.3.x — VOD Replay, Saved Rooms, 유료 팁 제한 큐 & 디렉터리 페데레이션.**
 
 ## 웹 & 모바일 PWA 동반 앱 (iOS, Android, & 웹)
 
@@ -45,16 +48,15 @@
 
 기본적으로 StreamSync는 공유 커뮤니티 릴레이(`https://streamsync-relay.streamsync-app.workers.dev`)를 사용합니다. 대규모 감상파티나 스트림을 호스트하는 경우, 자신만의 비공개 Cloudflare 릴레이를 설정하는 데 약 5–10분이 걸리며 공유 일일 제한을 피할 수 있습니다.
 
-### 릴레이 티어 선택 (확장 가이드)
+### Relay & Scaling Tiers
 
-| 구성 | 비용 | 적합한 용도 | 요청 예산 |
+| 티어 | 비용 | 수용 능력 / 적합한 용도 | 비고 |
 | --- | --- | --- | --- |
-| **공유 커뮤니티 릴레이** (기본값) | $0 | 친구 그룹 & 소규모 스트림 | 공유 무료 티어 풀 — 일상적인 청취에는 충분하지만, 매우 혼잡한 공개 이벤트는 이를 소진시킬 수 있음 |
-| **Workers Free를 사용한 자체 릴레이** | $0 | 중규모 스트림 & 정기 감상파티 | 본인 계정에서 하루 100,000 요청 (방이 혼잡해지면 자동으로 HTTP 폴링 사용) |
-| **Workers Paid** (`RELAY_TIER=paid`) | 월 $5 | 대규모 공개 스트림 & 상시 오픈 방 | 월 10M 요청 — 모든 사용자를 실시간 WebSocket으로 유지 |
-
-- **Workers Free ($0/월):** 하루 100,000 요청과 SQLite Durable Objects 포함. 친구 그룹과 소규모 방에 적합 (방이 혼잡해지면 자동으로 HTTP 폴링 사용).
-- **Workers Paid ($5/월):** 월 10M 요청 포함. 대규모 스트림과 공개 방에 최적 (모든 사용자를 실시간 WebSocket으로 유지하고 소켓별 속도 제한 상향). 선택하려면 `RELAY_TIER=paid`를 설정하세요(아래 배포 단계 참조).
+| **공유 커뮤니티 릴레이** (기본값) | $0 | 친구 그룹 & 소규모 스트림 | 공유 Cloudflare Workers 무료 할당량 — 하루 최대 95K 요청; `state.json`은 엣지 캐시됨(`max-age=2, stale-while-revalidate=3`); Supporter Pass는 상한을 우회함. 일상적인 청취에는 충분하지만, 매우 혼잡한 공개 이벤트는 이를 소진시킬 수 있음 |
+| **무료 자체 호스팅 사이드카 + Cloudflare Tunnel** | $0/월 | 동시 청중 1,500–5,000+ 명, 24/7 | 직접 릴레이 사이드카를 실행하고 `cloudflared` 터널로 노출 |
+| **Workers Free를 사용한 자체 릴레이** | $0 | 중규모 스트림 & 정기 감상파티 | 본인 계정에서 하루 100,000 요청 + SQLite Durable Objects (방이 혼잡해지면 자동으로 HTTP 폴링 사용) |
+| **Workers Paid** (`RELAY_TIER=paid`) | 월 $5 | 대규모 공개 스트림 & 상시 오픈 방 | 월 10M 요청 — 모든 사용자를 실시간 WebSocket으로 유지하고 소켓별 속도 제한을 상향합니다. 선택하려면 `RELAY_TIER=paid`를 설정하세요(아래 배포 단계 참조) |
+| **대형 스트리머 티어** | $5/월 (Workers Paid) 또는 $5–$10/월 (VPS) | 동시 청중 10K–50K+ 명 | Workers Paid는 무료 티어 요청 상한을 제거; 엣지 캐시된 `state.json`이 폴링 트래픽을 흡수 |
 
 ### 옵션 A: 1-클릭 브라우저 배포 (코딩이나 터미널 불필요)
 
@@ -211,12 +213,13 @@ Content-Type: application/json
 | `extension/` | 공유 MV3 브라우저 확장 프로그램 소스(Firefox 스타일; 빌드 시 Chromium용으로 변환됨) |
 | `scripts/build-chromium.mjs` / `scripts/build-firefox.mjs` | `dist-chromium/`, `dist-firefox/`, 그리고 `dist-releases/`의 패키징된 릴리스를 출력하는 무 의존성 빌드 스크립트 |
 | `relay/` | Cloudflare Worker 릴레이 + Durable Object 방 및 디렉터리(`wrangler.jsonc`) |
+| `wrangler.web.jsonc` | 웹 PWA 배포용 Cloudflare Workers 설정(`wrangler deploy -c wrangler.web.jsonc`로 배포) |
 | `bridge/src/index.ts` | Pear Desktop의 로컬 API 서버와 통신하는 헤드리스 CLI 브리지 |
 | `shared/protocol.ts` | 플러그인, 릴레이, 브리지가 공유하는 와이어 프로토콜(SPEC.md §4A) |
 | `web/` | 설치 가능한 iOS, Android, 데스크톱 웹 청취자 PWA(`https://streamsync-web.streamsync-app.workers.dev`) |
 | `docs/index.html` | GitHub Pages 초대 랜딩 페이지(`?room=<id>&relay=<origin>`) |
 
-## 플러그인 (권장)
+## Pear Desktop Plugin
 
 1. `plugin/stream-sync`를 복사하거나 심볼릭 링크로 Pear Desktop 플러그인 디렉터리에 넣으세요.
 2. 플러그인 메뉴에서 **StreamSync**를 활성화하세요.
@@ -259,6 +262,7 @@ npx tsx bridge/src/index.ts --mode listener --room <id> [--relay <origin>] [--ke
 - **엄격한 임베드 & 페이로드 검증** — 라이브 스트림 임베드는 공식 HTTPS 도메인(`twitch.tv`, `youtube.com`, `youtu.be`, `kick.com`)으로 제한되며, 모든 WebSocket/VOD JSON 입력은 스키마 검증됩니다.
 - **남용 & 할당량 보호** — 연결별 속도 제한과 호스트 인증 모더레이션이 공개 방을 보호하고 무료 티어 릴레이를 일일 요청 한도 내에 유지합니다.
 - **비공개 웹훅, 절대 브로드캐스트 안 함 (v2.2)** — Discord 웹훅 URL은 오직 방 Durable Object의 비공개 저장소에만 존재합니다: 상태 패킷, `state.json`, WebSocket 브로드캐스트에 포함되지 않습니다. 수신 URL은 엄격한 `https://discord.com/api/webhooks/...` 허용 목록과 일치해야 하며(SSRF 방지), 발신 임베드는 멘션 파싱을 비활성화하고(`allowed_mentions: { parse: [] }`) `@`가 제거된 트랙 텍스트를 사용하며, 공개 `/room/:id/next` 엔드포인트는 now-playing 메타데이터만 노출—절대 자격 증명은 아닙니다.
+- **v2.3–v2.4 강화** — 적대적 break-it 테스트 스위트가 모든 릴리스를 지킵니다; 과도한 JSON 요청 본문은 엣지에서 상한이 적용되며, 디렉터리 체크인은 IP별 & 방별로 속도 제한되고, 일회성 방 채팅은 @멘션/제어 문자를 제거하며 절대 저장되지 않고, 강화된 CSP가 BTTV/7TV 이모트 CDN을 관리합니다.
 
 ## 초대 페이지 / 커스텀 도메인
 

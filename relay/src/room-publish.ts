@@ -6,6 +6,7 @@ import {
   QUEUE_MAX_ITEMS,
   RELAY_VERSION,
   deriveRelayKey,
+  isChatMode,
   isValidAccentColor,
   isValidBackdropPreset,
   isValidDirectoryTag,
@@ -160,6 +161,14 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
     ) {
       return jsonResponse({ error: "invalid_backdrop_preset" }, 400);
     }
+    // v2.4: host room-chat settings — chat_mode must be one of the allowlisted
+    // modes; blocked_words is a comma-separated string (empty string clears).
+    if (body.chat_mode !== undefined && !isChatMode(body.chat_mode)) {
+      return jsonResponse({ error: "invalid_chat_mode" }, 400);
+    }
+    if (body.blocked_words !== undefined && typeof body.blocked_words !== "string") {
+      return jsonResponse({ error: "invalid_blocked_words" }, 400);
+    }
     // v2.2: optional Discord webhook URL; an empty string clears it and stays
     // allowed, anything else must be a strict discord.com/api/webhooks URL
     // (SSRF prevention). Never echoed back — not in packets, state.json or WS.
@@ -224,7 +233,9 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
       packet.backdrop_preset === prev.backdrop_preset &&
       packet.playlist_title === prev.playlist_title &&
       packet.playlist_url === prev.playlist_url &&
-      packet.room_title === prev.room_title;
+      packet.room_title === prev.room_title &&
+      packet.chat_mode === prev.chat_mode &&
+      (packet.blocked_words ?? []).join("\u0000") === (prev.blocked_words ?? []).join("\u0000");
     let posAdvances = false;
     if (r.lastBroadcastPacket !== null && r.lastBroadcastAt !== null) {
       const last = r.lastBroadcastPacket;

@@ -3,44 +3,385 @@
     "message": "StreamSync",
     "description": "Product name — do not translate."
   },
-  "joinRoom": { "message": "룸 참가" },
-  "roomId": { "message": "룸 ID" },
-  "hostRoom": { "message": "룸 열기" },
-  "leave": { "message": "나가기" },
-  "share": { "message": "공유" },
-  "copyLink": { "message": "링크 복사" },
-  "queue": { "message": "대기열" },
-  "chat": { "message": "채팅" },
-  "suggestTrack": { "message": "곡 추천" },
-  "addSong": { "message": "대기열에 추가" },
-  "lyrics": { "message": "가사" },
-  "themeStudio": { "message": "테마 스튜디오" },
-  "apply": { "message": "적용" },
-  "reset": { "message": "초기화" },
-  "matchPlatform": { "message": "스트림 플랫폼에 맞춤" },
-  "uploadBackground": { "message": "배경 업로드…" },
-  "removeBackground": { "message": "배경 제거" },
-  "useMyOwnTheme": { "message": "내 테마 사용" },
-  "copyThemeLink": { "message": "테마 링크 복사" },
-  "notConnected": { "message": "연결되지 않음" },
-  "nothingPlayingYet": { "message": "재생 중인 항목이 없습니다" },
-  "sessionHistory": { "message": "세션 기록" },
-  "copyTracklist": { "message": "곡 목록 복사" },
-  "followHostVolume": { "message": "호스트 볼륨 따르기" },
-  "snapToHost": { "message": "호스트에 맞춤" },
-  "mute": { "message": "음소거" },
-  "maxVolume": { "message": "최대 볼륨" },
-  "keepScreenAwake": { "message": "화면 꺼짐 방지" },
-  "showStreamChat": { "message": "스트림 채팅 표시" },
-  "loadStream": { "message": "스트림 불러오기" },
-  "randomRoom": { "message": "무작위 룸" },
-  "publicDirectory": { "message": "공개 디렉토리" },
-  "popular": { "message": "인기" },
-  "newest": { "message": "최신" },
-  "refresh": { "message": "새로 고침" },
-  "gotIt": { "message": "확인" },
-  "hide": { "message": "숨기기" },
-  "install": { "message": "설치" },
-  "openSource": { "message": "오픈 소스" },
-  "tapToSyncUnmute": { "message": "탭하여 동기화 및 음소거 해제" }
+  "joinRoom": {
+    "message": "룸 참가"
+  },
+  "roomId": {
+    "message": "룸 ID"
+  },
+  "hostRoom": {
+    "message": "룸 열기"
+  },
+  "leave": {
+    "message": "나가기"
+  },
+  "share": {
+    "message": "공유"
+  },
+  "copyLink": {
+    "message": "링크 복사"
+  },
+  "queue": {
+    "message": "대기열"
+  },
+  "chat": {
+    "message": "채팅"
+  },
+  "suggestTrack": {
+    "message": "곡 추천"
+  },
+  "addSong": {
+    "message": "대기열에 추가"
+  },
+  "lyrics": {
+    "message": "가사"
+  },
+  "themeStudio": {
+    "message": "테마 스튜디오"
+  },
+  "apply": {
+    "message": "적용"
+  },
+  "reset": {
+    "message": "초기화"
+  },
+  "matchPlatform": {
+    "message": "스트림 플랫폼에 맞춤"
+  },
+  "uploadBackground": {
+    "message": "배경 업로드…"
+  },
+  "removeBackground": {
+    "message": "배경 제거"
+  },
+  "useMyOwnTheme": {
+    "message": "내 테마 사용"
+  },
+  "copyThemeLink": {
+    "message": "테마 링크 복사"
+  },
+  "notConnected": {
+    "message": "연결되지 않음"
+  },
+  "nothingPlayingYet": {
+    "message": "재생 중인 항목이 없습니다"
+  },
+  "sessionHistory": {
+    "message": "세션 기록"
+  },
+  "copyTracklist": {
+    "message": "곡 목록 복사"
+  },
+  "followHostVolume": {
+    "message": "호스트 볼륨 따르기"
+  },
+  "snapToHost": {
+    "message": "호스트에 맞춤"
+  },
+  "mute": {
+    "message": "음소거"
+  },
+  "maxVolume": {
+    "message": "최대 볼륨"
+  },
+  "keepScreenAwake": {
+    "message": "화면 꺼짐 방지"
+  },
+  "showStreamChat": {
+    "message": "스트림 채팅 표시"
+  },
+  "loadStream": {
+    "message": "스트림 불러오기"
+  },
+  "randomRoom": {
+    "message": "무작위 룸"
+  },
+  "publicDirectory": {
+    "message": "공개 디렉토리"
+  },
+  "popular": {
+    "message": "인기"
+  },
+  "newest": {
+    "message": "최신"
+  },
+  "refresh": {
+    "message": "새로 고침"
+  },
+  "gotIt": {
+    "message": "확인"
+  },
+  "hide": {
+    "message": "숨기기"
+  },
+  "install": {
+    "message": "설치"
+  },
+  "openSource": {
+    "message": "오픈 소스"
+  },
+  "tapToSyncUnmute": {
+    "message": "탭하여 동기화 및 음소거 해제"
+  },
+  "tabListen": {
+    "message": "🎧 듣기"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ 호스트 스튜디오"
+  },
+  "tabTheme": {
+    "message": "🎨 테마"
+  },
+  "tabVodReplay": {
+    "message": "📼 VOD 다시보기"
+  },
+  "quotaWarningText": {
+    "message": "커뮤니티 릴레이가 일일 무료 한도에 도달했습니다(00:00 UTC에 재설정)."
+  },
+  "quotaWarningLink": {
+    "message": "아래에서 사용자 지정 릴레이를 입력하거나 3분 만에 무료 Cloudflare 릴레이를 배포하세요 →"
+  },
+  "ytSigninTip": {
+    "message": "팁: 이 브라우저에서 YouTube에 로그인하고(StreamSync 확장 설치) 연령 제한 또는 임베드 차단 곡이 자동으로 YouTube Music에서 열리며 동기화를 유지하도록 하세요."
+  },
+  "streamCardTitle": {
+    "message": "음악과 함께 라이브 스트림 보기"
+  },
+  "theaterMode": {
+    "message": "⛶ 시어터"
+  },
+  "streamUrlLabel": {
+    "message": "스트림 URL(Twitch, YouTube Live 또는 Kick)"
+  },
+  "queueTitle": {
+    "message": "🎵 다음 대기열"
+  },
+  "suggestTitle": {
+    "message": "💡 곡 추천"
+  },
+  "mobileChatTab": {
+    "message": "💬 채팅"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 대기열"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ 컨트롤"
+  },
+  "chatEmptyHint": {
+    "message": "인사하세요 — 메시지는 나가면 사라집니다."
+  },
+  "chatNickAria": {
+    "message": "닉네임(선택)"
+  },
+  "chatNickPlaceholder": {
+    "message": "닉네임"
+  },
+  "chatInputAria": {
+    "message": "룸 메시지"
+  },
+  "chatPlaceholder": {
+    "message": "메시지…(최대 140자)"
+  },
+  "chatSend": {
+    "message": "보내기"
+  },
+  "roomMessagesTitle": {
+    "message": "룸 메시지"
+  },
+  "roomMessages": {
+    "message": "룸 메시지"
+  },
+  "chatModeOpen": {
+    "message": "열림 — 모두가 채팅 가능"
+  },
+  "chatModeSlow": {
+    "message": "느림 — 10초에 1개 메시지"
+  },
+  "chatModeOff": {
+    "message": "꺼짐 — 룸 채팅 비활성화"
+  },
+  "blockedWords": {
+    "message": "차단 단어"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "스팸, 링크 도배…"
+  },
+  "publishChatSettings": {
+    "message": "채팅 설정 게시"
+  },
+  "publishChatOk": {
+    "message": "채팅 설정을 게시했습니다."
+  },
+  "chatSlowWait": {
+    "message": "채팅이 느립니다 — 메시지 사이에 10초를 기다려세요."
+  },
+  "streamLockPrompt": {
+    "message": "이 룸을 호스트하여 동기화 멀티 스트림을 불러오세요"
+  },
+  "hsLiveControls": {
+    "message": "⚡ 라이브 컨트롤"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ 대기열과 청취자"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ 룸 / OBS / 키"
+  },
+  "sectionPlayback": {
+    "message": "재생"
+  },
+  "sectionPlaylistImporter": {
+    "message": "플레이리스트 가져오기"
+  },
+  "sectionVodRecorder": {
+    "message": "VOD 세트리스트 레코더"
+  },
+  "sectionQueuePolicy": {
+    "message": "대기열 정책"
+  },
+  "queuePolicyOpen": {
+    "message": "열린 대기열"
+  },
+  "queuePolicySuggestions": {
+    "message": "제안만(호스트 승인)"
+  },
+  "queuePolicyPaid": {
+    "message": "유료/팁 게이트(!sr / !play)"
+  },
+  "sectionListenerControls": {
+    "message": "청취자 컨트롤"
+  },
+  "multiStreamLinks": {
+    "message": "멀티 스트림 링크"
+  },
+  "sectionRoom": {
+    "message": "룸"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS Overlay"
+  },
+  "obsOverlayHint": {
+    "message": "OBS 오버레이 URL은 OBS 브라우저 소스에서 투명합니다. 미리보기 URL은 브라우저의 어두운 배경에서 카드를 테스트합니다."
+  },
+  "firstRunCallout": {
+    "message": "최초 설정(한 번만): 아래 🔑 호스트 키 생성을 클릭하여 룸을 등록하고 라이브 컨트롤을 잠금 해제하세요. 키는 이 브라우저에 자동 저장됩니다."
+  },
+  "sectionHostKey": {
+    "message": "호스트 키"
+  },
+  "sectionRelay": {
+    "message": "릴레이"
+  },
+  "sectionBranding": {
+    "message": "브랜딩과 Discord"
+  },
+  "roomBackdrop": {
+    "message": "룸 배경"
+  },
+  "backdropNone": {
+    "message": "None"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "밝기"
+  },
+  "themeBlur": {
+    "message": "블러"
+  },
+  "themeGlassOpacity": {
+    "message": "유리 불투명도"
+  },
+  "followHostTheme": {
+    "message": "호스트 룸 테마 따르기"
+  },
+  "hostARoom": {
+    "message": "🎛️ 룸 호스트하기"
+  },
+  "joinRoomBtn": {
+    "message": "룸 참여"
+  },
+  "customRelaySummary": {
+    "message": "사용자 지정 릴레이 서버(선택)"
+  },
+  "relayOrigin": {
+    "message": "릴레이 출처"
+  },
+  "relayHint": {
+    "message": "비워 두면 기본 릴레이를 사용합니다. http://는 localhost / 127.0.0.1에서만 허용됩니다."
+  },
+  "savedRooms": {
+    "message": "저장된 룸과 친구"
+  },
+  "installBannerIos": {
+    "message": "StreamSync 설치: 공유 탭 → 홈 화면에 추가"
+  },
+  "installBannerFirefox": {
+    "message": "StreamSync 설치: 메뉴 ☰ → StreamSync 설치…"
+  },
+  "installBannerAndroid": {
+    "message": "StreamSync 설치: 메뉴 ⋮ → 홈 화면에 추가/앱 설치"
+  },
+  "presetObsidianNeon": {
+    "message": "오프시디언 네온"
+  },
+  "presetSynthwaveSunset": {
+    "message": "신스웨이프 선셋"
+  },
+  "presetMatrixTerminal": {
+    "message": "매트릭스 터미널"
+  },
+  "presetCleanFrosted": {
+    "message": "깔끔한 프로스티드"
+  },
+  "vodBackLink": {
+    "message": "← 룸 목록"
+  },
+  "vodTitle": {
+    "message": "VOD 사운드트랙 재생"
+  },
+  "vodIntroHint": {
+    "message": "YouTube VOD 링크를 붙여넣고 호스트가 기록한 세트리스트 JSON을 불러오세요(StreamSync 패널 → 호스트 모드 → VOD 세트리스트 녹음 — YouTube VOD 설명란에 붙여넣거나 Discord에서 공유되는 경우가 많음). 아래 사운드트랙 플레이어는 VOD를 따라 모든 곡이 정확한 순간에 재생됩니다."
+  },
+  "vodInputLabel": {
+    "message": "YouTube VOD URL 또는 11자리 동영상 ID"
+  },
+  "vodSetlistLabel": {
+    "message": "세트리스트 JSON(붙여넣기)"
+  },
+  "vodUploadBtn": {
+    "message": "세트리스트 파일 업로드…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "재생 불러오기"
+  },
+  "vodStreamTitle": {
+    "message": "스트림 VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "사운드트랙"
+  },
+  "vodUnlockBtn": {
+    "message": "탭하여 사운드트랙 오디오 잠금 해제"
+  },
+  "vodTracklistTitle": {
+    "message": "곡 목록"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "다른 VOD 불러오기"
+  },
+  "vodChapterHint": {
+    "message": "챕터 클릭 시 VOD(과 사운드트랙)가 해당 곡으로 이동합니다."
+  }
 }

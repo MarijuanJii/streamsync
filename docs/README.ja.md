@@ -4,32 +4,35 @@
 
 > **公式ストアページ:** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-**Firefox（YouTube & YouTube Music）**、**Pear Desktop**、**Web/モバイル PWA（iOS & Android）**、および **OBS Studio** 間で同期再生：1人のホストが配信し、他の全員が軽量な Cloudflare Workers リレー経由で追従し、自動クロックドリフト補正を行います。
+**言語:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · **日本語** · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [简体中文](README.zh-CN.md)
+
+**Firefox（YouTube & YouTube Music）**、**Pear Desktop**、**Web/モバイル PWA（iOS & Android）**、および **OBS Studio** 間で同期再生：1人のホストが配信し、他の全員が軽量な Cloudflare Workers リレー経由で追従し、自動クロックドリフト補正を行います。StreamSync は2つのユースケースを標準でサポートしています：純粋に同期 YouTube / YouTube Music を聴くだけのセッションと、音楽と併せて Twitch / YouTube Live / Kick の配信を埋め込むライブのマルチストリームルームです。
 
 ![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
 
 *StreamSync は YouTube、Google、および YouTube Music と提携しているものではありません。*
 
-## 視聴者数とスケーリング階層
-
-| 階層 | 費用 | 容量 | 備考 |
-| --- | --- | --- | --- |
-| 共有コミュニティリレー | $0 | 1日あたり最大95Kリクエスト | 共有の Cloudflare Workers Free 枠；`state.json` はエッジキャッシュ（`max-age=2, stale-while-revalidate=3`）；Supporter Pass なら上限を回避 |
-| フリー セルフホスト サイドカー + Cloudflare Tunnel | $0/月 | 同時視聴者1,500〜5,000人以上、24時間7日 | 独自のリレーサイドカーを運用し、`cloudflared` トンネルで公開する |
-| 大規模配信者向け階層 | $5/月（Workers Paid）または $5〜$10/月（VPS） | 同時視聴者10K〜50K人以上 | Workers Paid ならフリー枠のリクエスト上限が撤廃；エッジキャッシュされた `state.json` がポーリングトラフィックを吸収 |
-
 ## クイックダウンロードとセットアップ（Windows、macOS、Linux & モバイル）
 
-- **1. Firefox アドオン（デスクトップ & Android — 最も簡単、デスクトップアプリ不要）：**
-  - [**Releases ページ**](https://github.com)から `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` をダウンロード（または `extension/manifest.json` を `about:debugging` で読み込み）。
-  - Windows、macOS、Linux、および Firefox for Android のいずれでも `https://music.youtube.com` と `https://www.youtube.com` でそのまま動作し、完全なホスト/リスナー同期、Saved Rooms（ライブステータスバッジ付きの友だちリスト）、Collaborative Queue、Live Reactions、ドック可能な Firefox サイドバーに対応。
-- **2. Chromium 拡張機能（Chrome、Edge、Brave、Opera — MV3）：**
-  - [**Releases ページ**](https://github.com)から `streamsync-chromium-extension-v2.2.2.zip` をダウンロードして展開し、`chrome://extensions` で **Developer mode** を有効にして、展開したフォルダで **Load unpacked** をクリック（ソースからのビルドについては下の [Browser Extensions](#browser-extensions-chromium--firefox-mv3) を参照）。
-  - Firefox ビルドと同じく、ホスト/リスナー同期、プレイリストインポーター、アクティブプレイリストバッジ、セッション履歴に対応。
-- **3. Web & モバイル リスナーアプリ（iOS、Android、Chrome、Edge、Brave — インストール不要）：**
+- **1. Web & モバイル PWA（iOS、Android、Chrome、Edge、Brave — ゼロインストール）：**
   - あらゆるブラウザで [**https://streamsync-web.streamsync-app.workers.dev**](https://streamsync-web.streamsync-app.workers.dev) を開き、すぐにどのルームにも参加できます。
-- **4. Pear Desktop プラグイン（Windows、macOS & Linux）：**
+- **2. Chrome Web Store & Firefox アドオン（デスクトップ & Android）：**
+  - **Firefox アドオン（最も簡単、デスクトップアプリ不要）：** [**Releases ページ**](https://github.com)から `streamsync-firefox-extension-v2.2.2.zip` / `.xpi` をダウンロード（または `extension/manifest.json` を `about:debugging` で読み込み）。Windows、macOS、Linux、および Firefox for Android のいずれでも `https://music.youtube.com` と `https://www.youtube.com` でそのまま動作し、完全なホスト/リスナー同期、Saved Rooms（ライブステータスバッジ付きの友だちリスト）、Collaborative Queue、Live Reactions、ドック可能な Firefox サイドバーに対応。
+  - **Chromium 拡張機能（Chrome、Edge、Brave、Opera — MV3）：** [**Releases ページ**](https://github.com)から `streamsync-chromium-extension-v2.2.2.zip` をダウンロードして展開し、`chrome://extensions` で **Developer mode** を有効にして、展開したフォルダで **Load unpacked** をクリック（ソースからのビルドについては下の [Browser Extensions](#browser-extensions-chromium--firefox-mv3) を参照）。Firefox ビルドと同じく、ホスト/リスナー同期、プレイリストインポーター、アクティブプレイリストバッジ、セッション履歴に対応。
+- **3. Pear Desktop プラグイン（Windows、macOS & Linux）：**
   - [**Releases ページ**](https://github.com)から `stream-sync-pear-plugin-v2.2.2.zip` をダウンロードし、`stream-sync/` フォルダを Pear Desktop の `src/plugins/` ディレクトリに展開して、Pear Desktop をビルドします（`pnpm dist`）。
+- **4. ヘッドレス CLI ブリッジ（新規）：** GUI なしで Pear Desktop のローカル API に対して同期を実行します — 下の **Bridge CLI** セクションを参照してください。
+
+## v2.3.x – v2.4.0 Highlights
+
+- **v2.4.0 — ディレクトリチェックインのレート制限：** リレーはディレクトリチェックインをレート制限するようになり（IPごと & ルームごと）、公開ルームの検索を悪用から強化しました。
+- **v2.4.0 — ホスト制御の一時的なルームメッセージ：** open / slow / off の3モード＋ブロックワードに対応、永続化はゼロ — ルームメッセージは決して保存されません。
+- **v2.4.0 — 共有 BTTV/7TV エモート：** チャットにインラインで描画され、Now Playing ステージと OBS オーバーレイの上にフローティングリアクションとしても表示されます。エモート CDN のための強化された CSP の背後で動作します。
+- **v2.4.0 — オフラインルームのストリームボックスロック：** オフラインのルームには古い埋め込みの代わりに "Host this room to load a synced multi-stream" と表示されます。
+- **v2.4.0 — ファーストペイントの高速化：** サービスワーカーによるアイコンとヒーローアートのプリキャッシュ。
+- **v2.3.x — Theme Studio カスタマイズ：** Brightness / Blur / Glass Opacity スライダー、4つのワンタッププリセット、Room Backdrop プリセット、そして Follow Host Room Theme。
+- **v2.3.x — マルチストリームリンク：** 同期音楽の隣に YouTube / Twitch / Kick 切り替えピル。
+- **v2.3.x — VOD Replay、Saved Rooms、有料ティップ制限付きキュー & ディレクトリフェデレーション。**
 
 ## Web & モバイル PWA コンパニオン（iOS、Android、& Web）
 
@@ -45,16 +48,15 @@
 
 デフォルトでは、StreamSync は共有コミュニティリレー（`https://streamsync-relay.streamsync-app.workers.dev`）を使用します。大規模な観覧会や配信を行う場合は、自分専用のプライベート Cloudflare リレーを設定するのに約5〜10分かかり、共有の1日あたりの制限も回避できます。
 
-### リレー階層を選ぶ（スケーリングガイド）
+### Relay & Scaling Tiers
 
-| 構成 | 費用 | 最適 | リクエスト予算 |
+| ティア | 費用 | 容量 / 最適 | 備考 |
 | --- | --- | --- | --- |
-| **共有コミュニティリレー**（デフォルト） | $0 | 友だちグループと小規模な配信 | 共有フリー枠プール — 日常の視聴には十分ですが、非常に混雑したpublicイベントでは枯渇する可能性があります |
-| **Workers Free 上の独自リレー** | $0 | 中規模の配信と定期的な観覧会 | 自分のアカウントで1日あたり100,000リクエスト（ルームが混雑すると自動的に HTTP ポーリングを使用） |
-| **Workers Paid**（`RELAY_TIER=paid`） | $5/月 | 大規模なpublic配信と常時稼働ルーム | 月10Mリクエスト — 全員をリアルタイムの WebSocket に接続したまま維持 |
-
-- **Workers Free（$0/月）：** 1日あたり100,000リクエストと SQLite Durable Objects が含まれます。友だちグループや小規模なルームに最適（ルームが混雑すると自動的に HTTP ポーリングを使用します）。
-- **Workers Paid（$5/月）：** 月10Mリクエストが含まれます。大規模な配信とpublicルームに最適（全員をリアルタイムの WebSocket に接続したまま維持し、ソケットごとのレート制限を引き上げます）。参加する場合は `RELAY_TIER=paid` を設定してください（以下のデプロイ手順を参照）。
+| **共有コミュニティリレー**（デフォルト） | $0 | 友だちグループと小規模な配信 | 共有の Cloudflare Workers Free 枠 — 1日あたり最大95Kリクエスト；`state.json` はエッジキャッシュ（`max-age=2, stale-while-revalidate=3`）；Supporter Pass なら上限を回避。日常の視聴には十分ですが、非常に混雑した公開イベントでは枯渇する可能性があります |
+| **フリー セルフホスト サイドカー + Cloudflare Tunnel** | $0/月 | 同時視聴者1,500〜5,000人以上、24時間7日 | 独自のリレーサイドカーを運用し、`cloudflared` トンネルで公開する |
+| **Workers Free 上の独自リレー** | $0 | 中規模の配信と定期的な観覧会 | 自分のアカウントで1日あたり100,000リクエスト + SQLite Durable Objects（ルームが混雑すると自動的に HTTP ポーリングを使用） |
+| **Workers Paid**（`RELAY_TIER=paid`） | $5/月 | 大規模な公開配信と常時稼働ルーム | 月10Mリクエスト — 全員をリアルタイムの WebSocket に接続したまま維持し、ソケットごとのレート制限を引き上げます。参加する場合は `RELAY_TIER=paid` を設定してください（以下のデプロイ手順を参照） |
+| **大規模配信者向けティア** | $5/月（Workers Paid）または $5〜$10/月（VPS） | 同時視聴者10K〜50K人以上 | Workers Paid ならフリー枠のリクエスト上限が撤廃；エッジキャッシュされた `state.json` がポーリングトラフィックを吸収 |
 
 ### オプション A：1クリックのブラウザデプロイ（コーディングやターミナルは不要）
 
@@ -211,12 +213,13 @@ Content-Type: application/json
 | `extension/` | 共有 MV3 ブラウザ拡張機能ソース（Firefox 向け；ビルド時に Chromium 用に変換） |
 | `scripts/build-chromium.mjs` / `scripts/build-firefox.mjs` | `dist-chromium/`、`dist-firefox/`、および `dist-releases/` のパッケージ済みリリースを出力する依存関係ゼロのビルドスクリプト |
 | `relay/` | Cloudflare Worker リレー + Durable Object ルームとディレクトリ（`wrangler.jsonc`） |
+| `wrangler.web.jsonc` | Web PWA デプロイ用の Cloudflare Workers 設定（`wrangler deploy -c wrangler.web.jsonc` でデプロイ） |
 | `bridge/src/index.ts` | Pear Desktop のローカル API サーバーと通信するヘッドレス CLI ブリッジ |
 | `shared/protocol.ts` | プラグイン、リレー、ブリッジで共有されるワイヤプロトコル（SPEC.md §4A） |
 | `web/` | インストール可能な iOS、Android、デスクトップの Web リスナー PWA（`https://streamsync-web.streamsync-app.workers.dev`） |
 | `docs/index.html` | GitHub Pages の招待ランディングページ（`?room=<id>&relay=<origin>`） |
 
-## プラグイン（推奨）
+## Pear Desktop Plugin
 
 1. `plugin/stream-sync` をコピーまたはシンボリックリンクして、Pear Desktop のプラグインディレクトリに配置します。
 2. プラグインメニューから **StreamSync** を有効にします。
@@ -279,6 +282,7 @@ npx tsx bridge/src/index.ts --mode listener --room <id> [--relay <origin>] [--ke
 - **厳格な埋め込み & ペイロード検証** — ライブストリームの埋め込みは公式 HTTPS ドメイン（`twitch.tv`、`youtube.com`、`youtu.be`、`kick.com`）に限定され、すべての WebSocket/VOD JSON 入力はスキーマ検証されます。
 - **悪用 & クォータ保護** — 接続ごとのレート制限とホスト認証付きモデレーションが public ルームを保護し、フリー枠のリレーを1日あたりのリクエスト制限内に収めます。
 - **プライベート Webhook、決してブロードキャストされない（v2.2）** — Discord の webhook URL はルーム Durable Object のプライベートストレージにのみ存在します：ステータスパケット、`state.json`、WebSocket ブロードキャストには一切含まれません。受信する URL は厳格な `https://discord.com/api/webhooks/...` 許可リストに一致する必要があります（SSRF 対策）。送信される埋め込みはメンション解析を無効化し（`allowed_mentions: { parse: [] }`）、`@` を除去したトラックテキストを使用します。公開の `/room/:id/next` エンドポイントが公開するのは Now Playing のメタデータのみで、認証情報は決して公開されません。
+- **v2.3–v2.4 の強化** — 敵対的な「壊す」テストスイートがすべてのリリースを保護します；過大な JSON リクエストボディはエッジで上限が設けられ、ディレクトリチェックインは IPごと & ルームごとにレート制限され、一時的なルームチャットは @メンション/制御文字を除去して決して保存されず、強化された CSP が BTTV/7TV エモート CDN を管理します。
 
 ## 招待ページ / カスタムドメイン
 
