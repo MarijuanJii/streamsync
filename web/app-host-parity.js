@@ -115,6 +115,18 @@ if (hspAccent) {
   });
 }
 
+// v2.3.9: room backdrop preset — closed allowlist mirrored from the relay's
+// BACKDROP_PRESETS; listeners render it locally when following the host theme.
+const HSP_BACKDROPS = ["none", "obsidian-studio", "synthwave-grid", "matrix-pulse", "midnight-glass"];
+const hspBackdrop = hspEl("hs-backdrop");
+if (hspBackdrop) {
+  hspBackdrop.addEventListener("change", async () => {
+    const preset = HSP_BACKDROPS.includes(hspBackdrop.value) ? hspBackdrop.value : "none";
+    const ok = await hsPublish({ backdrop_preset: preset }, "Room backdrop published.");
+    if (ok) hsSaveState({ backdrop: preset });
+  });
+}
+
 const hspDiscordUrl = hspEl("hs-discord-url");
 const hspDiscordWebhook = hspEl("hs-discord-webhook");
 const hspDiscordSaveBtn = hspEl("hs-discord-save");
@@ -223,6 +235,7 @@ document.addEventListener("keydown", (ev) => {
 (function hspRestore() {
   const saved = hsLoadState();
   if (hspAccent && typeof saved.accent === "string" && /^#[0-9a-f]{6}$/i.test(saved.accent)) hspAccent.value = saved.accent;
+  if (hspBackdrop && typeof saved.backdrop === "string" && HSP_BACKDROPS.includes(saved.backdrop)) hspBackdrop.value = saved.backdrop;
   if (hspDiscordUrl && typeof saved.discordUrl === "string") hspDiscordUrl.value = saved.discordUrl;
   for (const [id] of HSP_TOGGLE_FIELDS) {
     const box = hspEl(id);

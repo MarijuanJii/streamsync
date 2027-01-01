@@ -186,9 +186,9 @@ async function downscaleImage(dataUrl) {
 /** Paint (or clear) the page background from a local data-URL image. */
 function applyThemeImage(dataUrl) {
   const on = typeof dataUrl === "string" && dataUrl.length > 0;
-  document.body.style.backgroundImage = on
-    ? 'linear-gradient(rgba(11,13,18,0.9), rgba(11,13,18,0.94)), url("' + dataUrl + '")' : "";
-  document.body.style.backgroundSize = on ? "cover" : ""; document.body.style.backgroundAttachment = on ? "fixed" : "";
+  // v2.3.9: no darkening wash — the image renders at full brightness on the
+  // body::before layer, where --bg-brightness / --bg-blur apply to it alone.
+  document.body.style.setProperty("--bg-image", on ? 'url("' + dataUrl + '")' : "none");
 }
 
 /* ---- UI wiring ---- */

@@ -7,6 +7,7 @@ import {
   RELAY_VERSION,
   deriveRelayKey,
   isValidAccentColor,
+  isValidBackdropPreset,
   isValidDirectoryTag,
   isValidDiscordWebhookUrl,
   isValidReaction,
@@ -149,6 +150,16 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
     ) {
       return jsonResponse({ error: "invalid_accent_color" }, 400);
     }
+    // v2.3.9: host room backdrop preset must be one of the allowlisted gradient
+    // names; an empty string is the host's way of clearing it and stays allowed.
+    if (
+      body.backdrop_preset !== undefined &&
+      typeof body.backdrop_preset === "string" &&
+      body.backdrop_preset.trim().length > 0 &&
+      !isValidBackdropPreset(body.backdrop_preset)
+    ) {
+      return jsonResponse({ error: "invalid_backdrop_preset" }, 400);
+    }
     // v2.2: optional Discord webhook URL; an empty string clears it and stays
     // allowed, anything else must be a strict discord.com/api/webhooks URL
     // (SSRF prevention). Never echoed back — not in packets, state.json or WS.
@@ -210,6 +221,7 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
       packet.streams?.kick === prev.streams?.kick &&
       packet.discord_url === prev.discord_url &&
       packet.accent_color === prev.accent_color &&
+      packet.backdrop_preset === prev.backdrop_preset &&
       packet.playlist_title === prev.playlist_title &&
       packet.playlist_url === prev.playlist_url &&
       packet.room_title === prev.room_title;

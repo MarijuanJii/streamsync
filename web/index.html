@@ -499,6 +499,17 @@
               <label for="hs-accent">Room Accent Color</label>
               <input id="hs-accent" type="color" value="#8b5cf6" aria-label="Pick room accent color">
             </div>
+            <!-- v2.3.9: host room backdrop preset (allowlisted gradients only) -->
+            <div class="host-row hs-stream-row">
+              <label for="hs-backdrop">Room Backdrop</label>
+              <select id="hs-backdrop" aria-label="Pick room backdrop preset">
+                <option value="none" selected>None</option>
+                <option value="obsidian-studio">Obsidian Studio</option>
+                <option value="synthwave-grid">Synthwave Grid</option>
+                <option value="matrix-pulse">Matrix Pulse</option>
+                <option value="midnight-glass">Midnight Glass</option>
+              </select>
+            </div>
             <div class="host-row hs-stream-row">
               <label for="hs-discord-url">Discord Invite URL</label>
               <input id="hs-discord-url" type="url" inputmode="url" autocomplete="off" maxlength="256"
@@ -544,6 +555,24 @@
         <button id="theme-reset" class="btn btn-ghost btn-small" type="button">Reset</button>
       </div>
       <div id="theme-presets" class="theme-row theme-presets"></div>
+      <!-- v2.3.9: Theme Studio Customization Suite — sliders, studio presets,
+           follow-host toggle (wired by app-theme-custom.js) -->
+      <div class="theme-row theme-fx">
+        <label for="theme-fx-brightness">Brightness <span id="theme-fx-brightness-val" class="theme-fx-val">100%</span></label>
+        <input type="range" id="theme-fx-brightness" min="20" max="120" step="1" value="100">
+      </div>
+      <div class="theme-row theme-fx">
+        <label for="theme-fx-blur">Blur <span id="theme-fx-blur-val" class="theme-fx-val">0px</span></label>
+        <input type="range" id="theme-fx-blur" min="0" max="20" step="1" value="0">
+      </div>
+      <div class="theme-row theme-fx">
+        <label for="theme-fx-opacity">Glass Opacity <span id="theme-fx-opacity-val" class="theme-fx-val">85%</span></label>
+        <input type="range" id="theme-fx-opacity" min="35" max="95" step="1" value="85">
+      </div>
+      <div id="theme-studio-presets" class="theme-row theme-presets"></div>
+      <div class="theme-row theme-toggles">
+        <label><input type="checkbox" id="theme-follow-host" checked> Follow Host Room Theme</label>
+      </div>
       <div class="theme-row theme-actions">
         <input type="file" id="theme-image" accept="image/*" hidden aria-label="Upload background image">
         <button id="theme-image-btn" class="btn btn-ghost btn-small" type="button">Upload Background…</button>
@@ -651,6 +680,7 @@
 <script src="/app-tabs.js" defer></script>
 <script src="/app-lyrics.js" defer></script>
 <script src="/app-theme.js" defer></script>
+<script src="/app-theme-custom.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

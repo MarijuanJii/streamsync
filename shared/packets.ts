@@ -66,6 +66,8 @@ export interface RoomStatePacket {
   discord_url?: string | null;
   /** v2.0: optional room accent color as `#rrggbb` hex, used to theme listener UIs. */
   accent_color?: string | null;
+  /** v2.3.9: host room backdrop preset name (allowlisted gradient id, null when unset). */
+  backdrop_preset?: string | null;
   /** v2.3: title of the playlist the host is playing (null when not from a playlist). */
   playlist_title?: string | null;
   /** v2.3: link to that playlist (YouTube Music / YouTube playlist URL, or null). */
@@ -117,6 +119,8 @@ export interface HostStatePublish {
   discord_url?: string;
   /** v2.0: optional room accent color as `#rrggbb` hex (empty string clears). */
   accent_color?: string;
+  /** v2.3.9: host room backdrop preset (allowlisted name; empty string clears). */
+  backdrop_preset?: string;
   /** v2.2: optional Discord webhook URL for Now Playing embeds (empty string clears). Never broadcast to listeners. */
   discord_webhook_url?: string;
   /** v2.3: optional playlist title shown to listeners (empty string clears). */

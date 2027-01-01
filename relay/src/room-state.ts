@@ -16,6 +16,7 @@ import {
   validDirectoryTag,
   validRoomId,
   validateAccentColor,
+  validateBackdropPreset,
   validateDirectoryRelayUrl,
   validateDiscordUrl,
   validateDiscordWebhookUrl,
@@ -167,6 +168,11 @@ export function buildPacket(r: RoomDurableObject,
       accent_color: validateAccentColor(
         host.accent_color !== undefined ? host.accent_color : prev?.accent_color,
       ),
+      // v2.3.9: host room backdrop preset; same sanitize-and-preserve rules
+      // against a closed allowlist of gradient names.
+      backdrop_preset: validateBackdropPreset(
+        host.backdrop_preset !== undefined ? host.backdrop_preset : prev?.backdrop_preset,
+      ),
       // v2.3: optional playlist title + link; same sanitize-and-preserve rules.
       playlist_title: validatePlaylistTitle(
         host.playlist_title !== undefined ? host.playlist_title : prev?.playlist_title,
@@ -286,6 +292,7 @@ export function idlePacket(r: RoomDurableObject, room: string, origin: string, s
       streams: null,
       discord_url: null,
       accent_color: null,
+      backdrop_preset: null,
       playlist_title: null,
       playlist_url: null,
       room_title: null,

@@ -114,7 +114,10 @@ main {
 /* ----------------------------------------------------------------- cards */
 
 .card {
-  background: var(--surface);
+  /* v2.3.9: glass opacity slider (--card-glass-opacity, 35–95) mixes the card
+     tint toward transparent; a light backdrop blur completes the frosted look. */
+  background: color-mix(in srgb, var(--surface) calc(var(--card-glass-opacity, 85) * 1%), transparent);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px;
@@ -1359,6 +1362,35 @@ body.theater-mode .mobile-tabs { display: none !important; }
   display: inline-block;
   flex: none;
 }
+
+/* ---- v2.3.9: Theme Studio Customization Suite ---- */
+/* Uploaded wallpapers render on their own fixed layer at full brightness —
+   --bg-brightness / --bg-blur apply to the image alone, never a dark wash. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  filter: brightness(var(--bg-brightness, 1)) blur(var(--bg-blur, 0px));
+}
+/* Host room backdrop presets: allowlisted gradient published as --host-backdrop. */
+#room-view.host-backdrop {
+  background-image: var(--host-backdrop, none);
+  background-size: cover;
+  background-position: center;
+}
+.theme-fx label {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+.theme-fx input[type="range"] { width: 100%; accent-color: var(--accent); }
+.theme-fx-val { color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* ============================================================ v2.3.1:
  * Desktop studio grid (≥960px), Host Room controls card, mobile Controls tab. */

@@ -124,6 +124,10 @@ function applyStatePacket(p) {
   // v2.0: optional room accent color (CSS custom property --accent).
   applyAccentColor(p);
 
+  // v2.3.9: host room backdrop preset — rendered by app-theme-custom.js when
+  // the listener's "Follow Host Room Theme" toggle is on (default).
+  if (typeof applyHostRoomTheme === "function") applyHostRoomTheme(p);
+
   // v1.6: live stream embed — auto-show when the host publishes a URL.
   const streamUrl = typeof p.stream_url === "string" && p.stream_url ? p.stream_url : null;
   if (streamUrl !== app.appliedStreamUrl) {

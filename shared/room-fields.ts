@@ -180,6 +180,30 @@ export function isValidAccentColor(value: unknown): boolean {
   return validateAccentColor(value) !== null;
 }
 
+/**
+ * v2.3.9: host room backdrop presets — a closed allowlist of gradient names the
+ * listener renders locally (no image uploads, no CSS injection surface).
+ */
+export const BACKDROP_PRESETS = [
+  "none",
+  "obsidian-studio",
+  "synthwave-grid",
+  "matrix-pulse",
+  "midnight-glass",
+] as const;
+
+/** Sanitize a backdrop preset for storage/broadcast: null unless allowlisted. */
+export function validateBackdropPreset(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!(BACKDROP_PRESETS as readonly string[]).includes(trimmed)) return null;
+  return trimmed;
+}
+
+export function isValidBackdropPreset(value: unknown): boolean {
+  return validateBackdropPreset(value) !== null;
+}
+
 /** Shape of a valid Discord webhook URL (https, discord.com host only). */
 export const DISCORD_WEBHOOK_URL_RE = /^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/;
 

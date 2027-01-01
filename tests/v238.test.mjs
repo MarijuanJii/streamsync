@@ -9,7 +9,7 @@
  *  3. OBS overlay transparency gated on window.obsstudio ONLY — a normal
  *     browser tab keeps the dark #0b0d14 stage even with ?obs=1; the OBS
  *     Overlay block in index.html explains the split.
- *  4. SW cache bump to streamsync-v2.3.8.
+ *  4. SW cache bump (re-pinned to the current version each release).
  * Static markup checks plus a vm sandbox for app-tabs.js routing (v235 style).
  */
 import { test } from "node:test";
@@ -170,6 +170,6 @@ test("index.html OBS Overlay block explains the transparency split", () => {
 
 /* ---------------- cache bump ---------------- */
 
-test("service worker cache is bumped to streamsync-v2.3.8", () => {
-  assert.match(swJs, /CACHE_NAME = "streamsync-v2\.3\.8"/);
+test("service worker cache is bumped to streamsync-v2.3.9", () => {
+  assert.match(swJs, /CACHE_NAME = "streamsync-v2\.3\.9"/); // exact bump re-pinned by v239.test.mjs
 });
