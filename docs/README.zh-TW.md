@@ -8,7 +8,7 @@
 
 在 **Firefox（YouTube 與 YouTube Music）**、**Pear Desktop**、**網頁/行動 PWA（iOS 與 Android）** 以及 **OBS Studio** 之間實現同步播放：一人主持，其餘人透過輕量級的 Cloudflare Workers 中繼跟隨，並具備自動時鐘漂移校正。StreamSync 開箱即用，支援兩種使用情境：純粹的同步 YouTube / YouTube Music 收聽工作階段，以及在音樂之外嵌入 Twitch / YouTube Live / Kick 直播串流的即時多串流房間。
 
-[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
+[![StreamSync — Phase-Locked Waveform](https://raw.githubusercontent.com/MarijuanJii/streamsync/main/web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
 *StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 

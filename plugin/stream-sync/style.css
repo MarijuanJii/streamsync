@@ -230,6 +230,15 @@
   font-size: 11px;
 }
 
+/* v2.4.3: language selector in the panel header (built by renderer-panel-header.ts) */
+.stream-sync-panel .ss-select {
+  background: #171a23;
+  color: #e8eaf2;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
 .stream-sync-panel .ss-button-primary {
   border-color: rgba(99, 102, 241, 0.8);
   background: #6366f1;

@@ -8,7 +8,7 @@
 
 **Firefox（YouTube & YouTube Music）**、**Pear Desktop**、**Web/モバイル PWA（iOS & Android）**、および **OBS Studio** 間で同期再生：1人のホストが配信し、他の全員が軽量な Cloudflare Workers リレー経由で追従し、自動クロックドリフト補正を行います。StreamSync は2つのユースケースを標準でサポートしています：純粋に同期 YouTube / YouTube Music を聴くだけのセッションと、音楽と併せて Twitch / YouTube Live / Kick の配信を埋め込むライブのマルチストリームルームです。
 
-[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
+[![StreamSync — Phase-Locked Waveform](https://raw.githubusercontent.com/MarijuanJii/streamsync/main/web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
 *StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 

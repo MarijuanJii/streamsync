@@ -8,7 +8,7 @@
 
 **Firefox(YouTube & YouTube Music)**, **Pear Desktop**, **웹/모바일 PWA(iOS & Android)**, **OBS Studio** 전반에 걸친 동기화 재생: 한 사람이 호스트가 되고, 나머지 모두는 자동 시계 드리보정 기능이 있는 가벼운 Cloudflare Workers 릴레이를 통해 따라갑니다. StreamSync는 기본적으로 두 가지 사용 사례를 지원합니다: 순수한 동기화 YouTube / YouTube Music 청취 세션, 그리고 음악과 함께 Twitch / YouTube Live / Kick 스트림을 임베드하는 라이브 멀티스트림 방입니다.
 
-[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
+[![StreamSync — Phase-Locked Waveform](https://raw.githubusercontent.com/MarijuanJii/streamsync/main/web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
 *StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 

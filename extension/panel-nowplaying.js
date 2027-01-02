@@ -139,6 +139,14 @@ function renderNowPlaying() {
   const url = snap.url || `https://music.youtube.com/watch?v=${snap.videoId}`;
   subEl.textContent = url;
   artEl.dataset.vid = snap.videoId;
+  // v2.4.3: thumbnail fallback — if hqdefault 404s (unavailable/private video),
+  // swap to the mqdefault still instead of leaving a broken-image icon.
+  artEl.onerror = () => {
+    if (artEl.dataset.fb === '1') return; // both failed — keep what we have
+    artEl.dataset.fb = '1';
+    artEl.src = `https://i.ytimg.com/vi/${encodeURIComponent(snap.videoId)}/mqdefault.jpg`;
+  };
+  delete artEl.dataset.fb;
   artEl.src = `https://i.ytimg.com/vi/${encodeURIComponent(snap.videoId)}/hqdefault.jpg`;
   artEl.classList.remove('hidden');
   adBadge.classList.toggle('hidden', !snap.ad);

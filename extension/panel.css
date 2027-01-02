@@ -351,6 +351,16 @@ body[data-hints="hover"] .ss-hint { display: none; }
 
 /* compact header buttons (? Hints / 📌 Pin) */
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
+/* v2.4.3: language selector in the topbar (options built by panel-i18n.js) */
+.lang-select {
+  background: var(--bg-2, #171a23);
+  color: var(--text, #e8eaf2);
+  border: 1px solid var(--border, #2a2f3d);
+  border-radius: 6px;
+  padding: 2px 4px;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
 .icon-btn {
   border: 1px solid var(--border);
   background: transparent;

@@ -8,7 +8,7 @@
 
 **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobil PWA (iOS & Android)** ve **OBS Studio** üzerinde senkronize oynatma: bir kişi sunuculuk yapar, diğer herkes hafif bir Cloudflare Workers rölesi üzerinden otomatik saat kayması düzeltmesiyle takip eder. StreamSync kutudan çıktığı gibi iki kullanım senaryosunu destekler: tamamen senkronize YouTube / YouTube Music dinleme oturumları ve müziğin yanında Twitch / YouTube Live / Kick yayınlarını gömen canlı çok yayınlı odalar.
 
-[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
+[![StreamSync — Phase-Locked Waveform](https://raw.githubusercontent.com/MarijuanJii/streamsync/main/web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
 *StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 

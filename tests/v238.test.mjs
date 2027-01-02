@@ -170,6 +170,6 @@ test("index.html OBS Overlay block explains the transparency split", () => {
 
 /* ---------------- cache bump ---------------- */
 
-test("service worker cache is bumped to streamsync-v2.4.2", () => {
-  assert.match(swJs, /CACHE_NAME = "streamsync-v2\.4\.2"/); // exact bump re-pinned by v242.test.mjs
+test("service worker cache is bumped to streamsync-v2.4.3", () => {
+  assert.match(swJs, /CACHE_NAME = "streamsync-v2.4.3"/); // exact bump re-pinned by v243.test.mjs
 });

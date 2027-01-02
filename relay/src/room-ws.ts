@@ -40,6 +40,7 @@ import type { WebSocketLike } from "./types.ts";
 import type { RoomSocketAttachment } from "./room-types.ts";
 import { acquireSupporterSlot, revokedSupporterIds } from "./supporter-slots.ts";
 import { pushReaction } from "./room-host-actions.ts";
+import { sendChatHistory } from "./room-chat.ts";
 import type { RoomDurableObject } from "./room.ts";
 
 // WebSocketPair is a Workers runtime global (not in DOM lib types used here).
@@ -83,6 +84,8 @@ export async function handleWebSocket(r: RoomDurableObject, request: Request, ro
     };
     if (supporter) attachment.supporter = supporter;
     server.serializeAttachment(attachment);
+    // v2.4.3: replay the last chat messages so late joiners see recent history.
+    void sendChatHistory(r, server);
     return new Response(null, { status: 101, webSocket: pair[0] } as unknown as ResponseInit);
   }
 

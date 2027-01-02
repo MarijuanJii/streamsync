@@ -88,7 +88,35 @@ async function i18nSetLang(lang) {
   try {
     document.documentElement.lang = loc;
   } catch { /* non-browser sandbox */ }
+  // v2.4.3: persist the choice so the selector sticks across reloads.
+  try { localStorage.setItem(I18N_STORE_KEY, loc); } catch { /* storage may be unavailable */ }
+  try {
+    const sel = document.getElementById("lang-select");
+    if (sel) sel.value = loc; // keep the visible selector in sync
+  } catch { /* non-browser sandbox */ }
   i18nApply();
+}
+
+/* v2.4.3: wire the visible language <select> in the header (if present) to
+ * i18nSetLang, and keep its value + option labels in sync with the active
+ * locale. Option labels are native language names built here — no innerHTML. */
+const I18N_NATIVE_NAMES = {
+  en: "English", "zh-CN": "简体中文", "zh-TW": "繁體中文", "pt-BR": "Português (BR)",
+  es: "Español", ja: "日本語", de: "Deutsch", ru: "Русский", fr: "Français",
+  ko: "한국어", tr: "Türkçe", id: "Bahasa Indonesia",
+};
+
+function i18nWireLangSelect() {
+  let sel = null;
+  try { sel = document.getElementById("lang-select"); } catch { /* non-browser sandbox */ }
+  if (!sel || sel.tagName !== "SELECT") return;
+  for (const loc of I18N_LANGS) {
+    const opt = document.createElement("option");
+    opt.value = loc;
+    opt.textContent = I18N_NATIVE_NAMES[loc] || loc;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener("change", () => { void i18nSetLang(sel.value); });
 }
 
 (async function i18nInit() {
@@ -98,4 +126,5 @@ async function i18nSetLang(lang) {
     if (res.ok) i18nEn = (await res.json()) || {};
   } catch { /* English fallback stays empty */ }
   await i18nSetLang(lang);
+  i18nWireLangSelect();
 })();

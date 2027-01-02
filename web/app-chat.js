@@ -153,6 +153,23 @@ function handleChatMsg(msg) {
   maybeFloatChatEmote(msg.text); // v2.4.1: occasional floating emote flourish
 }
 
+/** WS `chat_history` handler (v2.4.3): backfill the ring on join, oldest first.
+ * No floating-emote flourish — these are old messages, not live ones. */
+function handleChatHistory(msg) {
+  if (!msg || !Array.isArray(msg.messages)) return;
+  const list = chatEl("room-chat-list");
+  if (!list) return;
+  for (const m of msg.messages.slice(-CHAT_LIST_MAX)) {
+    if (!m || typeof m.text !== "string") continue;
+    if (chatIsMuted(String(m.sender || "anon"))) continue; // muted senders stay hidden
+    list.appendChild(buildChatItem(m));
+  }
+  while (list.children.length > CHAT_LIST_MAX) list.removeChild(list.firstChild);
+  const empty = chatEl("room-chat-empty");
+  if (empty) empty.hidden = list.children.length > 0;
+  if (chatAutoScroll && list.children.length > 0) list.scrollTop = list.scrollHeight;
+}
+
 /** Send the composer's text over the room WS with local rule mirrors. */
 function submitRoomChat(ev) {
   ev.preventDefault();

@@ -21,6 +21,8 @@
     <button id="btn-home-brand" class="brand-home" type="button" title="Back to lobby" aria-label="StreamSync home — back to lobby" style="display:inline-flex;align-items:center;gap:.55rem;background:transparent;border:0;padding:0;color:inherit;cursor:pointer"><img class="brand-icon" src="icon-32.png" width="32" height="32" alt=""><span id="conn-dot" class="conn-dot" aria-hidden="true"></span><h1 class="brand-title" style="margin:0">StreamSync</h1></button>
   </div>
   <div class="header-right">
+    <!-- v2.4.3: visible 12-language selector (options filled by i18n.js) -->
+    <select id="lang-select" class="lang-select" aria-label="Language" title="Language"></select>
     <span id="conn-label" class="conn-label">Not connected</span>
   </div>
 </header>
@@ -251,7 +253,11 @@
     <!-- v2.4.0: ephemeral room chat — messages render live and are never
          persisted by the relay (see relay/src/room-chat.ts). -->
     <div id="room-chat-card" class="card room-chat-card" hidden>
-      <h3 data-i18n="roomMessages">Room Messages</h3>
+      <div class="chat-card-head">
+        <h3 data-i18n="roomMessages">Room Messages</h3>
+        <!-- v2.4.3: mute pill — shows how many senders are locally muted; click to clear -->
+        <button id="chat-mute-pill" class="chat-mute-pill" type="button" hidden title="Click to unmute everyone">🔕 0</button>
+      </div>
       <ul id="room-chat-list" class="room-chat-list" aria-live="polite"></ul>
       <p id="room-chat-empty" class="hint" hidden data-i18n="chatEmptyHint">Say hi — messages vanish when you leave.</p>
       <!-- v2.4.2: auto-scroll pause pill — appears when the list is scrolled up -->

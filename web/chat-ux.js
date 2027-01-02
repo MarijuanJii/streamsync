@@ -88,8 +88,33 @@ function chatToggleMute(sender) {
       }
     }
   }
+  chatUpdateMutePill(); // v2.4.3: keep the header pill count current
   return chatMutedSet.has(key);
 }
+
+/* ---------------------------------------------------------- mute pill (v2.4.3) */
+
+/** Show "🔕 N" when any sender is muted; click clears the whole mute list. */
+function chatUpdateMutePill() {
+  const pill = document.getElementById("chat-mute-pill");
+  if (!pill) return;
+  pill.hidden = chatMutedSet.size === 0;
+  pill.textContent = `🔕 ${chatMutedSet.size}`;
+}
+
+document.addEventListener("click", (ev) => {
+  const pill = ev.target && ev.target.id === "chat-mute-pill" ? ev.target : null;
+  if (!pill) return;
+  chatMutedSet.clear();
+  chatPersistMutes();
+  const list = document.getElementById("room-chat-list");
+  if (list) {
+    for (const item of list.querySelectorAll(".chat-item")) item.classList.remove("chat-muted");
+  }
+  chatUpdateMutePill();
+});
+
+chatUpdateMutePill(); // reflect any mutes restored from localStorage
 
 /* ------------------------------------------------------- floating emotes */
 

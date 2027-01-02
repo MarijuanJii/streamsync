@@ -8,7 +8,7 @@
 
 Reprodução sincronizada em **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **PWA Web/Móvel (iOS & Android)** e **OBS Studio**: uma pessoa hospeda, todos os demais seguem por meio de um relay leve do Cloudflare Workers com correção automática de desvio de relógio. O StreamSync atende a dois casos de uso logo de saída: sessões de escuta puramente sincronizadas do YouTube / YouTube Music e salas multi-stream ao vivo que incorporam streams da Twitch / YouTube Live / Kick junto com a música.
 
-[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
+[![StreamSync — Phase-Locked Waveform](https://raw.githubusercontent.com/MarijuanJii/streamsync/main/web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
 *StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 

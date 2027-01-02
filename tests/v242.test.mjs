@@ -125,7 +125,7 @@ test("pill click snaps back to the bottom and resumes auto-scroll", () => {
 /* ---------------- v2.4.2 shell wiring ---------------- */
 test("service worker bumps to v2.4.2 and precaches the emote picker", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.2"/); // exact bump pinned here
+  assert.match(sw, /CACHE_NAME = "streamsync-v2.4.3"/); // exact bump pinned here
   assert.ok(sw.includes('"/chat-emote-picker.js"'), "sw precaches /chat-emote-picker.js");
 });
 

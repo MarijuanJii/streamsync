@@ -34,7 +34,7 @@ import {
   type SuggestionForward,
 } from "../../shared/protocol.ts";
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
-import { LIVE_TTL_MS, HOST_DISCONNECT_GRACE_MS } from "./constants.ts";
+import { LIVE_TTL_MS } from "./constants.ts";
 import type { WebSocketLike } from "./types.ts";
 import type { RoomRow, RoomSocketAttachment } from "./room-types.ts";
 import type { RoomDurableObject } from "./room.ts";
@@ -109,8 +109,10 @@ export async function handleHostDisconnect(r: RoomDurableObject, ws: WebSocketLi
       return candidateAtt?.role === "host";
     });
     if (otherHost) return; // a host is still connected — stay live
-    await r.ctx.storage.put("host_grace_deadline", Date.now() + HOST_DISCONNECT_GRACE_MS);
-    await r.scheduleAlarm(Date.now() + HOST_DISCONNECT_GRACE_MS);
+    // v2.4.3: instant offline broadcast — the moment the last host socket
+    // closes, transition to idle right away instead of waiting out the grace
+    // window, so listeners see the room go offline immediately.
+    await transitionIdleAfterGrace(r, Date.now());
   }
 
   /**

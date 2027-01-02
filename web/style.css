@@ -840,6 +840,37 @@ details .relay-body { padding: 2px 12px 12px; }
   gap: 12px;
 }
 
+/* v2.4.3: chat card header row + mute pill */
+.chat-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-mute-pill {
+  background: var(--bg-2, #171a23);
+  color: var(--text-dim, #9aa1b5);
+  border: 1px solid var(--border, #2a2f3d);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.chat-mute-pill:hover { color: var(--text, #e8eaf2); border-color: var(--accent, #7c6cff); }
+
+/* v2.4.3: visible language selector in the header */
+.lang-select {
+  background: var(--bg-2, #171a23);
+  color: var(--text, #e8eaf2);
+  border: 1px solid var(--border, #2a2f3d);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
 /* v2.3.3: the duplicate top-right "VOD Replay" header link was removed —
    the dedicated 📼 VOD Replay tab is the only entry point. */
 

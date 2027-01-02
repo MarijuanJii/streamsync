@@ -85,6 +85,10 @@ function connectWs() {
       handleChatMsg(msg); // v2.4.0 ephemeral room chat (app-chat.js)
       return;
     }
+    if (msg.type === "chat_history") {
+      handleChatHistory(msg); // v2.4.3: ring backfill on join (app-chat.js)
+      return;
+    }
     if (msg.type === "state" || typeof msg.video_id === "string") {
       applyStatePacket(msg);
     }

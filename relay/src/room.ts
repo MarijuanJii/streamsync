@@ -53,6 +53,7 @@ import * as room_ws from "./room-ws.ts";
 import * as room_queue from "./room-queue.ts";
 
 import * as room_public_api from "./room-public-api.ts";
+import * as room_chat_api from "./room-chat-api.ts";
 
 import * as room_host_actions from "./room-host-actions.ts";
 
@@ -134,12 +135,13 @@ export class RoomDurableObject {
     const origin = url.origin;
     // v2.2: singular /room/... chat-bot + queue API (deliberately distinct from
     // the plural /rooms/... protocol routes below).
-    const roomApi = /^\/room\/([^/]+)\/(next|queue)$/.exec(url.pathname);
+    const roomApi = /^\/room\/([^/]+)\/(next|queue|chat)$/.exec(url.pathname);
     if (roomApi) {
       const apiRoom = validRoomId(decodeURIComponent(roomApi[1]!));
       if (!apiRoom) return jsonResponse({ error: "invalid_room" }, 400);
       if (roomApi[2] === "next" && request.method === "GET") return this.handleNextHttp(request, apiRoom);
       if (roomApi[2] === "queue" && request.method === "POST") return this.handleQueueAddHttp(request, apiRoom);
+      if (roomApi[2] === "chat" && request.method === "GET") return this.handleChatHttp(apiRoom);
       return jsonResponse({ error: "method_not_allowed" }, 405);
     }
     const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping|queue-remove|skip|clear-queue)$/.exec(url.pathname);
@@ -302,6 +304,11 @@ export class RoomDurableObject {
 
   handleQueueAddHttp(request: Request, room: string): Promise<Response> {
     return room_public_api.handleQueueAddHttp(this, request, room);
+  }
+
+  /** v2.4.3: public chat history (delegator; logic lives in room-chat-api.ts). */
+  handleChatHttp(room: string): Promise<Response> {
+    return room_chat_api.handleChatHttp(this, room);
   }
 
   handleSkipHttp(request: Request, room: string): Promise<Response> { return room_host_actions.handleSkipHttp(this, request, room); }

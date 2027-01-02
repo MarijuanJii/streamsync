@@ -197,9 +197,9 @@ test("i18n runtime registers all 12 languages", () => {
 
 /* ---------------- v2.4.1 shell wiring ---------------- */
 
-test("service worker: cache bumped to v2.4.2 with the chat UX assets pre-cached", () => {
+test("service worker: cache bumped to v2.4.3 with the chat UX assets pre-cached", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.2"/); // exact bump re-pinned by v242.test.mjs
+  assert.match(sw, /CACHE_NAME = "streamsync-v2.4.3"/); // exact bump re-pinned by v243.test.mjs
   for (const asset of ["/app-chat.js", "/chat-ux.js", "/chat-popover.js"]) {
     assert.ok(sw.includes(`"${asset}"`), `service worker pre-caches ${asset}`);
   }

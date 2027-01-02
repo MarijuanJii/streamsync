@@ -27,6 +27,45 @@ import type { WebSocketLike } from "./types.ts";
 import type { RoomSocketAttachment } from "./room-types.ts";
 import type { RoomDurableObject } from "./room.ts";
 
+/* v2.4.3: ephemeral ring buffer — the last CHAT_RING_MAX accepted messages are
+ * kept in DO storage (survives hibernation) and replayed to late joiners as a
+ * `chat_history` frame. Best-effort everywhere: test fakes may not expose
+ * ctx.storage, so every access is guarded and failures never break chat. */
+export const CHAT_RING_MAX = 25;
+const CHAT_RING_KEY = "chat_ring";
+
+/** Read the ring back (never throws; missing storage → empty list). */
+export async function readChatRing(r: RoomDurableObject): Promise<ChatBroadcast[]> {
+  try {
+    const stored = await r.ctx.storage?.get(CHAT_RING_KEY);
+    return Array.isArray(stored) ? (stored as ChatBroadcast[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Append one accepted message, keeping at most CHAT_RING_MAX (fire-and-forget). */
+export function pushChatRing(r: RoomDurableObject, msg: ChatBroadcast): void {
+  try {
+    if (!r.ctx.storage?.put) return; // runtime without a storage surface
+    void readChatRing(r)
+      .then((ring) => {
+        ring.push(msg);
+        return r.ctx.storage!.put(CHAT_RING_KEY, ring.slice(-CHAT_RING_MAX));
+      })
+      .catch(() => { /* storage hiccup — chat keeps flowing */ });
+  } catch { /* no storage surface in this runtime */ }
+}
+
+/** Send the current ring to a freshly attached socket as `chat_history`. */
+export async function sendChatHistory(r: RoomDurableObject, ws: WebSocketLike): Promise<void> {
+  try {
+    const ring = await readChatRing(r);
+    if (ring.length === 0) return;
+    ws.send(JSON.stringify({ type: "chat_history", messages: ring }));
+  } catch { /* socket already gone */ }
+}
+
 /**
  * Handle one inbound `{ type: "chat", text, sender, platform?, room_id?, reply_to? }`
  * frame. Sanitizes the text (strips control/format characters and `@` mentions)
@@ -84,6 +123,7 @@ export function handleChat(
   const replyTo = sanitizeReplyTo(replyRaw); // optional; null when empty/invalid
   if (replyTo) broadcast.reply_to = replyTo;
   const payload = JSON.stringify(broadcast);
+  pushChatRing(r, broadcast); // v2.4.3: keep for late joiners (fire-and-forget)
   for (const socket of r.ctx.getWebSockets()) {
     try {
       socket.send(payload);

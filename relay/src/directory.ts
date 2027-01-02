@@ -345,6 +345,6 @@ export class DirectoryDurableObject {
       updated_at: updatedAt || now,
       rooms,
     };
-    return jsonResponse(payload, 200, { "cache-control": "public, max-age=15" });
+    return jsonResponse(payload, 200, { "cache-control": "no-store" }); // v2.4.3: directory must always be fresh
   }
 }
