@@ -74,9 +74,9 @@ test("GET /room/:id/chat returns the ring with no-store", async () => {
   assert.deepEqual(body.messages, seed);
 });
 
-test("room.ts routes next|queue|chat and delegates chat to room-chat-api", () => {
+test("room.ts routes next|queue|chat|mod and delegates chat to room-chat-api", () => {
   const src = read("relay/src/room.ts");
-  assert.match(src, /\(next\|queue\|chat\)/, "route regex covers the chat endpoint");
+  assert.match(src, /\(next\|queue\|chat\|mod\)/, "route regex covers the chat + mod endpoints");
   assert.match(src, /handleChatHttp/, "chat HTTP delegator present");
 });
 
@@ -123,12 +123,12 @@ test("chat card carries the mute pill; history backfill is dispatched", () => {
   assert.match(read("web/sync-engine.js"), /chat_history/);
 });
 
-test("extension panel has a language selector and thumbnail fallback; v2.4.3", () => {
+test("extension panel has a language selector and thumbnail fallback", () => {
   const i18n = read("extension/panel-i18n.js");
   for (const name of NATIVE_NAMES) assert.ok(i18n.includes(name), `native name: ${name}`);
   assert.match(read("extension/panel.html"), /panel-i18n\.js/);
   assert.match(read("extension/panel-nowplaying.js"), /onerror/);
-  assert.equal(JSON.parse(read("extension/manifest.json")).version, "2.4.3");
+  assert.match(JSON.parse(read("extension/manifest.json")).version, /^\d+\.\d+\.\d+$/, "manifest version is semver");
 });
 
 test("plugin header has a language selector backed by i18n.ts", () => {
@@ -147,9 +147,10 @@ test("localized READMEs use the absolute hero banner URL", () => {
   }
 });
 
-test("service worker bumps to v2.4.3 and precaches vod-theme.js", () => {
+test("service worker cache matches the manifest version and precaches vod-theme.js", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.3"/);
+  const ver = JSON.parse(read("extension/manifest.json")).version; // single source of truth
+  assert.ok(sw.includes(`CACHE_NAME = "streamsync-v${ver}"`), "sw cache matches the manifest version");
   assert.ok(sw.includes('"/vod-theme.js"'), "sw precaches /vod-theme.js");
 });
 

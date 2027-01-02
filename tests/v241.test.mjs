@@ -96,11 +96,11 @@ function makeChatSocket(room) {
   };
 }
 
-test("chat frame: valid platform + room_id + reply_to ride along on chat_msg", () => {
+test("chat frame: valid platform + room_id + reply_to ride along on chat_msg", async () => {
   const room = makeChatRoom(null); // no published row → defaults to open
   const ws = makeChatSocket("r1");
   room.sockets.push(ws);
-  handleChat(room, ws, "gm chat", "viewer", "twitch", "Relay_Room-9", { sender: "host", snippet: "welcome" });
+  await handleChat(room, ws, "gm chat", "viewer", "twitch", "Relay_Room-9", { sender: "host", snippet: "welcome" });
   assert.equal(ws.sent.length, 1);
   const msg = ws.sent[0];
   assert.equal(msg.type, "chat_msg");
@@ -109,11 +109,11 @@ test("chat frame: valid platform + room_id + reply_to ride along on chat_msg", (
   assert.deepEqual(msg.reply_to, { sender: "host", snippet: "welcome" });
 });
 
-test("chat frame: invalid optional fields are dropped silently, never rejected", () => {
+test("chat frame: invalid optional fields are dropped silently, never rejected", async () => {
   const room = makeChatRoom(null);
   const ws = makeChatSocket("r2");
   room.sockets.push(ws);
-  handleChat(room, ws, "hello", "fan", "not-a-platform", "bad id!", { sender: "", snippet: "" });
+  await handleChat(room, ws, "hello", "fan", "not-a-platform", "bad id!", { sender: "", snippet: "" });
   assert.equal(ws.sent.length, 1, "invalid optional fields must not block the message");
   const msg = ws.sent[0];
   assert.equal(msg.platform, "music", "unknown platform falls back to music");
@@ -121,11 +121,11 @@ test("chat frame: invalid optional fields are dropped silently, never rejected",
   assert.ok(!("reply_to" in msg), "contentless reply_to is omitted entirely");
 });
 
-test("chat frame: pre-v2.4.1 callers (no extra args) still broadcast", () => {
+test("chat frame: pre-v2.4.1 callers (no extra args) still broadcast", async () => {
   const room = makeChatRoom(null);
   const ws = makeChatSocket("r3");
   room.sockets.push(ws);
-  handleChat(room, ws, "old client message", "legacy");
+  await handleChat(room, ws, "old client message", "legacy");
   assert.equal(ws.sent.length, 1);
   assert.equal(ws.sent[0].platform, "music");
   assert.ok(!("room_id" in ws.sent[0]) && !("reply_to" in ws.sent[0]));
@@ -197,9 +197,10 @@ test("i18n runtime registers all 12 languages", () => {
 
 /* ---------------- v2.4.1 shell wiring ---------------- */
 
-test("service worker: cache bumped to v2.4.3 with the chat UX assets pre-cached", () => {
+test("service worker: cache matches the manifest version with the chat UX assets pre-cached", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2.4.3"/); // exact bump re-pinned by v243.test.mjs
+  const ver = JSON.parse(read("extension/manifest.json")).version; // single source of truth
+  assert.ok(sw.includes(`CACHE_NAME = "streamsync-v${ver}"`), "sw cache matches the manifest version");
   for (const asset of ["/app-chat.js", "/chat-ux.js", "/chat-popover.js"]) {
     assert.ok(sw.includes(`"${asset}"`), `service worker pre-caches ${asset}`);
   }

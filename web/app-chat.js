@@ -48,6 +48,25 @@ function chatPlatformNow() {
   return typeof kind === "string" && Object.hasOwn(CHAT_DOT_LABELS, kind) ? kind : "music";
 }
 
+/**
+ * v2.4.4: the sender's home room for outgoing chat frames — non-null only when
+ * this device generated a host key AND claimed the current room via Host Studio
+ * publishing (app-host-studio.js records the claim). Guests, incognito visitors
+ * and casual listeners never leak a personal-room identifier.
+ */
+function chatHomeRoomId() {
+  try {
+    if (!localStorage.getItem("streamsync-master-secret")) return null; // no host key → guest
+    const raw = localStorage.getItem("streamsync-home-room-v1");
+    if (!raw) return null; // never claimed a room from this device
+    const entry = JSON.parse(raw);
+    if (!entry || typeof entry.room !== "string" || !ROOM_ID_RE.test(entry.room)) return null;
+    return entry.room === app.room ? entry.room : null; // only in our own claimed room
+  } catch {
+    return null; // storage blocked — stay anonymous
+  }
+}
+
 /* ------------------------------------------------------------ reply bar */
 
 function chatClearReply() {
@@ -73,6 +92,9 @@ function buildChatItem(msg) {
   li.className = "chat-item";
   li.dataset.sender = sender;
   if (typeof msg.room_id === "string" && msg.room_id) li.dataset.room = msg.room_id;
+  // v2.4.4: the sender's claimed home room (hosts only) powers the popover's
+  // Add-to-Saved-Rooms action; guests simply have no dataset.home at all.
+  if (typeof msg.home_room_id === "string" && ROOM_ID_RE.test(msg.home_room_id)) li.dataset.home = msg.home_room_id;
   chatItemMeta.set(li, { sender, text: String(msg.text || "") });
 
   const head = document.createElement("span");
@@ -84,6 +106,13 @@ function buildChatItem(msg) {
   nameBtn.textContent = sender;
   nameBtn.title = t("chatUserMenu");
   head.appendChild(nameBtn);
+  if (msg.mod === true) { // v2.4.4: 🛡️ badge — relay-verified mod/host identity
+    const badge = document.createElement("span");
+    badge.className = "chat-mod-badge";
+    badge.textContent = "🛡️ Mod";
+    badge.title = "Verified moderator";
+    head.appendChild(badge);
+  }
   head.appendChild(buildChatTime(msg.ts)); // v2.4.1 local time + hover relative age
   const replyBtn = document.createElement("button");
   replyBtn.type = "button";
@@ -189,6 +218,8 @@ function submitRoomChat(ev) {
   const frame = { type: "chat", text, sender: nick ? nick.value.trim().slice(0, 32) : "" };
   frame.platform = chatPlatformNow(); // v2.4.1 closed-enum platform tag
   if (app.room) frame.room_id = app.room; // enables Add-to-Saved-Rooms popover
+  const homeRoom = chatHomeRoomId(); // v2.4.4: hosts-only personal room tag
+  if (homeRoom) frame.home_room_id = homeRoom;
   if (chatReplyCtx) frame.reply_to = chatReplyCtx; // v2.4.1 compact reply quote
   app.ws.send(JSON.stringify(frame));
   input.value = "";
@@ -207,7 +238,12 @@ function submitRoomChat(ev) {
     const nameBtn = ev.target.closest(".chat-sender-btn");
     if (nameBtn) {
       const li = nameBtn.closest(".chat-item");
-      chatOpenPopover(li ? li.dataset.sender : "", li && li.dataset.room ? li.dataset.room : "", nameBtn);
+      chatOpenPopover(
+        li ? li.dataset.sender : "",
+        li && li.dataset.room ? li.dataset.room : "",
+        nameBtn,
+        li && li.dataset.home ? li.dataset.home : "", // v2.4.4 home room (hosts only)
+      );
       return;
     }
     const replyBtn = ev.target.closest(".chat-reply-btn");

@@ -27,6 +27,12 @@ export interface ChatBroadcast {
   room_id?: string;
   /** v2.4.1: compact Twitch-style reply context, sanitized or absent. */
   reply_to?: ChatReplyTo;
+  /** v2.4.4: silent per-client id ([A-Za-z0-9_-]{1,64}) for dual-identity bans. */
+  chatter_id?: string;
+  /** v2.4.4: true when the sender presented a valid mod key (or is the host). */
+  mod?: boolean;
+  /** v2.4.4: sender's own claimed room — only attached by key-holding hosts. */
+  home_room_id?: string;
 }
 
 /** Exact `v: 1` per-room state packet (SPEC.md §4A). */
@@ -128,6 +134,8 @@ export interface HostStatePublish {
   federate?: FederationMode;
   /** v2.1: opt-in: allow spicy-tier reactions (🍆🍑💦) for Web/OBS clients. */
   allow_spicy_emotes?: boolean;
+  /** v2.4.4: sha256 of the current :mod key (host-published; rotation revokes). */
+  mod_key_hash?: string;
   /** Host cap on queued track length in seconds (0 = no limit, default 0). */
   max_queue_duration_s?: number;
   /** Host player volume in [0, 1] (default 1); already scaled by duck level while ducking. */

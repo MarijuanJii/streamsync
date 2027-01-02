@@ -24,8 +24,11 @@ const flush = () => new Promise((r) => setImmediate(r));
 /* ---------------- backdrop_preset validator (shared/room-fields.ts) ---------------- */
 
 test("backdrop validator: closed allowlist, trimmed; null for anything else", () => {
+  // v2.4.4: the five original presets keep their names; nine textured ones appended.
   assert.deepEqual([...BACKDROP_PRESETS],
-    ["none", "obsidian-studio", "synthwave-grid", "matrix-pulse", "midnight-glass"]);
+    ["none", "obsidian-studio", "synthwave-grid", "matrix-pulse", "midnight-glass",
+      "crimson-ember", "cyber-aurora", "tokyo-rain", "solarized-amber", "deep-ocean",
+      "velvet-noir", "retro-crt", "frost-minimal"]);
   assert.equal(validateBackdropPreset(" matrix-pulse "), "matrix-pulse");
   assert.equal(validateBackdropPreset("none"), "none");
   for (const bad of ["", "   ", "matrix", "MATRIX-PULSE", "obsidian studio",
@@ -61,26 +64,37 @@ function elStub(id) {
 
 const FX_IDS = ["theme-fx-brightness", "theme-fx-blur", "theme-fx-opacity",
   "theme-fx-brightness-val", "theme-fx-blur-val", "theme-fx-opacity-val",
-  "theme-follow-host", "theme-studio-presets", "room-view", "theme-picker"];
+  "theme-follow-host", "theme-studio-presets", "room-view", "theme-picker",
+  "tfx-scale", "tfx-border", "tfx-beatsync"]; // v2.4.4 Theme Studio controls
 
 /** Run app-theme-custom.js verbatim against a minimal fake DOM. */
 function loadFx({ store = {} } = {}) {
   const els = Object.fromEntries(FX_IDS.map((id) => [id, elStub(id)]));
   const rootProps = {};
+  // v2.4.4: real browsers always give <html> a classList, a window global and
+  // setInterval (beat-sync poller); mirror that so the module loads verbatim.
+  const rootClasses = new Set();
   const sandbox = {
     console,
     app: { theme: { own: false, accent: null, bg: null, card: null, surfaces: { accent: true }, img: false } },
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+    setInterval: () => 0, clearInterval: () => {},
     document: {
       documentElement: { style: {
         setProperty: (p, v) => { rootProps[p] = v; },
         removeProperty: (p) => { delete rootProps[p]; },
+      }, classList: {
+        add: (c) => rootClasses.add(c),
+        remove: (c) => rootClasses.delete(c),
+        contains: (c) => rootClasses.has(c),
+        toggle: (c, on) => { if (on === undefined) on = !rootClasses.has(c); if (on) rootClasses.add(c); else rootClasses.delete(c); },
       } },
       getElementById: (id) => els[id] ?? null,
       createElement: () => elStub("created"),
       createTextNode: (t) => ({ text: t }),
     },
   };
+  sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(read("web/app-theme-custom.js"), sandbox, { filename: "app-theme-custom.js" });
@@ -216,6 +230,7 @@ test("wiring: packet hook, host publish/restore, sw cache bump + precache", () =
   assert.match(hp, /hsPublish\(\{ backdrop_preset: preset \}/);
   assert.match(hp, /saved\.backdrop/, "host select restores the saved preset");
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2.4.3"/); // exact bump re-pinned by v243.test.mjs
+  const ver = JSON.parse(read("extension/manifest.json")).version; // single source of truth
+  assert.ok(sw.includes(`CACHE_NAME = "streamsync-v${ver}"`), "sw cache matches the manifest version");
   assert.ok(sw.includes('"/app-theme-custom.js"'), "service worker precaches the new module");
 });

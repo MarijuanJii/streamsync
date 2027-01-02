@@ -17,6 +17,16 @@ export async function deriveDirectoryKey(masterSecret: string): Promise<string> 
   return sha256Hex(`${masterSecret}:directory`);
 }
 
+/**
+ * v2.4.4: cryptographically scoped moderation key for a room.
+ *   mod_key = sha256(master_secret + ":mod" + mod_salt)
+ * The salt is host-side only; "Rotate Mod Key" increments it so every link
+ * carrying an older salt stops validating (the relay stores just the hash).
+ */
+export async function deriveModKey(masterSecret: string, modSalt: number): Promise<string> {
+  return sha256Hex(`${masterSecret}:mod${modSalt}`);
+}
+
 /** Hash of an already-derived key, as stored server-side (`host_key_sha256`). */
 export async function sha256OfKey(key: string): Promise<string> {
   return sha256Hex(key);

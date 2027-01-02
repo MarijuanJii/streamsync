@@ -35,6 +35,9 @@
   <p class="ss-hint side-hint">Off: inactive · Host: broadcast your playback to a room · Listener: follow a host's room in sync.</p>
   </div>
 
+  <!-- v2.4.4: listener jump pills — one per host-published stream URL (hidden when invalid/absent) -->
+  <div id="ss-jump-row" class="pill-row hidden"></div>
+
   <!-- Connection settings -->
   <section class="card">
     <label class="field">
@@ -174,7 +177,17 @@
     <div class="card">
       <h2>Reactions</h2>
       <div id="react-row" class="react-row"></div>
-      <p class="hint-text">Reactions also float over the YouTube tab for everyone in the room.</p>
+      <p class="hint-text">Reactions also float over the Web PWA &amp; OBS overlay for everyone in the room.</p>
+    </div>
+
+    <!-- v2.4.4: Room Chat drawer — HTTP-polled history (no second socket) -->
+    <div id="ss-chat-card" class="card hidden">
+      <button id="ss-chat-toggle" class="ss-chat-toggle" type="button" aria-expanded="false" aria-controls="ss-chat-body">💬 Room Chat</button>
+      <div id="ss-chat-body" class="ss-chat-body hidden">
+        <ul id="ss-chat-list" class="ss-chat-list"></ul>
+        <p id="ss-chat-status" class="status-line"></p>
+        <a id="ss-studio-link" class="ss-studio-link secondary small hidden" target="_blank" rel="noopener noreferrer">🛡️ Open Full Mod Studio ↗</a>
+      </div>
     </div>
   </section>
 
@@ -427,6 +440,18 @@
         <input id="set-hide-setup" type="checkbox">
         <span>Skip the Quick Setup overlay <a class="hint" title="Hides the welcome dialog that appears when the panel opens. Your room settings still apply.">?</a></span>
       </label>
+      <label class="check">
+        <input id="ss-follow-accent" type="checkbox">
+        <span>Follow Host Accent Color <a class="hint" title="Tints this panel with the accent color the host publishes for the room.">?</a></span>
+      </label>
+      <label class="field">
+        <span class="field-label">Theme Preset</span>
+        <select id="ss-theme-select">
+          <option value="default">Default</option>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </label>
     </div>
   </section>
 
@@ -463,5 +488,10 @@
   <script src="panel-hints.js"></script>
   <script src="panel-onboarding.js"></script>
   <script src="panel.js"></script>
+  <!-- v2.4.4: emote catalog, appearance (accent/theme), mod tools, chat drawer -->
+  <script src="panel-emotes.js"></script>
+  <script src="panel-appearance.js"></script>
+  <script src="panel-modtools.js"></script>
+  <script src="panel-stream-chat.js"></script>
 </body>
 </html>

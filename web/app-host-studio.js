@@ -77,6 +77,12 @@ async function hsPublish(body, okMessage) {
     hsStatus("Publish failed: HTTP " + res.status + (text ? " — " + text : ""), true);
     return false;
   }
+  // v2.4.4: the relay only accepts a publish when this Bearer key matches the
+  // room's claimed host hash — success proves we own app.room, so record the
+  // claim. Chat attaches home_room_id from it for key-holding hosts only.
+  try {
+    localStorage.setItem("streamsync-home-room-v1", JSON.stringify({ room: app.room, at: Date.now() }));
+  } catch { /* storage blocked — guest anonymity simply persists */ }
   if (okMessage) hsStatus(okMessage);
   return true;
 }

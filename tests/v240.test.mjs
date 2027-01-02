@@ -141,11 +141,11 @@ function makeChatSocket(room) {
   };
 }
 
-test("chat open mode: sanitizes and broadcasts one ephemeral chat_msg per socket", () => {
+test("chat open mode: sanitizes and broadcasts one ephemeral chat_msg per socket", async () => {
   const room = makeChatRoom(null); // no published row → defaults to open
   const a = makeChatSocket("r1");
   room.sockets.push(a, { send() { throw new Error("socket died mid-broadcast"); } });
-  handleChat(room, a, "  hello @bob\u2007 world\t", "  cool\u0001 viewer  ");
+  await handleChat(room, a, "  hello @bob\u2007 world\t", "  cool\u0001 viewer  ");
   assert.equal(a.sent.length, 1, "exactly one broadcast frame (dead sockets are skipped)");
   const msg = a.sent[0];
   assert.equal(msg.type, "chat_msg");
@@ -155,46 +155,46 @@ test("chat open mode: sanitizes and broadcasts one ephemeral chat_msg per socket
   assert.equal(typeof msg.ts, "number");
 });
 
-test("chat off mode: a host-disabled room silently drops every message", () => {
+test("chat off mode: a host-disabled room silently drops every message", async () => {
   const room = makeChatRoom({ chat_mode: "off" });
   const ws = makeChatSocket("r2");
   room.sockets.push(ws);
-  handleChat(room, ws, "anyone there?", "fan");
+  await handleChat(room, ws, "anyone there?", "fan");
   assert.equal(ws.sent.length, 0);
 });
 
-test("chat cap: empty and >140-char messages drop, exactly 140 passes", () => {
+test("chat cap: empty and >140-char messages drop, exactly 140 passes", async () => {
   const room = makeChatRoom({ chat_mode: "open" });
   const ws = makeChatSocket("r3");
   room.sockets.push(ws);
-  handleChat(room, ws, "   \t ", "fan");
+  await handleChat(room, ws, "   \t ", "fan");
   assert.equal(ws.sent.length, 0, "whitespace-only is dropped");
-  handleChat(room, ws, "a".repeat(CHAT_MAX_LEN + 1), "fan");
+  await handleChat(room, ws, "a".repeat(CHAT_MAX_LEN + 1), "fan");
   assert.equal(ws.sent.length, 0, `${CHAT_MAX_LEN + 1} chars exceeds the cap`);
-  handleChat(room, ws, "b".repeat(CHAT_MAX_LEN), "fan");
+  await handleChat(room, ws, "b".repeat(CHAT_MAX_LEN), "fan");
   assert.equal(ws.sent.length, 1, `exactly ${CHAT_MAX_LEN} chars passes`);
 });
 
-test("chat blocked words: host list drops case-insensitively", () => {
+test("chat blocked words: host list drops case-insensitively", async () => {
   const room = makeChatRoom({ chat_mode: "open", blocked_words: ["spoilers"] });
   const ws = makeChatSocket("r4");
   room.sockets.push(ws);
-  handleChat(room, ws, "the ending is SPOILERS everywhere", "fan");
+  await handleChat(room, ws, "the ending is SPOILERS everywhere", "fan");
   assert.equal(ws.sent.length, 0);
-  handleChat(room, ws, "great stream today", "fan");
+  await handleChat(room, ws, "great stream today", "fan");
   assert.equal(ws.sent.length, 1);
 });
 
-test("chat slow mode: one message per 10s per socket", () => {
+test("chat slow mode: one message per 10s per socket", async () => {
   const room = makeChatRoom({ chat_mode: "slow" });
   const ws = makeChatSocket("r5");
   room.sockets.push(ws);
-  handleChat(room, ws, "first", "fan");
+  await handleChat(room, ws, "first", "fan");
   assert.equal(ws.sent.length, 1);
-  handleChat(room, ws, "second too soon", "fan");
+  await handleChat(room, ws, "second too soon", "fan");
   assert.equal(ws.sent.length, 1, "within 10s of this socket's last accepted message → dropped");
   ws.att.last_chat_at -= 10_001; // simulate the cooldown elapsing
-  handleChat(room, ws, "after the cooldown", "fan");
+  await handleChat(room, ws, "after the cooldown", "fan");
   assert.equal(ws.sent.length, 2);
 });
 
@@ -338,7 +338,8 @@ test("every data-i18n key used by the PWA exists in all 10 locales", () => {
 
 test("v2.4.0 shell wiring: SW cache bump + precached icons, emote CSP allowlist", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2.4.3"/); // re-pinned by v243.test.mjs
+  const ver = JSON.parse(read("extension/manifest.json")).version; // single source of truth
+  assert.ok(sw.includes(`CACHE_NAME = "streamsync-v${ver}"`), "sw cache matches the manifest version");
   for (const asset of ["/icon-32.png", "/icon-128.png", "/hero-waveform.svg"]) {
     assert.ok(sw.includes(`"${asset}"`), `service worker pre-caches ${asset}`);
   }

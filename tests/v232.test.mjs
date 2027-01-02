@@ -100,7 +100,7 @@ function elStub(id) {
 }
 
 /* Wait until n fetches land (hsRelayKey uses real crypto.subtle.digest — not microtask-deterministic under load). */
-const settle = async (h, n = 1) => { for (let i = 0; i < 500 && h.calls.length < n; i++) await new Promise((r) => setImmediate(r)); };
+const settle = async (h, n = 1) => { for (let i = 0; i < 5000 && h.calls.length < n; i++) await new Promise((r) => setImmediate(r)); };
 
 function loadHostStudio({ secret = "master-secret", confirmResult = true } = {}) {
   const ids = ["hs-status-msg", "hs-stream-youtube", "hs-stream-twitch", "hs-stream-kick",

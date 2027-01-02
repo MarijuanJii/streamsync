@@ -9,6 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, dirname, extname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readdirSync, statSync } from "node:fs";
+import { domContractFailures } from "./audit-dom.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const failures = [];
@@ -169,6 +170,12 @@ if (enKeys) {
   ok(manifest.default_locale === "en", 'extension/manifest.json must declare default_locale "en"');
 }
 sections.push(`${failures.length === localeBefore ? "PASS" : "FAIL"}  locale parity (12 languages, extension + web)`);
+
+/* ---------- (e): static HTML ↔ JS DOM ID contract (scripts/audit-dom.mjs) ---------- */
+
+const domBefore = failures.length;
+for (const f of domContractFailures()) ok(false, f);
+sections.push(`${failures.length === domBefore ? "PASS" : "FAIL"}  DOM ID contract (page scripts vs page markup)`);
 
 /* ---------- report ---------- */
 

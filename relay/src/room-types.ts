@@ -31,6 +31,8 @@ export interface RoomSocketAttachment {
   last_chat_at?: number;
   /** Queue item ids this socket has upvoted (toggles +1/−1 per id). */
   voted?: string[];
+  /** v2.4.4: sha256(ephemeral room salt + ":" + CF-Connecting-IP) for bans. */
+  ip_hash?: string;
   /** Set when the socket connected with a valid ?pass= supporter token. */
   supporter?: { jti: string; label: string };
 }

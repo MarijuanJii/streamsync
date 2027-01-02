@@ -269,6 +269,9 @@
         </div>
         <div class="chat-input-row">
           <input id="chat-nick" type="text" maxlength="32" autocomplete="off" data-i18n-aria="chatNickAria" data-i18n-placeholder="chatNickPlaceholder" aria-label="Nickname (optional)" placeholder="Nickname">
+          <!-- v2.4.4: visual emote autocomplete prediction bar (live mini preview
+               strip above the input while typing ≥2 chars matching EMOTE_CATALOG) -->
+          <div id="emote-predict-bar" class="emote-predict-bar" hidden aria-hidden="true"></div>
           <input id="chat-input" type="text" maxlength="140" autocomplete="off" required
                  data-i18n-aria="chatInputAria" data-i18n-placeholder="chatPlaceholder" aria-label="Room message" placeholder="Message… (max 140)">
           <div class="chat-emote-wrap">
@@ -564,6 +567,15 @@
                 <option value="synthwave-grid" data-i18n="backdropSynthwaveGrid">Synthwave Grid</option>
                 <option value="matrix-pulse" data-i18n="backdropMatrixPulse">Matrix Pulse</option>
                 <option value="midnight-glass" data-i18n="backdropMidnightGlass">Midnight Glass</option>
+                <!-- v2.4.4: nine new pure-CSS textured presets -->
+                <option value="crimson-ember">Crimson Ember</option>
+                <option value="cyber-aurora">Cyber Aurora</option>
+                <option value="tokyo-rain">Tokyo Rain</option>
+                <option value="solarized-amber">Solarized Amber</option>
+                <option value="deep-ocean">Deep Ocean</option>
+                <option value="velvet-noir">Velvet Noir</option>
+                <option value="retro-crt">Retro CRT</option>
+                <option value="frost-minimal">Frost Minimal</option>
               </select>
             </div>
             <div class="host-row hs-stream-row">
@@ -585,6 +597,62 @@
 
       <p id="host-status-msg" class="hint" role="status"></p>
       <p id="hs-status-msg" class="hint" role="status"></p>
+    </section>
+
+    <!-- v2.4.4: 🛡️ Mod Studio — shown only when joined with a valid :mod key
+         (mod-studio.js). Host-side Create/Rotate Mod Link lives in the same
+         panel for masters; moderation actions POST /room/:id/mod. -->
+    <section id="mod-studio-panel" class="card mod-studio-card" hidden>
+      <h3>🛡️ Mod Studio</h3>
+
+      <div class="hs-block">
+        <h4 class="hs-section-title">Mod Key Links (host only)</h4>
+        <div class="host-row">
+          <button id="ms-create-link" class="btn btn-primary btn-small" type="button">🔗 Create Mod Link</button>
+          <button id="ms-rotate-key" class="btn btn-ghost btn-small" type="button" title="Increments the mod salt — every older link stops working instantly">♻️ Rotate Mod Key</button>
+        </div>
+        <p id="ms-mod-link" class="hint" role="status"></p>
+      </div>
+
+      <div class="hs-block">
+        <h4 class="hs-section-title">Chat Moderation</h4>
+        <div class="host-row">
+          <input id="ms-target-input" type="text" maxlength="64" autocomplete="off" placeholder="chatter_id (from chat log)" aria-label="Target chatter id">
+        </div>
+        <div class="host-row">
+          <button id="ms-ban-btn" class="btn btn-ghost btn-small" type="button">⛔ Ban</button>
+          <button id="ms-shadow-btn" class="btn btn-ghost btn-small" type="button">👻 Shadow-Ban</button>
+          <button id="ms-timeout-btn" class="btn btn-ghost btn-small" type="button">⏱ Timeout 10m</button>
+          <button id="ms-unban-btn" class="btn btn-ghost btn-small" type="button">✅ Unban</button>
+        </div>
+        <div class="host-row">
+          <button id="ms-blur-btn" class="btn btn-ghost btn-small" type="button">🌫 Blur Chat</button>
+          <button id="ms-unblur-btn" class="btn btn-ghost btn-small" type="button">✨ Unblur</button>
+          <button id="ms-clear-chat-btn" class="btn btn-ghost btn-small" type="button">🧹 Clear Chat</button>
+        </div>
+      </div>
+
+      <div class="hs-block">
+        <h4 class="hs-section-title">Room Controls</h4>
+        <div class="host-row">
+          <input id="ms-banner-input" type="text" maxlength="140" autocomplete="off" placeholder="Pinned banner text (blank clears)" aria-label="Banner text">
+          <button id="ms-pin-banner-btn" class="btn btn-ghost btn-small" type="button">📌 Pin Banner</button>
+        </div>
+        <div class="host-row">
+          <button id="ms-reactions-btn" class="btn btn-ghost btn-small" type="button">😀 Toggle Reactions Off</button>
+        </div>
+        <div class="host-row">
+          <span class="hint">Raid Shield (min join age):</span>
+          <button id="ms-shield-off-btn" class="btn btn-ghost btn-small" type="button">Off</button>
+          <button id="ms-shield-60-btn" class="btn btn-ghost btn-small" type="button">60s</button>
+          <button id="ms-shield-120-btn" class="btn btn-ghost btn-small" type="button">2m</button>
+        </div>
+      </div>
+
+      <div class="hs-block">
+        <h4 class="hs-section-title">Mod Log (last 15)</h4>
+        <ul id="ms-log-list" class="mod-log-list"></ul>
+      </div>
     </section>
     </div><!-- /tab-host -->
 
@@ -624,6 +692,24 @@
       <div class="theme-row theme-fx">
         <label for="theme-fx-opacity"><span data-i18n="themeGlassOpacity">Glass Opacity</span> <span id="theme-fx-opacity-val" class="theme-fx-val">85%</span></label>
         <input type="range" id="theme-fx-opacity" min="35" max="95" step="1" value="85">
+      </div>
+      <!-- v2.4.4: Theme Studio pattern controls (wired by theme-backdrops.js /
+           app-theme-custom.js; encoded into the Theme Link as &tfx=) -->
+      <div class="theme-row theme-fx">
+        <label for="tfx-scale"><span>Pattern Scale &amp; Glow</span> <span id="tfx-scale-val" class="theme-fx-val">100%</span></label>
+        <input type="range" id="tfx-scale" min="50" max="200" step="5" value="100">
+      </div>
+      <div class="theme-row theme-fx">
+        <label for="tfx-border">Card Border Style</label>
+        <select id="tfx-border" aria-label="Pick card border style">
+          <option value="neon" selected>Neon Glow</option>
+          <option value="crisp">Crisp Glass</option>
+          <option value="minimal">Minimal</option>
+          <option value="pixel">Retro Pixel</option>
+        </select>
+      </div>
+      <div class="theme-row theme-toggles">
+        <label><input type="checkbox" id="tfx-beatsync"> <span>Beat-Sync Glow</span></label>
       </div>
       <div id="theme-studio-presets" class="theme-row theme-presets"></div>
       <div class="theme-row theme-toggles">
@@ -744,6 +830,8 @@
 <script src="/app-chat.js" defer></script>
 <script src="/app-theme.js" defer></script>
 <script src="/app-theme-custom.js" defer></script>
+<script src="/theme-backdrops.js" defer></script>
+<script src="/mod-studio.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

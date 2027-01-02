@@ -190,6 +190,16 @@ export const BACKDROP_PRESETS = [
   "synthwave-grid",
   "matrix-pulse",
   "midnight-glass",
+  // v2.4.4: nine additional pure-CSS textured backdrops (appended; the five
+  // original values above keep their exact names for old room packets).
+  "crimson-ember",
+  "cyber-aurora",
+  "tokyo-rain",
+  "solarized-amber",
+  "deep-ocean",
+  "velvet-noir",
+  "retro-crt",
+  "frost-minimal",
 ] as const;
 
 /** Sanitize a backdrop preset for storage/broadcast: null unless allowlisted. */

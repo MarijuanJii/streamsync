@@ -8,10 +8,13 @@
 "use strict";
 
 const TFX_STORE_KEY = "ss_theme_fx_v1";
-const TFX_DEFAULTS = { brightness: 100, blur: 0, opacity: 85, followHost: true };
-const TFX_RANGES = { brightness: [20, 120], blur: [0, 20], opacity: [35, 95] };
+const TFX_DEFAULTS = { brightness: 100, blur: 0, opacity: 85, followHost: true,
+  scale: 100, border: "crisp", beatsync: false };
+const TFX_RANGES = { brightness: [20, 120], blur: [0, 20], opacity: [35, 95], scale: [50, 200] };
+const TFX_BORDERS = ["neon", "crisp", "minimal", "pixel"];
 
-/** Host backdrop gradients — pure CSS, rendered locally, never uploaded. */
+/** Legacy fallback for the four v2.3.9 gradients in case theme-backdrops.js
+ *  (v2.4.4, the full 13-preset map) is not loaded; it takes precedence when present. */
 const HOST_BACKDROP_GRADIENTS = {
   "obsidian-studio":
     "radial-gradient(circle at 18% 20%, rgba(168,85,247,0.28), transparent 46%)," +
@@ -57,11 +60,13 @@ function loadTfState() {
   try {
     const raw = JSON.parse(localStorage.getItem(TFX_STORE_KEY) || "null");
     if (raw && typeof raw === "object") {
-      for (const key of ["brightness", "blur", "opacity"]) {
+      for (const key of ["brightness", "blur", "opacity", "scale"]) {
         const [lo, hi] = TFX_RANGES[key];
         if (Number.isFinite(raw[key])) base[key] = tfxClamp(raw[key], lo, hi);
       }
       if (typeof raw.followHost === "boolean") base.followHost = raw.followHost;
+      if (typeof raw.beatsync === "boolean") base.beatsync = raw.beatsync;
+      if (TFX_BORDERS.includes(raw.border)) base.border = raw.border;
     }
   } catch { /* corrupted state -> defaults */ }
   return base;
@@ -78,13 +83,36 @@ function applyTfVars() {
   st.setProperty("--bg-brightness", String(fx.brightness / 100)); // 1 = full brightness
   st.setProperty("--bg-blur", fx.blur + "px");
   st.setProperty("--card-glass-opacity", String(fx.opacity));
+  // v2.4.4: one "Pattern Scale & Glow" slider drives both pattern tiling and glow strength.
+  st.setProperty("--tfx-pattern-scale", String(fx.scale));
+  st.setProperty("--tfx-glow", String(fx.scale));
 }
 
-/** Gradient CSS for an allowlisted preset name; null for "none"/unknown. */
+/** v2.4.4: card border style class (ss-border-neon/crisp/minimal/pixel). */
+function applyBorderClass() {
+  const el = document.documentElement;
+  for (const b of TFX_BORDERS) el.classList.remove("ss-border-" + b);
+  el.classList.add("ss-border-" + (TFX_BORDERS.includes(app.themeFx.border) ? app.themeFx.border : "crisp"));
+}
+
+/** v2.4.4: beat-sync glow toggle class; CSS guards prefers-reduced-motion. */
+function applyBeatSyncClass() {
+  document.documentElement.classList.toggle("ss-beat-sync", app.themeFx.beatsync === true);
+}
+
+/** Re-apply everything FX-related after external state changes (e.g. a ?tfx= link). */
+function ssRefreshTfx() {
+  applyTfVars(); applyBorderClass(); applyBeatSyncClass(); tfxSyncControls();
+}
+
+/** Gradient CSS for an allowlisted preset name; null for "none"/unknown.
+ *  v2.4.4: theme-backdrops.js owns the full 13-preset map when loaded. */
 function hostBackdropGradient(preset) {
   if (typeof preset !== "string") return null;
   const name = preset.trim();
   if (name === "" || name === "none") return null;
+  const sb = globalThis.StreamSyncBackdrops;
+  if (sb && typeof sb.gradientFor === "function") return sb.gradientFor(name);
   return HOST_BACKDROP_GRADIENTS[name] || null;
 }
 
@@ -99,6 +127,8 @@ function applyHostBackdrop(preset) {
     if (grad) view.classList.add("host-backdrop");
     else view.classList.remove("host-backdrop");
   }
+  // Patterned backdrops auto-tune card glass to 72% via the style.css override.
+  document.documentElement.classList.toggle("ss-backdrop-patterned", Boolean(grad));
 }
 
 /** Global hook (app-packet.js): keep the last preset and re-render it. */
@@ -153,6 +183,12 @@ function tfxSyncControls() {
   if (opacity) opacity.value = String(fx.opacity);
   const follow = tfxEl("theme-follow-host");
   if (follow) follow.checked = fx.followHost;
+  const scale = tfxEl("tfx-scale");
+  if (scale) scale.value = String(fx.scale);
+  const border = tfxEl("tfx-border");
+  if (border) border.value = TFX_BORDERS.includes(fx.border) ? fx.border : "crisp";
+  const beats = tfxEl("tfx-beatsync");
+  if (beats) beats.checked = fx.beatsync === true;
   tfxRenderLabels();
 }
 
@@ -178,6 +214,7 @@ function initThemeFx() {
     ["theme-fx-brightness", "brightness"],
     ["theme-fx-blur", "blur"],
     ["theme-fx-opacity", "opacity"],
+    ["tfx-scale", "scale"],
   ];
   let any = false;
   for (const [id, key] of sliders) {
@@ -205,11 +242,44 @@ function initThemeFx() {
       }
     });
   }
+  const border = tfxEl("tfx-border");
+  if (border) {
+    any = true;
+    border.addEventListener("change", () => {
+      app.themeFx.border = TFX_BORDERS.includes(border.value) ? border.value : "crisp";
+      saveTfState(); applyBorderClass();
+    });
+  }
+  const beats = tfxEl("tfx-beatsync");
+  if (beats) {
+    any = true;
+    beats.addEventListener("change", () => {
+      app.themeFx.beatsync = beats.checked === true;
+      saveTfState(); applyBeatSyncClass();
+    });
+  }
   renderStudioPresets();
   tfxSyncControls();
   return any;
 }
 
+/** v2.4.4: pause the beat-sync pulse while playback is paused (best effort —
+ *  polls the YouTube-style player state when one exists, never throws). */
+function initBeatPoller() {
+  setInterval(() => {
+    let playing = true;
+    try {
+      const p = typeof app !== "undefined" ? app.player : null;
+      playing = !p || typeof p.getPlayerState !== "function" || p.getPlayerState() === 1;
+    } catch { /* keep pulsing */ }
+    document.documentElement.classList.toggle("ss-beat-paused", !playing);
+  }, 900);
+}
+
 app.themeFx = loadTfState();
 applyTfVars(); // slider FX apply even when the card markup is absent
+applyBorderClass();
+applyBeatSyncClass();
+window.ssRefreshTfx = ssRefreshTfx; // hook for theme-backdrops.js ?tfx= links
 initThemeFx();
+initBeatPoller();

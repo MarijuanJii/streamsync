@@ -53,4 +53,6 @@ export interface ReactionBroadcast {
   /** Sanitized sender display name (omitted when the sender was anonymous). */
   sender?: string;
   ts: number;
+  /** v2.4.4: client-generated echo nonce — the sending tab skips its own float. */
+  nonce?: string;
 }

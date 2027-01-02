@@ -41,6 +41,7 @@ import type { RoomSocketAttachment } from "./room-types.ts";
 import { acquireSupporterSlot, revokedSupporterIds } from "./supporter-slots.ts";
 import { pushReaction } from "./room-host-actions.ts";
 import { sendChatHistory } from "./room-chat.ts";
+import { ipIdentityHash, reactionsAllowed } from "./room-mod.ts";
 import type { RoomDurableObject } from "./room.ts";
 
 // WebSocketPair is a Workers runtime global (not in DOM lib types used here).
@@ -83,6 +84,8 @@ export async function handleWebSocket(r: RoomDurableObject, request: Request, ro
       voted: [],
     };
     if (supporter) attachment.supporter = supporter;
+    // v2.4.4: salted CF-Connecting-IP hash for dual-identity chat bans.
+    attachment.ip_hash = await ipIdentityHash(room, request.headers.get("cf-connecting-ip"));
     server.serializeAttachment(attachment);
     // v2.4.3: replay the last chat messages so late joiners see recent history.
     void sendChatHistory(r, server);
@@ -174,9 +177,11 @@ export function handleSuggest(r: RoomDurableObject, ws: WebSocketLike, videoId: 
    * room packet carries `allow_spicy_emotes === true`. Rejections are silent.
    * Never persisted; reactions do not require a live host or opt-in.
    */
-export function handleReact(r: RoomDurableObject, ws: WebSocketLike, emoji: unknown, sender: unknown): void {
+export function handleReact(r: RoomDurableObject, ws: WebSocketLike, emoji: unknown, sender: unknown, nonce?: unknown): void {
     if (!isValidReaction(emoji)) return;
     const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
+    // v2.4.4: host/mods can toggle room reactions off entirely.
+    if (att && !reactionsAllowed(att.room)) return;
     if (!att) return;
 
     // v2.1: host DJ desk emotes are host-only.
@@ -208,6 +213,8 @@ export function handleReact(r: RoomDurableObject, ws: WebSocketLike, emoji: unkn
     const broadcast: ReactionBroadcast = { type: "reaction", emoji, ts: now };
     const cleanedSender = sanitizeReactionSender(sender);
     if (cleanedSender !== null) broadcast.sender = cleanedSender;
+    // v2.4.4: client echo-nonce — lets the sending tab dedup its own float.
+    if (typeof nonce === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(nonce)) broadcast.nonce = nonce;
 
     // v2.3.2: keep the last ~24 reactions in a best-effort in-memory ring so
     // poll-only OBS overlays can diff new emojis from state.json.

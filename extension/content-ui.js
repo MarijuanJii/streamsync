@@ -99,6 +99,53 @@
   }
 
 
+  /* ---------- reaction-echo nonce dedup (v2.4.4) ---------- */
+
+  // Wire contract: outgoing react frames carry {type:"react", emoji, sender?,
+  // nonce?} and the relay may echo broadcasts that include the same `nonce`.
+  // This tab keeps a bounded FIFO of nonces it sent or floated and skips
+  // floating any incoming broadcast whose nonce matches, so a reaction fired
+  // from this tab never echoes back as a second float. NOTE: bg-suggestions.js
+  // and bg-relay.js currently strip `nonce` on both paths (uneditable here),
+  // so until they forward it the dedup degrades gracefully to legacy
+  // "float everything" behaviour whenever an incoming frame has no nonce.
+
+  var ssReactNonces = [];        // sent + floated nonces, oldest first
+  var SS_REACT_NONCE_MAX = 64;   // bounded list — old nonces fall off the end
+  var ssSwallowNextReact = false; // set by our listener, consumed by floatReaction
+  var ssReactDedupBound = false;
+
+  function ssRememberReactNonce(nonce) {
+    if (typeof nonce !== 'string' || !nonce) return;
+    if (ssReactNonces.includes(nonce)) return;
+    ssReactNonces.push(nonce);
+    while (ssReactNonces.length > SS_REACT_NONCE_MAX) ssReactNonces.shift();
+  }
+
+  /** Generates + remembers a fresh nonce for one outgoing react frame. */
+  function ssNextReactNonce() {
+    const nonce = crypto.randomUUID();
+    ssRememberReactNonce(nonce);
+    return nonce;
+  }
+
+  // content-ui.js is listed BEFORE content-boot.js in the manifest, so this
+  // listener runs first for every dispatch and can flag echo frames before
+  // content-boot calls floatReaction(). Never returns true — the message
+  // channel must stay closed for bg-commands' sendResponse.
+  if (!ssReactDedupBound) {
+    ssReactDedupBound = true;
+    try {
+      ext.runtime.onMessage.addListener((msg) => {
+        if (!msg || msg.type !== 'streamsync:react') return;
+        const nonce = typeof msg.nonce === 'string' ? msg.nonce : '';
+        if (!nonce) return; // legacy frame without a nonce — float as before
+        if (ssReactNonces.includes(nonce)) ssSwallowNextReact = true;
+        else ssRememberReactNonce(nonce); // mark as floated once shown
+      });
+    } catch { /* extension context gone */ }
+  }
+
   /* ---------- floating emoji reactions ---------- */
 
   var reactBar = null;
@@ -120,7 +167,18 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
-  function floatReaction(emoji) {
+  function floatReaction(emoji, nonce) {
+    // Echo dedup: consume the swallow flag set by our listener for frames
+    // whose nonce we already sent or floated (checked before anything else so
+    // the flag is never left dangling on an invalid-emoji frame).
+    if (ssSwallowNextReact) {
+      ssSwallowNextReact = false;
+      return;
+    }
+    if (typeof nonce === 'string' && nonce) {
+      if (ssReactNonces.includes(nonce)) return; // explicit-nonce echo
+      ssRememberReactNonce(nonce);
+    }
     if (!emoji || typeof emoji !== 'string') return;
     if (!reactBar) {
       reactBar = document.createElement('div');

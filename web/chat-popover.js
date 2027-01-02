@@ -74,8 +74,8 @@ function chatPopoverButton(label, onClick) {
   return btn;
 }
 
-/** Open the popover for `sender` anchored to `anchorEl`; roomId optional. */
-function chatOpenPopover(sender, roomId, anchorEl) {
+/** Open the popover for `sender` anchored to `anchorEl`; roomId/homeRoom optional. */
+function chatOpenPopover(sender, roomId, anchorEl, homeRoomId) {
   chatClosePopover();
   const name = String(sender || "anon").slice(0, 32);
   const pop = document.createElement("div");
@@ -90,10 +90,19 @@ function chatOpenPopover(sender, roomId, anchorEl) {
   pop.appendChild(chatPopoverButton(muted ? t("chatUnmute") : t("chatMute"), () => chatToggleMute(name)));
   pop.appendChild(chatPopoverButton(chatIsBlurred(name) ? t("chatUnblur") : t("chatBlur"), () => chatToggleBlur(name)));
   if (roomId) {
-    // v2.4.1: saved-rooms action only when the message carries a room_id
-    pop.appendChild(chatPopoverButton(t("chatSaveRoom"), () => {
-      if (globalThis.StreamSyncSavedRooms) globalThis.StreamSyncSavedRooms.save(roomId, app.relayOrigin);
-    }));
+    // v2.4.1: saved-rooms action only when the message carries a room_id.
+    // v2.4.4: guests/incognito chatters carry no home_room_id — show a disabled
+    // "No personal room" entry instead of a working save button.
+    if (homeRoomId) {
+      pop.appendChild(chatPopoverButton(t("chatSaveRoom"), () => {
+        if (globalThis.StreamSyncSavedRooms) globalThis.StreamSyncSavedRooms.save(roomId, app.relayOrigin);
+      }));
+    } else {
+      // Plain text until the 24-bundle locale parity gate can take a new key.
+      const off = chatPopoverButton("No personal room", () => {});
+      off.disabled = true;
+      pop.appendChild(off);
+    }
   }
 
   document.body.appendChild(pop);

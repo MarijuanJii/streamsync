@@ -1410,12 +1410,52 @@ body::before {
   background-attachment: fixed;
   filter: brightness(var(--bg-brightness, 1)) blur(var(--bg-blur, 0px));
 }
-/* Host room backdrop presets: allowlisted gradient published as --host-backdrop. */
+/* Host room backdrop presets: allowlisted gradient published as --host-backdrop.
+ * v2.4.4: --tfx-pattern-scale (50–200) tiles/scales the pattern; 100 = one tile
+ * per room area, <100 repeats finer, >100 zooms in. */
 #room-view.host-backdrop {
   background-image: var(--host-backdrop, none);
-  background-size: cover;
+  background-size: calc(var(--tfx-pattern-scale, 100) * 1%) calc(var(--tfx-pattern-scale, 100) * 1%);
   background-position: center;
 }
+/* v2.4.4: a patterned (non-"none") backdrop auto-tunes card glass to 72%. */
+.ss-backdrop-patterned .card {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+
+/* v2.4.4 Theme Studio: card border style — class on <html> (ss-border-*).
+ * --tfx-glow (50–200, from the Pattern Scale & Glow slider) scales glow strength. */
+.ss-border-neon .card {
+  border-color: color-mix(in srgb, var(--accent) calc(var(--tfx-glow, 100) * 0.45%), transparent);
+  box-shadow:
+    0 0 calc(var(--tfx-glow, 100) * 0.14px) color-mix(in srgb, var(--accent) 45%, transparent),
+    inset 0 0 calc(var(--tfx-glow, 100) * 0.06px) color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.ss-border-crisp .card { border-color: var(--border); } /* default v2.3.x look */
+.ss-border-minimal .card { border-color: transparent; box-shadow: none; }
+.ss-border-pixel .card {
+  border-radius: 0;
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--border);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* v2.4.4: Beat-Sync Glow — subtle card pulse; only when motion is allowed,
+ * paused via .ss-beat-paused while playback is paused (polled in app-theme-custom.js). */
+@keyframes ss-glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 calc(var(--tfx-glow, 100) * 0.05px) color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 calc(var(--tfx-glow, 100) * 0.2px) color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.ss-beat-sync .card { animation: ss-glow-pulse 2.6s ease-in-out infinite; }
+  html.ss-beat-sync.ss-beat-paused .card { animation-play-state: paused; }
+}
+.theme-fx select { width: 100%; accent-color: var(--accent); }
 .theme-fx label {
   display: flex;
   justify-content: space-between;
@@ -1703,7 +1743,7 @@ html.vod-embed main { padding-top: 8px; }
 .room-chat-card .chat-text img.chat-emote {
   height: 1.6em; width: auto; vertical-align: -0.35em; margin: 0 0.08em;
 }
-.room-chat-card .chat-input-row { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+.room-chat-card .chat-input-row { display: flex; gap: 0.4rem; margin-top: 0.5rem; position: relative; }
 .room-chat-card .chat-input-row input[type="text"] {
   min-width: 0; flex: 1; padding: 0.45rem 0.6rem; border-radius: 8px;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
@@ -1726,6 +1766,13 @@ html.vod-embed main { padding-top: 8px; }
   font-weight: 600; cursor: pointer; padding: 0;
 }
 .room-chat-card .chat-sender-btn:hover { text-decoration: underline; }
+/* v2.4.4: relay-verified moderator/host identity badge in chat headers. */
+.room-chat-card .chat-mod-badge {
+  flex: 0 0 auto; font-size: 0.68rem; font-weight: 600; line-height: 1;
+  padding: 0.12rem 0.35rem; border-radius: 999px; cursor: default;
+  color: #7ef0a0; background: color-mix(in srgb, #22c55e 18%, transparent);
+  border: 1px solid color-mix(in srgb, #22c55e 45%, transparent);
+}
 .room-chat-card .chat-time { font-variant-numeric: tabular-nums; cursor: default; }
 .room-chat-card .chat-reply-btn {
   background: none; border: none; color: inherit; font: inherit;
@@ -1804,6 +1851,26 @@ html.vod-embed main { padding-top: 8px; }
 .chat-emote-drawer img.chat-emote-cell:hover {
   background: color-mix(in srgb, var(--accent, #4f9cff) 18%, transparent);
 }
+/* v2.4.4: emote autocomplete prediction strip floating above the composer. */
+.emote-predict-bar {
+  position: absolute; left: 7rem; right: 6rem; bottom: calc(100% + 0.35rem); z-index: 65;
+  display: flex; gap: 0.25rem; overflow-x: auto; padding: 0.3rem;
+  background: var(--surface-2, #161a22);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.emote-predict-bar[hidden] { display: none; }
+.emote-predict-item {
+  display: flex; align-items: center; gap: 0.25rem; flex: 0 0 auto;
+  border: 1px solid transparent; background: transparent; color: inherit;
+  font: inherit; font-size: 0.75rem; padding: 0.15rem 0.4rem;
+  border-radius: 8px; cursor: pointer;
+}
+.emote-predict-item:hover {
+  border-color: var(--border, rgba(255, 255, 255, 0.14));
+  background: color-mix(in srgb, var(--accent, #4f9cff) 16%, transparent);
+}
+.emote-predict-item img { width: 1.4rem; height: 1.4rem; object-fit: contain; }
 /* Subtle pill docked above the composer when auto-scroll is paused. */
 .room-chat-card .chat-new-pill {
   position: absolute; left: 50%; transform: translateX(-50%);

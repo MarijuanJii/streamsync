@@ -341,9 +341,9 @@ test("wireframe tab pills, prominent Host CTA, single VOD entry point", () => {
   assert.match(css, /html\.vod-embed \.app-header,[\s\S]{0,60}display: none;/, "embed mode hides lobby chrome");
 });
 
-test("service worker bumps to v2.3.3 and precaches the four new scripts", () => {
+test("service worker cache matches the manifest version and precaches the four new scripts", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2.4.3"/); // exact bump pinned here; v2.4.3 re-pins
+  assert.ok(sw.includes(`CACHE_NAME = "streamsync-v${JSON.parse(read("extension/manifest.json")).version}"`), "sw cache matches the manifest version");
   for (const f of ["app-host-parity.js", "app-playlist-import.js", "app-vod-recorder.js", "app-saved-rooms.js"]) {
     assert.ok(sw.includes('"/' + f + '"'), "sw precaches /" + f);
   }

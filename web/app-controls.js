@@ -261,7 +261,7 @@ function leaveRoom() {
   }
   el.roomView.hidden = true;
   el.lobbyView.hidden = false;
-  setConn("", "Not connected");
+  setConn("", "Ready · Lobby"); // v2.4.4: lobby is a ready state, not an error
   history.replaceState(null, "", buildLobbyUrl(location.href));
   loadDirectory();
 }

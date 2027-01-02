@@ -28,6 +28,10 @@ interface WsFrame {
   platform?: unknown; // v2.4.1 chat: twitch | youtube | kick | music
   room_id?: unknown; // v2.4.1 chat: optional room tag for save-room UX
   reply_to?: unknown; // v2.4.1 chat: optional { sender, snippet } quote
+  chatter_id?: unknown; // v2.4.4 chat: silent per-client id for dual-identity bans
+  mod_key?: unknown; // v2.4.4 chat: present when the client joined with :mod
+  nonce?: unknown; // v2.4.4 react: client echo-nonce for reaction dedup
+  home_room_id?: unknown; // v2.4.4 chat: sender's own claimed room (hosts only)
 }
 
 /** Parse one inbound room-socket frame and dispatch it to the room handlers. */
@@ -65,9 +69,9 @@ export async function handleWsFrame(
   if (parsed.type === "suggest") {
     r.handleSuggest(ws, parsed.video_id, parsed.title, parsed.sender);
   } else if (parsed.type === "react") {
-    r.handleReact(ws, parsed.emoji, parsed.sender);
+    r.handleReact(ws, parsed.emoji, parsed.sender, parsed.nonce);
   } else if (parsed.type === "chat") {
-    r.handleChat(ws, parsed.text, parsed.sender, parsed.platform, parsed.room_id, parsed.reply_to);
+    r.handleChat(ws, parsed.text, parsed.sender, parsed.platform, parsed.room_id, parsed.reply_to, parsed.chatter_id, parsed.mod_key, parsed.home_room_id);
   } else if (parsed.type === "queue_add") {
     r.handleQueueAdd(
       ws,

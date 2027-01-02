@@ -117,7 +117,9 @@ if (hspAccent) {
 
 // v2.3.9: room backdrop preset — closed allowlist mirrored from the relay's
 // BACKDROP_PRESETS; listeners render it locally when following the host theme.
-const HSP_BACKDROPS = ["none", "obsidian-studio", "synthwave-grid", "matrix-pulse", "midnight-glass"];
+const HSP_BACKDROPS = ["none", "obsidian-studio", "synthwave-grid", "matrix-pulse", "midnight-glass",
+  "crimson-ember", "cyber-aurora", "tokyo-rain", "solarized-amber", "deep-ocean",
+  "velvet-noir", "retro-crt", "frost-minimal"];
 const hspBackdrop = hspEl("hs-backdrop");
 if (hspBackdrop) {
   hspBackdrop.addEventListener("change", async () => {

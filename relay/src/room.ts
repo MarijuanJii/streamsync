@@ -61,6 +61,8 @@ import * as room_frame from "./room-frame.ts";
 
 import * as room_chat from "./room-chat.ts";
 
+import * as room_mod from "./room-mod.ts";
+
 
 
 export class RoomDurableObject {
@@ -135,13 +137,16 @@ export class RoomDurableObject {
     const origin = url.origin;
     // v2.2: singular /room/... chat-bot + queue API (deliberately distinct from
     // the plural /rooms/... protocol routes below).
-    const roomApi = /^\/room\/([^/]+)\/(next|queue|chat)$/.exec(url.pathname);
+    const roomApi = /^\/room\/([^/]+)\/(next|queue|chat|mod)$/.exec(url.pathname);
     if (roomApi) {
       const apiRoom = validRoomId(decodeURIComponent(roomApi[1]!));
       if (!apiRoom) return jsonResponse({ error: "invalid_room" }, 400);
       if (roomApi[2] === "next" && request.method === "GET") return this.handleNextHttp(request, apiRoom);
       if (roomApi[2] === "queue" && request.method === "POST") return this.handleQueueAddHttp(request, apiRoom);
       if (roomApi[2] === "chat" && request.method === "GET") return this.handleChatHttp(apiRoom);
+      // v2.4.4: moderation actions only — playback/key/webhook mutations are
+      // host-only routes and never accept a mod key here (403 upstream).
+      if (roomApi[2] === "mod" && request.method === "POST") return this.handleModHttp(request, apiRoom);
       return jsonResponse({ error: "method_not_allowed" }, 405);
     }
     const match = /^\/rooms\/([^/]+)\/(claim|state|state\.json|ws|ping|queue-remove|skip|clear-queue)$/.exec(url.pathname);
@@ -266,14 +271,13 @@ export class RoomDurableObject {
     room_ws.handleSuggest(this, ws, videoId, title, sender);
   }
 
-  handleReact(ws: WebSocketLike, emoji: unknown, sender: unknown): void {
-    room_ws.handleReact(this, ws, emoji, sender);
+  handleReact(ws: WebSocketLike, emoji: unknown, sender: unknown, nonce?: unknown): void {
+    room_ws.handleReact(this, ws, emoji, sender, nonce);
   }
 
-  handleChat(ws: WebSocketLike, text: unknown, sender: unknown, platform?: unknown, roomId?: unknown, replyTo?: unknown): void {
-    room_chat.handleChat(this, ws, text, sender, platform, roomId, replyTo);
+  handleChat(ws: WebSocketLike, text: unknown, sender: unknown, platform?: unknown, roomId?: unknown, replyTo?: unknown, chatterId?: unknown, modKey?: unknown, homeRoomId?: unknown): void {
+    room_chat.handleChat(this, ws, text, sender, platform, roomId, replyTo, chatterId, modKey, homeRoomId);
   }
-
   handleQueueAdd(ws: WebSocketLike, videoId: unknown, title: unknown, artist: unknown, durationS: unknown, sender: unknown, tipIdRaw?: unknown, tipCentsRaw?: unknown): void {
     room_queue.handleQueueAdd(this, ws, videoId, title, artist, durationS, sender, tipIdRaw, tipCentsRaw);
   }
@@ -309,6 +313,11 @@ export class RoomDurableObject {
   /** v2.4.3: public chat history (delegator; logic lives in room-chat-api.ts). */
   handleChatHttp(room: string): Promise<Response> {
     return room_chat_api.handleChatHttp(this, room);
+  }
+
+  /** v2.4.4: POST /room/:id/mod — host-or-mod-key moderation dispatch. */
+  handleModHttp(request: Request, room: string): Promise<Response> {
+    return room_mod.handleModHttp(this, request, room);
   }
 
   handleSkipHttp(request: Request, room: string): Promise<Response> { return room_host_actions.handleSkipHttp(this, request, room); }

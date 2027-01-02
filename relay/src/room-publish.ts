@@ -37,6 +37,7 @@ import {
   type SuggestionForward,
 } from "../../shared/protocol.ts";
 import { verifySupporterPass } from "../../shared/supporter-pass.js";
+import { setModKeyHash } from "./room-mod.ts";
 import { LIVE_TTL_MS, ACTIVE_CLAIM_TTL_MS } from "./constants.ts";
 import { jsonResponse, nowPlayingFrom } from "./util.ts";
 import { isValidQueueMode } from "./paid-queue.ts";
@@ -99,6 +100,14 @@ export async function handlePublish(r: RoomDurableObject, request: Request, room
     }
     if (body.allow_spicy_emotes !== undefined && typeof body.allow_spicy_emotes !== "boolean") {
       return jsonResponse({ error: "invalid_allow_spicy_emotes" }, 400);
+    }
+    // v2.4.4: host publishes the sha256 of its current :mod key so mod links
+    // validate without the relay ever seeing the key itself. Not echoed back
+    // in packets/state.json — stored on the DO's in-memory mod state only.
+    if (body.mod_key_hash !== undefined) {
+      if (!setModKeyHash(room, body.mod_key_hash)) {
+        return jsonResponse({ error: "invalid_mod_key_hash" }, 400);
+      }
     }
     if (
       body.max_queue_duration_s !== undefined &&
