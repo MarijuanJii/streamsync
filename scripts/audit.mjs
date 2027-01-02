@@ -142,11 +142,14 @@ sections.push(`${failures.length === quotaBefore ? "PASS" : "FAIL"}  quota guard
 /* ---------- (e): 10-language locale parity (extension + web bundles) ---------- */
 
 const localeBefore = failures.length;
-const LOCALES = ["en", "zh-CN", "pt-BR", "es", "ja", "de", "ru", "fr", "ko", "tr"];
+const LOCALES = ["en", "zh-CN", "zh-TW", "pt-BR", "es", "ja", "de", "ru", "fr", "ko", "tr", "id"];
+// Chrome's _locales convention uses underscores; the repo keeps hyphenated
+// web bundle names, so map the one locale whose extension dir differs.
+const EXT_DIR = { "zh-TW": "zh_TW" };
 const readJson = (rel) => JSON.parse(readFileSync(join(ROOT, rel), "utf8"));
 let enKeys = null;
 for (const loc of LOCALES) {
-  const extPath = `extension/_locales/${loc}/messages.json`;
+  const extPath = `extension/_locales/${EXT_DIR[loc] || loc}/messages.json`;
   const webPath = `web/locales/${loc}.json`;
   if (!existsSync(join(ROOT, extPath)) || !existsSync(join(ROOT, webPath))) {
     failures.push(`locale "${loc}" missing bundle: ${extPath} / ${webPath}`);
@@ -165,7 +168,7 @@ if (enKeys) {
   const manifest = readJson("extension/manifest.json");
   ok(manifest.default_locale === "en", 'extension/manifest.json must declare default_locale "en"');
 }
-sections.push(`${failures.length === localeBefore ? "PASS" : "FAIL"}  locale parity (10 languages, extension + web)`);
+sections.push(`${failures.length === localeBefore ? "PASS" : "FAIL"}  locale parity (12 languages, extension + web)`);
 
 /* ---------- report ---------- */
 

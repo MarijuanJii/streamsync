@@ -1664,8 +1664,9 @@ html.vod-embed main { padding-top: 8px; }
   max-height: 16rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem;
 }
 .room-chat-card .chat-item { font-size: 0.9rem; line-height: 1.35; overflow-wrap: anywhere; }
-.room-chat-card .chat-sender {
-  display: block; font-size: 0.72rem; opacity: 0.75; margin-bottom: 0.1rem;
+.room-chat-card .chat-head {
+  display: flex; align-items: center; gap: 0.35rem;
+  font-size: 0.72rem; opacity: 0.85; margin-bottom: 0.1rem;
 }
 .room-chat-card .chat-time { margin-left: 0.4rem; font-variant-numeric: tabular-nums; }
 .room-chat-card .chat-text img.chat-emote {
@@ -1678,3 +1679,78 @@ html.vod-embed main { padding-top: 8px; }
   background: var(--surface-2, rgba(255, 255, 255, 0.04)); color: inherit; font: inherit;
 }
 .room-chat-card .chat-input-row #chat-nick { flex: 0 0 6.5rem; }
+
+/* ---- v2.4.1 rich chat UX: dots, timestamps, popover, replies, floats ---- */
+.room-chat-card { position: relative; } /* anchor for floating emotes */
+.chat-dot {
+  width: 0.55em; height: 0.55em; border-radius: 50%;
+  display: inline-block; flex: none;
+}
+.chat-dot-twitch { background: #9146ff; }
+.chat-dot-youtube { background: #ff0033; }
+.chat-dot-kick { background: #53fc18; }
+.chat-dot-music { background: #4f9cff; }
+.room-chat-card .chat-sender-btn {
+  background: none; border: none; color: inherit; font: inherit;
+  font-weight: 600; cursor: pointer; padding: 0;
+}
+.room-chat-card .chat-sender-btn:hover { text-decoration: underline; }
+.room-chat-card .chat-time { font-variant-numeric: tabular-nums; cursor: default; }
+.room-chat-card .chat-reply-btn {
+  background: none; border: none; color: inherit; font: inherit;
+  cursor: pointer; padding: 0 0.15rem; opacity: 0.55;
+}
+.room-chat-card .chat-reply-btn:hover { opacity: 1; }
+.room-chat-card .chat-item.chat-muted { display: none; }
+/* Blurred pill: click-to-reveal (class removed from this message only). */
+.room-chat-card .chat-text.chat-blur {
+  filter: blur(5px); cursor: pointer; user-select: none;
+}
+/* Twitch-style compact reply quote above the message body. */
+.room-chat-card .chat-reply-quote {
+  display: block; font-size: 0.78rem; opacity: 0.7;
+  border-left: 2px solid var(--accent, #4f9cff);
+  padding-left: 0.45rem; margin: 0.1rem 0 0.15rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.room-chat-card .chat-reply-quote-sender { font-weight: 600; }
+/* Reply context bar above the composer. */
+.room-chat-card .chat-reply-bar {
+  display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem;
+  padding: 0.3rem 0.5rem; border-left: 2px solid var(--accent, #4f9cff);
+  background: color-mix(in srgb, var(--accent, #4f9cff) 10%, transparent);
+  border-radius: 6px; font-size: 0.8rem;
+}
+.room-chat-card .chat-reply-label {
+  flex: 1; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; opacity: 0.85;
+}
+/* Username popover (Mute / Blur / Add to saved rooms). */
+.chat-popover {
+  position: fixed; z-index: 80; min-width: 11rem;
+  display: flex; flex-direction: column; gap: 2px; padding: 0.35rem;
+  background: var(--surface-2, #161a22);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.chat-popover-name {
+  margin: 0.1rem 0.3rem 0.25rem; font-size: 0.75rem;
+  opacity: 0.7; font-weight: 600;
+}
+.chat-popover-btn {
+  text-align: left; background: transparent; border: none;
+  color: inherit; font: inherit; font-size: 0.85rem;
+  padding: 0.4rem 0.5rem; border-radius: 6px; cursor: pointer;
+}
+.chat-popover-btn:hover { background: color-mix(in srgb, var(--accent, #4f9cff) 16%, transparent); }
+/* Floating emote flourish rising through the chat card. */
+.chat-float-emote {
+  position: absolute; bottom: -2rem; height: 2.2rem; width: auto;
+  pointer-events: none; z-index: 5;
+  animation: chat-float-up 2.6s ease-out forwards;
+}
+@keyframes chat-float-up {
+  from { transform: translateY(0) scale(0.9); opacity: 0; }
+  15% { opacity: 1; }
+  to { transform: translateY(-14rem) scale(1.15) rotate(8deg); opacity: 0; }
+}

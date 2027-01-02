@@ -4,13 +4,13 @@
 
 > **官方商店页面：** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-**语言:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · **简体中文**
+**语言:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Bahasa Indonesia](README.id.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · **简体中文** · [繁體中文](README.zh-TW.md)
 
 在 **Firefox（YouTube 与 YouTube Music）**、**Pear Desktop**、**网页/移动 PWA（iOS 与 Android）** 以及 **OBS Studio** 之间实现同步播放：一人主持，其余人通过轻量级 Cloudflare Workers 中继跟随，并带有自动时钟漂移校正。StreamSync 开箱即用，支持两种使用场景：纯粹的同步 YouTube / YouTube Music 收听会话，以及在音乐之外嵌入 Twitch / YouTube Live / Kick 直播流的实时多流房间。
 
-![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
+[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
-*StreamSync 与 YouTube、Google 或 YouTube Music 没有任何关联。*
+*StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 
 ## 快速下载与安装（Windows、macOS、Linux 与移动端）
 

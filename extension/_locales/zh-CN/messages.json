@@ -216,6 +216,33 @@
   "chatSlowWait": {
     "message": "聊天为慢速模式——请等待 10 秒再发下一条。"
   },
+  "chatMute": {
+    "message": "屏蔽"
+  },
+  "chatUnmute": {
+    "message": "取消屏蔽"
+  },
+  "chatBlur": {
+    "message": "模糊消息"
+  },
+  "chatUnblur": {
+    "message": "取消模糊"
+  },
+  "chatBlurHint": {
+    "message": "点击显示"
+  },
+  "chatSaveRoom": {
+    "message": "添加到收藏房间"
+  },
+  "chatReply": {
+    "message": "回复"
+  },
+  "chatUserMenu": {
+    "message": "用户操作"
+  },
+  "chatCancelReply": {
+    "message": "取消回复"
+  },
   "streamLockPrompt": {
     "message": "主持此房间以加载同步多流直播"
   },

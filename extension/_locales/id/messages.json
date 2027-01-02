@@ -1,0 +1,414 @@
+{
+  "appName": {
+    "message": "StreamSync",
+    "description": "Product name — do not translate."
+  },
+  "joinRoom": {
+    "message": "Bergabung ke ruang"
+  },
+  "roomId": {
+    "message": "ID Ruang"
+  },
+  "hostRoom": {
+    "message": "Host sebuah ruang"
+  },
+  "leave": {
+    "message": "Keluar"
+  },
+  "share": {
+    "message": "Bagikan"
+  },
+  "copyLink": {
+    "message": "Salin tautan"
+  },
+  "queue": {
+    "message": "Antrean"
+  },
+  "chat": {
+    "message": "Obrolan"
+  },
+  "suggestTrack": {
+    "message": "Sarankan sebuah lagu"
+  },
+  "addSong": {
+    "message": "Tambahkan ke antrean"
+  },
+  "lyrics": {
+    "message": "Lirik"
+  },
+  "themeStudio": {
+    "message": "Studio Tema"
+  },
+  "apply": {
+    "message": "Terapkan"
+  },
+  "reset": {
+    "message": "Atur ulang"
+  },
+  "matchPlatform": {
+    "message": "Samakan Platform Stream Aktif"
+  },
+  "uploadBackground": {
+    "message": "Unggah Latar Belakang…"
+  },
+  "removeBackground": {
+    "message": "Hapus Latar Belakang"
+  },
+  "useMyOwnTheme": {
+    "message": "Gunakan Tema Saya Sendiri"
+  },
+  "copyThemeLink": {
+    "message": "Salin Tautan Tema"
+  },
+  "notConnected": {
+    "message": "Tidak terhubung"
+  },
+  "nothingPlayingYet": {
+    "message": "Belum ada yang diputar"
+  },
+  "sessionHistory": {
+    "message": "Riwayat Sesi"
+  },
+  "copyTracklist": {
+    "message": "Salin Daftar Lagu"
+  },
+  "followHostVolume": {
+    "message": "Ikuti Volume Host"
+  },
+  "snapToHost": {
+    "message": "Sinkronkan dengan Host"
+  },
+  "mute": {
+    "message": "Senyapkan"
+  },
+  "maxVolume": {
+    "message": "Volume maksimum"
+  },
+  "keepScreenAwake": {
+    "message": "Jaga Layar Tetap Aktif"
+  },
+  "showStreamChat": {
+    "message": "Tampilkan Obrolan Stream"
+  },
+  "loadStream": {
+    "message": "Muat stream"
+  },
+  "randomRoom": {
+    "message": "Ruang acak"
+  },
+  "publicDirectory": {
+    "message": "Direktori publik"
+  },
+  "popular": {
+    "message": "Populer"
+  },
+  "newest": {
+    "message": "Terbaru"
+  },
+  "refresh": {
+    "message": "Segarkan"
+  },
+  "gotIt": {
+    "message": "Mengerti"
+  },
+  "hide": {
+    "message": "Sembunyikan"
+  },
+  "install": {
+    "message": "Instal"
+  },
+  "openSource": {
+    "message": "Sumber Terbuka"
+  },
+  "tapToSyncUnmute": {
+    "message": "Ketuk untuk Sinkron & Bunyikan"
+  },
+  "tabListen": {
+    "message": "🎧 Dengar"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ Studio Host"
+  },
+  "tabTheme": {
+    "message": "🎨 Tema"
+  },
+  "tabVodReplay": {
+    "message": "📼 Putar Ulang VOD"
+  },
+  "quotaWarningText": {
+    "message": "Relay komunitas telah mencapai batas gratis hariannya (direset pukul 00:00 UTC)."
+  },
+  "quotaWarningLink": {
+    "message": "Masukkan relay kustom di bawah atau terapkan relay Cloudflare gratis Anda sendiri dalam 3 menit →"
+  },
+  "ytSigninTip": {
+    "message": "Tip: Masuk ke YouTube di browser ini (dan instal ekstensi StreamSync) agar lagu dengan batasan usia atau yang diblokir embed otomatis terbuka di YouTube Music dan tetap sinkron."
+  },
+  "streamCardTitle": {
+    "message": "Tonton Live Stream Bersama Musik"
+  },
+  "theaterMode": {
+    "message": "⛶ Teater"
+  },
+  "streamUrlLabel": {
+    "message": "URL Stream (Twitch, YouTube Live, atau Kick)"
+  },
+  "queueTitle": {
+    "message": "🎵 Antrean Berikutnya"
+  },
+  "suggestTitle": {
+    "message": "💡 Sarankan sebuah lagu"
+  },
+  "mobileChatTab": {
+    "message": "💬 Obrolan"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 Antrean"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ Kontrol"
+  },
+  "chatEmptyHint": {
+    "message": "Sapa saja — pesan akan hilang saat Anda keluar."
+  },
+  "chatNickAria": {
+    "message": "Nama panggilan (opsional)"
+  },
+  "chatNickPlaceholder": {
+    "message": "Nama panggilan"
+  },
+  "chatInputAria": {
+    "message": "Pesan ruang"
+  },
+  "chatPlaceholder": {
+    "message": "Pesan… (maks 140)"
+  },
+  "chatSend": {
+    "message": "Kirim"
+  },
+  "roomMessagesTitle": {
+    "message": "Pesan Ruang"
+  },
+  "roomMessages": {
+    "message": "Pesan Ruang"
+  },
+  "chatModeOpen": {
+    "message": "Terbuka — semua orang dapat mengobrol"
+  },
+  "chatModeSlow": {
+    "message": "Lambat — 1 pesan per 10 detik"
+  },
+  "chatModeOff": {
+    "message": "Nonaktif — obrolan ruang dinonaktifkan"
+  },
+  "blockedWords": {
+    "message": "Kata yang Diblokir"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "spam, tautan…"
+  },
+  "publishChatSettings": {
+    "message": "Publikasikan Pengaturan Obrolan"
+  },
+  "publishChatOk": {
+    "message": "Pengaturan obrolan ruang telah dipublikasikan."
+  },
+  "chatSlowWait": {
+    "message": "Obrolan dalam mode lambat — tunggu 10 detik antar pesan."
+  },
+  "chatMute": {
+    "message": "Senyapkan"
+  },
+  "chatUnmute": {
+    "message": "Bunyikan"
+  },
+  "chatBlur": {
+    "message": "Buramkan pesan"
+  },
+  "chatUnblur": {
+    "message": "Hapus buraman pesan"
+  },
+  "chatBlurHint": {
+    "message": "Klik untuk menampilkan"
+  },
+  "chatSaveRoom": {
+    "message": "Tambahkan ke ruang tersimpan"
+  },
+  "chatReply": {
+    "message": "Balas"
+  },
+  "chatUserMenu": {
+    "message": "Tindakan pengguna"
+  },
+  "chatCancelReply": {
+    "message": "Batalkan balasan"
+  },
+  "streamLockPrompt": {
+    "message": "Host ruang ini untuk memuat multi-stream yang tersinkron"
+  },
+  "hsLiveControls": {
+    "message": "⚡ Kontrol Live"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ Antrean & Pendengar"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ Ruang / OBS / Kunci"
+  },
+  "sectionPlayback": {
+    "message": "Pemutaran"
+  },
+  "sectionPlaylistImporter": {
+    "message": "Impor Daftar Putar"
+  },
+  "sectionVodRecorder": {
+    "message": "Perekam Setlist VOD"
+  },
+  "sectionQueuePolicy": {
+    "message": "Kebijakan Antrean"
+  },
+  "queuePolicyOpen": {
+    "message": "Antrean Terbuka"
+  },
+  "queuePolicySuggestions": {
+    "message": "Hanya Saran (Host Menyetujui)"
+  },
+  "queuePolicyPaid": {
+    "message": "Berbayar / Terkunci Tip (!sr / !play)"
+  },
+  "sectionListenerControls": {
+    "message": "Kontrol Pendengar"
+  },
+  "multiStreamLinks": {
+    "message": "Tautan Multi-Stream"
+  },
+  "sectionRoom": {
+    "message": "Ruang"
+  },
+  "sectionObsOverlay": {
+    "message": "Overlay OBS"
+  },
+  "obsOverlayHint": {
+    "message": "URL Overlay OBS bersifat transparan di dalam OBS Browser Source; URL Pratinjau menguji kartu pada latar belakang gelap di browser Anda."
+  },
+  "firstRunCallout": {
+    "message": "Penyiapan pertama kali (sekali saja): Klik 🔑 Hasilkan Kunci Host di bawah untuk mengklaim ruang Anda dan membuka Kontrol Live. Kunci Anda disimpan secara otomatis di browser ini."
+  },
+  "sectionHostKey": {
+    "message": "Kunci Host"
+  },
+  "sectionRelay": {
+    "message": "Relay"
+  },
+  "sectionBranding": {
+    "message": "Branding & Discord"
+  },
+  "roomBackdrop": {
+    "message": "Latar Belakang Ruang"
+  },
+  "backdropNone": {
+    "message": "Tidak ada"
+  },
+  "backdropObsidianStudio": {
+    "message": "Obsidian Studio"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "Synthwave Grid"
+  },
+  "backdropMatrixPulse": {
+    "message": "Matrix Pulse"
+  },
+  "backdropMidnightGlass": {
+    "message": "Midnight Glass"
+  },
+  "themeBrightness": {
+    "message": "Kecerahan"
+  },
+  "themeBlur": {
+    "message": "Buraman"
+  },
+  "themeGlassOpacity": {
+    "message": "Opasitas Kaca"
+  },
+  "followHostTheme": {
+    "message": "Ikuti Tema Ruang Host"
+  },
+  "hostARoom": {
+    "message": "🎛️ Host sebuah Ruang"
+  },
+  "joinRoomBtn": {
+    "message": "Gabung ke ruang"
+  },
+  "customRelaySummary": {
+    "message": "Server relay kustom (opsional)"
+  },
+  "relayOrigin": {
+    "message": "Asal relay"
+  },
+  "relayHint": {
+    "message": "Biarkan kosong untuk menggunakan relay default. http:// hanya diizinkan untuk localhost / 127.0.0.1."
+  },
+  "savedRooms": {
+    "message": "Ruang Tersimpan & Teman"
+  },
+  "installBannerIos": {
+    "message": "Instal StreamSync: ketuk Bagikan → Tambahkan ke Layar Utama"
+  },
+  "installBannerFirefox": {
+    "message": "Instal StreamSync: menu ☰ → Instal StreamSync…"
+  },
+  "installBannerAndroid": {
+    "message": "Instal StreamSync: menu ⋮ → Tambahkan ke layar utama / Instal aplikasi"
+  },
+  "presetObsidianNeon": {
+    "message": "Obsidian Neon"
+  },
+  "presetSynthwaveSunset": {
+    "message": "Synthwave Sunset"
+  },
+  "presetMatrixTerminal": {
+    "message": "Matrix Terminal"
+  },
+  "presetCleanFrosted": {
+    "message": "Clean Frosted"
+  },
+  "vodBackLink": {
+    "message": "← Ruang"
+  },
+  "vodTitle": {
+    "message": "Putar Ulang Soundtrack VOD"
+  },
+  "vodIntroHint": {
+    "message": "Tempel tautan VOD YouTube dan muat JSON setlist yang direkam oleh host (panel StreamSync → Mode Host → Record VOD Setlist — sering ditempel di deskripsi VOD YouTube atau dibagikan di Discord). Pemutar soundtrack di bawah mengikuti VOD sehingga setiap lagu tepat pada momen yang benar."
+  },
+  "vodInputLabel": {
+    "message": "URL VOD YouTube atau ID video 11 karakter"
+  },
+  "vodSetlistLabel": {
+    "message": "JSON Setlist (tempel)"
+  },
+  "vodUploadBtn": {
+    "message": "Unggah file setlist…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "Muat putar ulang"
+  },
+  "vodStreamTitle": {
+    "message": "Stream VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "Soundtrack"
+  },
+  "vodUnlockBtn": {
+    "message": "Ketuk untuk membuka audio soundtrack"
+  },
+  "vodTracklistTitle": {
+    "message": "Daftar Lagu"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "Muat VOD lain"
+  },
+  "vodChapterHint": {
+    "message": "Klik bab mana pun untuk melompat ke lagu tersebut di VOD (dan soundtrack)."
+  }
+}

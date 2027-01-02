@@ -21,4 +21,5 @@ export * from "./room-id.ts";
 export * from "./keys.ts";
 export * from "./origins.ts";
 export * from "./room-fields.ts";
+export * from "./chat-fields.ts";
 export * from "./federation.ts";

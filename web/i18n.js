@@ -11,7 +11,7 @@
  */
 "use strict";
 
-const I18N_LANGS = ["en", "zh-CN", "pt-BR", "es", "ja", "de", "ru", "fr", "ko", "tr"];
+const I18N_LANGS = ["en", "zh-CN", "zh-TW", "pt-BR", "es", "ja", "de", "ru", "fr", "ko", "tr", "id"];
 const I18N_STORE_KEY = "streamsync-lang";
 
 let i18nDict = {}; // active language dictionary

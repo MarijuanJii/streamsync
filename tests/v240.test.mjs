@@ -338,7 +338,7 @@ test("every data-i18n key used by the PWA exists in all 10 locales", () => {
 
 test("v2.4.0 shell wiring: SW cache bump + precached icons, emote CSP allowlist", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.0"/);
+  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.1"/); // re-pinned by v241.test.mjs
   for (const asset of ["/icon-32.png", "/icon-128.png", "/hero-waveform.svg"]) {
     assert.ok(sw.includes(`"${asset}"`), `service worker pre-caches ${asset}`);
   }

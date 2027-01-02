@@ -4,13 +4,13 @@
 
 > **Официальные страницы в магазинах:** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-**Язык:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · **Русский** · [Türkçe](README.tr.md) · [简体中文](README.zh-CN.md)
+**Язык:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Bahasa Indonesia](README.id.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · **Русский** · [Türkçe](README.tr.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 Синхронизированное воспроизведение в **Firefox (YouTube и YouTube Music)**, **Pear Desktop**, **Web/Mobile PWA (iOS и Android)** и **OBS Studio**: один человек хостит, остальные следуют за ним через лёгкий ретранслятор на Cloudflare Workers с автоматической компенсацией дрейфа часов. StreamSync «из коробки» рассчитан на два сценария: чистые синхронизированные сессии прослушивания YouTube / YouTube Music и живые многопотоковые комнаты, которые встраивают трансляции Twitch / YouTube Live / Kick рядом с музыкой.
 
-![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
+[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
-*StreamSync не связан с YouTube, Google или YouTube Music.*
+*StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 
 ## Быстрая загрузка и настройка (Windows, macOS, Linux и мобильные устройства)
 

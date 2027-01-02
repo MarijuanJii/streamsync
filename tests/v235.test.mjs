@@ -118,8 +118,8 @@ test("hero SVG is a transparent tri-color dual-ribbon knot with play triangle", 
   assert.match(heroSvg, /feGaussianBlur stdDeviation="3\.5"/, "glow filter");
 });
 
-test("service worker cache is bumped to streamsync-v2.4.0", () => {
-  assert.match(swJs, /CACHE_NAME = "streamsync-v2\.4\.0"/); // exact bump re-pinned by v240.test.mjs
+test("service worker cache is bumped to streamsync-v2.4.1", () => {
+  assert.match(swJs, /CACHE_NAME = "streamsync-v2\.4\.1"/); // exact bump re-pinned by v241.test.mjs
 });
 
 /* ---------------- app-tabs.js behavior (vm sandbox) ---------------- */

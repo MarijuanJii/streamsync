@@ -4,13 +4,13 @@
 
 > **Resmi Maçaz Sayfaları:** [Chrome Web Store](https://chromewebstore.google.com/detail/streamsync/nmfhkbamadeikoijhinjpopedfpfbagp) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/streamsync-yt/)
 
-**Dil:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · **Türkçe** · [简体中文](README.zh-CN.md)
+**Dil:** [English](../README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Bahasa Indonesia](README.id.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md) · [Русский](README.ru.md) · **Türkçe** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 **Firefox (YouTube & YouTube Music)**, **Pear Desktop**, **Web/Mobil PWA (iOS & Android)** ve **OBS Studio** üzerinde senkronize oynatma: bir kişi sunuculuk yapar, diğer herkes hafif bir Cloudflare Workers rölesi üzerinden otomatik saat kayması düzeltmesiyle takip eder. StreamSync kutudan çıktığı gibi iki kullanım senaryosunu destekler: tamamen senkronize YouTube / YouTube Music dinleme oturumları ve müziğin yanında Twitch / YouTube Live / Kick yayınlarını gömen canlı çok yayınlı odalar.
 
-![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)
+[![StreamSync — Phase-Locked Waveform](web/hero-waveform.svg)](https://streamsync-web.streamsync-app.workers.dev/)
 
-*StreamSync, YouTube, Google veya YouTube Music ile bağlantılı değildir.*
+*StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV.*
 
 ## Hızlı İndirmeler ve Kurulum (Windows, macOS, Linux & Mobil)
 

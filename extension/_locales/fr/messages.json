@@ -216,6 +216,33 @@
   "chatSlowWait": {
     "message": "Le chat est lent — attends 10 secondes entre les messages."
   },
+  "chatMute": {
+    "message": "Mettre en sourdine"
+  },
+  "chatUnmute": {
+    "message": "Retirer la sourdine"
+  },
+  "chatBlur": {
+    "message": "Flouter les messages"
+  },
+  "chatUnblur": {
+    "message": "Ne plus flouter"
+  },
+  "chatBlurHint": {
+    "message": "Cliquez pour afficher"
+  },
+  "chatSaveRoom": {
+    "message": "Ajouter aux salons enregistrés"
+  },
+  "chatReply": {
+    "message": "Répondre"
+  },
+  "chatUserMenu": {
+    "message": "Actions utilisateur"
+  },
+  "chatCancelReply": {
+    "message": "Annuler la réponse"
+  },
   "streamLockPrompt": {
     "message": "Héberge ce salon pour charger un multi-stream synchronisé"
   },

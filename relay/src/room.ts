@@ -268,8 +268,8 @@ export class RoomDurableObject {
     room_ws.handleReact(this, ws, emoji, sender);
   }
 
-  handleChat(ws: WebSocketLike, text: unknown, sender: unknown): void {
-    room_chat.handleChat(this, ws, text, sender);
+  handleChat(ws: WebSocketLike, text: unknown, sender: unknown, platform?: unknown, roomId?: unknown, replyTo?: unknown): void {
+    room_chat.handleChat(this, ws, text, sender, platform, roomId, replyTo);
   }
 
   handleQueueAdd(ws: WebSocketLike, videoId: unknown, title: unknown, artist: unknown, durationS: unknown, sender: unknown, tipIdRaw?: unknown, tipCentsRaw?: unknown): void {

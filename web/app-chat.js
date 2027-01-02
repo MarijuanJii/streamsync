@@ -1,11 +1,14 @@
-/* StreamSync — app-chat.js (v2.4.0)
+/* StreamSync — app-chat.js (v2.4.0, rich UX v2.4.1)
  * Ephemeral room chat: renders `chat_msg` frames from the relay into the
- * Room Messages card and sends `{ type: "chat", text, sender }` on submit.
- * Nothing persists anywhere — messages live only in this session's DOM.
- * Inline BTTV/7TV emotes render via renderChatText() (emote-catalog.js) using
- * createElement/createTextNode only (no innerHTML). Local mirrors of the
- * relay rules keep the UI honest: 140-char cap + slow-mode cooldown when the
- * host publishes chat_mode "slow"; "off" hides the composer entirely.
+ * Room Messages card and sends `{ type: "chat", text, sender, platform,
+ * room_id?, reply_to? }` on submit. Nothing persists anywhere — messages live
+ * only in this session's DOM. Inline BTTV/7TV emotes render via
+ * renderChatText() (emote-catalog.js, capped at 5 per message) using
+ * createElement/createTextNode only (no innerHTML). v2.4.1 presentation:
+ * platform dots + local timestamps (chat-ux.js), username popover with
+ * Mute/Blur/Add-to-Saved-Rooms (chat-popover.js), Twitch-style compact
+ * replies and floating emotes. Local mirrors of the relay rules keep the UI
+ * honest: 140-char cap + slow-mode cooldown; "off" hides the composer.
  * Loaded after sync-engine.js; handleChatMsg is invoked from its WS handler.
  */
 "use strict";
@@ -13,6 +16,8 @@
 const CHAT_LIST_MAX = 60; // keep the DOM lean; old messages scroll away
 const CHAT_SLOW_MS = 10_000; // mirrors relay CHAT_SLOW_MIN_INTERVAL_MS
 let chatLastSentAt = 0;
+let chatReplyCtx = null; // { sender, snippet } of the message being replied to
+const chatItemMeta = new WeakMap(); // li -> { sender, text } for reply buttons
 
 function chatEl(id) { return document.getElementById(id); }
 
@@ -29,20 +34,73 @@ function resetRoomChat() {
   const empty = chatEl("room-chat-empty");
   if (list) list.textContent = "";
   if (empty) empty.hidden = false;
+  chatClearReply();
 }
 
-/** One <li>: "sender HH:MM" header + emote-rendered body, all DOM APIs. */
+/** Platform tag for the composer: embedded stream kind, else "music". */
+function chatPlatformNow() {
+  const kind = app.streamParsed && app.streamParsed.kind;
+  return typeof kind === "string" && Object.hasOwn(CHAT_DOT_LABELS, kind) ? kind : "music";
+}
+
+/* ------------------------------------------------------------ reply bar */
+
+function chatClearReply() {
+  chatReplyCtx = null;
+  const bar = chatEl("chat-reply-bar");
+  if (bar) bar.hidden = true;
+}
+
+function chatSetReply(meta) {
+  chatReplyCtx = { sender: meta.sender, snippet: String(meta.text || "").slice(0, 50) };
+  const bar = chatEl("chat-reply-bar");
+  const label = chatEl("chat-reply-label");
+  if (label) label.textContent = `${t("chatReply")}: ${meta.sender}`;
+  if (bar) bar.hidden = false;
+  const input = chatEl("chat-input");
+  if (input) input.focus();
+}
+
+/** One <li>: dot + sender button + time header, optional reply quote, body. */
 function buildChatItem(msg) {
+  const sender = String(msg.sender || "anon").slice(0, 32);
   const li = document.createElement("li");
   li.className = "chat-item";
+  li.dataset.sender = sender;
+  if (typeof msg.room_id === "string" && msg.room_id) li.dataset.room = msg.room_id;
+  chatItemMeta.set(li, { sender, text: String(msg.text || "") });
+
   const head = document.createElement("span");
-  head.className = "chat-sender";
-  head.textContent = msg.sender || "anon";
-  const time = document.createElement("time");
-  time.className = "chat-time";
-  const d = new Date(typeof msg.ts === "number" ? msg.ts : Date.now());
-  time.textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  head.appendChild(time);
+  head.className = "chat-head";
+  head.appendChild(buildPlatformDot(msg.platform)); // v2.4.1 colored platform dot
+  const nameBtn = document.createElement("button");
+  nameBtn.type = "button";
+  nameBtn.className = "chat-sender-btn";
+  nameBtn.textContent = sender;
+  nameBtn.title = t("chatUserMenu");
+  head.appendChild(nameBtn);
+  head.appendChild(buildChatTime(msg.ts)); // v2.4.1 local time + hover relative age
+  const replyBtn = document.createElement("button");
+  replyBtn.type = "button";
+  replyBtn.className = "chat-reply-btn";
+  replyBtn.textContent = "↩";
+  replyBtn.title = t("chatReply");
+  head.appendChild(replyBtn);
+
+  li.appendChild(head);
+
+  if (msg.reply_to && typeof msg.reply_to === "object") {
+    // v2.4.1: Twitch-style compact reply quote (relay-sanitized ≤32/≤50)
+    const quote = document.createElement("span");
+    quote.className = "chat-reply-quote";
+    const qSender = document.createElement("span");
+    qSender.className = "chat-reply-quote-sender";
+    qSender.textContent = `↩ ${msg.reply_to.sender || "?"}:`;
+    quote.appendChild(qSender);
+    quote.appendChild(document.createTextNode(` ${msg.reply_to.snippet || ""}`));
+    li.appendChild(quote);
+  }
+
   const body = document.createElement("span");
   body.className = "chat-text";
   if (typeof renderChatText === "function") {
@@ -50,7 +108,10 @@ function buildChatItem(msg) {
   } else {
     body.textContent = String(msg.text || "");
   }
-  li.appendChild(head);
+  if (chatIsBlurred(sender)) {
+    body.classList.add("chat-blur"); // blurred pill — click reveals this message
+    body.title = t("chatBlurHint");
+  }
   li.appendChild(body);
   return li;
 }
@@ -58,6 +119,8 @@ function buildChatItem(msg) {
 /** WS `chat_msg` handler (called from sync-engine.js). */
 function handleChatMsg(msg) {
   if (!msg || typeof msg.text !== "string") return;
+  const sender = String(msg.sender || "anon");
+  if (chatIsMuted(sender)) return; // v2.4.1: visitor-muted sender, stay silent
   const list = chatEl("room-chat-list");
   if (!list) return;
   const empty = chatEl("room-chat-empty");
@@ -65,6 +128,7 @@ function handleChatMsg(msg) {
   list.appendChild(buildChatItem(msg));
   while (list.children.length > CHAT_LIST_MAX) list.removeChild(list.firstChild);
   list.scrollTop = list.scrollHeight;
+  maybeFloatChatEmote(msg.text); // v2.4.1: occasional floating emote flourish
 }
 
 /** Send the composer's text over the room WS with local rule mirrors. */
@@ -83,12 +147,38 @@ function submitRoomChat(ev) {
     return;
   }
   chatLastSentAt = now;
-  app.ws.send(JSON.stringify({ type: "chat", text, sender: nick ? nick.value.trim().slice(0, 32) : "" }));
+  const frame = { type: "chat", text, sender: nick ? nick.value.trim().slice(0, 32) : "" };
+  frame.platform = chatPlatformNow(); // v2.4.1 closed-enum platform tag
+  if (app.room) frame.room_id = app.room; // enables Add-to-Saved-Rooms popover
+  if (chatReplyCtx) frame.reply_to = chatReplyCtx; // v2.4.1 compact reply quote
+  app.ws.send(JSON.stringify(frame));
   input.value = "";
+  chatClearReply();
   if (status) status.textContent = "";
 }
 
 (function initRoomChat() {
   const form = chatEl("room-chat-form");
   if (form) form.addEventListener("submit", submitRoomChat);
+  const cancel = chatEl("chat-reply-cancel");
+  if (cancel) cancel.addEventListener("click", chatClearReply);
+  const list = chatEl("room-chat-list");
+  if (!list) return;
+  list.addEventListener("click", (ev) => {
+    const nameBtn = ev.target.closest(".chat-sender-btn");
+    if (nameBtn) {
+      const li = nameBtn.closest(".chat-item");
+      chatOpenPopover(li ? li.dataset.sender : "", li && li.dataset.room ? li.dataset.room : "", nameBtn);
+      return;
+    }
+    const replyBtn = ev.target.closest(".chat-reply-btn");
+    if (replyBtn) {
+      const li = replyBtn.closest(".chat-item");
+      const meta = li && chatItemMeta.get(li);
+      if (meta) chatSetReply(meta);
+      return;
+    }
+    const blurred = ev.target.closest(".chat-text.chat-blur");
+    if (blurred) blurred.classList.remove("chat-blur"); // click-to-reveal pill
+  });
 })();

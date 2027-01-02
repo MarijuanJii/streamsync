@@ -198,5 +198,8 @@ test("web landing page and README embed the Phase-Locked Waveform hero", () => {
   assert.match(read("web/index.html"), /hero-waveform\.svg/);
   const readme = read("README.md");
   assert.match(readme, /hero-waveform\.svg/);
-  assert.match(readme, /not affiliated with YouTube/i); // short disclaimer kept
+  assert.ok(
+    readme.includes("StreamSync is an independent open-source project and is not affiliated with, endorsed by, or sponsored by YouTube, Google, YouTube Music, Twitch, Kick, Discord, BetterTTV, or 7TV."),
+    "exact trademark disclaimer kept",
+  );
 });

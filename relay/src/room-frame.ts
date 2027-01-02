@@ -25,6 +25,9 @@ interface WsFrame {
   id?: unknown;
   duration_s?: unknown;
   text?: unknown;
+  platform?: unknown; // v2.4.1 chat: twitch | youtube | kick | music
+  room_id?: unknown; // v2.4.1 chat: optional room tag for save-room UX
+  reply_to?: unknown; // v2.4.1 chat: optional { sender, snippet } quote
 }
 
 /** Parse one inbound room-socket frame and dispatch it to the room handlers. */
@@ -64,7 +67,7 @@ export async function handleWsFrame(
   } else if (parsed.type === "react") {
     r.handleReact(ws, parsed.emoji, parsed.sender);
   } else if (parsed.type === "chat") {
-    r.handleChat(ws, parsed.text, parsed.sender);
+    r.handleChat(ws, parsed.text, parsed.sender, parsed.platform, parsed.room_id, parsed.reply_to);
   } else if (parsed.type === "queue_add") {
     r.handleQueueAdd(
       ws,

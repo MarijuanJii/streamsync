@@ -1,6 +1,6 @@
 # StreamSync Architecture
 
-This document describes how StreamSync v2.3.0 is put together: the clients
+This document describes how StreamSync v2.4.0 is put together: the clients
 (browser extension, Pear Desktop plugin, web PWA), the Cloudflare Workers
 relay that keeps everyone in sync, and the shared modules and build scripts
 that tie them together.
@@ -87,9 +87,19 @@ An installable Progressive Web App served from Cloudflare Workers:
   `app-packet.js`, `sync-engine.js`: the listener experience (RTT sync, queue
   voting, suggestions, reactions, session history).
 - **Stream embeds** — `app-embed.js`, `player-embed.js`: Twitch/Kick/YouTube
-  live embeds next to synced music (with iOS dual-audio protection).
+  live embeds next to synced music (with iOS dual-audio protection). While the
+  host is offline, `stream-lock.js` disables the local stream URL loader and
+  shows a wait-for-host prompt.
+- **Room chat UX** — `app-chat.js`, `chat-ux.js`, `chat-popover.js`,
+  `emote-catalog.js`: ephemeral multi-stream chat with per-message platform
+  dots, local timestamps with hover relative age, Twitch-style compact replies,
+  click-username Mute/Blur/Add-to-Saved-Rooms popover, Tab emote autocomplete
+  (capped at 5 emotes per message, resolved from a local BetterTTV/7TV
+  allowlist), and floating emotes.
 - **OBS overlay** — `overlay.html` + `overlay.js` (+ `overlay-lyrics.js`):
   transparent browser-source overlay for streamers (`&lyrics=1` shows lyrics).
+  The transparent background activates only inside a real OBS browser source
+  (`window.obsstudio`), never via a URL parameter in an ordinary tab.
 - **VOD replay** — `vod.html`, `vod.js`, `vod-player.js`, `vod-sync.js`:
   timestamped VOD soundtrack replay.
 - **Theming** — room accent color customization tinting the PWA and overlay,
@@ -122,6 +132,12 @@ room settings (Discord webhook URL, stream URL, accent color).
   edge absorbs most poll traffic (`room-http.ts`).
 - **Public HTTP API** — `room-public-api.ts`: `/room/:id/next` (chat-bot,
   3 s edge cache), host-authenticated queue add/remove with Bearer relay keys.
+- **Ephemeral room chat** (`room-chat.ts`) — chat messages are validated,
+  sanitized, and rate-limited (mode off / length cap / blocked word / 10 s
+  slow-mode window; rejections silent), then broadcast as `chat_msg` frames.
+  Nothing is persisted to SQLite: chat is fire-and-forget by design. Frames may
+  carry a closed-enum platform tag and a sanitized reply reference
+  (`shared/chat-fields.ts`).
 - **Quota guard** (`quota-guard.ts`) — public unauthenticated traffic is gated
   by a daily soft cap of **95,000 requests/day** (a 5K margin under Workers
   Free's 100K limit), keyed per UTC day. Supporter Pass holders bypass the cap;
@@ -138,8 +154,9 @@ TTL (`constants.ts`). `directory-cache.ts` fronts repeated reads.
 
 ### Supporting modules
 
-- `constants.ts`, `types.ts`, `util.ts` — protocol constants, Env types, JSON/CORS helpers.
+- `constants.ts`, `types.ts`, `util.ts` — protocol constants, Env types, JSON/CORS helpers (`readJsonRecord` caps every JSON body at 256 KB before parsing).
 - `claim-limit.ts` — host claim throttling.
+- `directory-limit.ts` — per-IP (6/60 s) and per-room (10 s gap) rate limits for directory check-ins.
 - `room-types.ts`, `packets` (shared) — packet shapes and validation.
 
 ## Shared Protocol Modules (`shared/`)
@@ -157,6 +174,7 @@ app so all clients agree on the wire format:
 | `queue.ts` | Queue item shape + 25-item cap rules |
 | `reactions.ts` | Emoji reaction sets (desktop-exclusive vs PWA-spicy) |
 | `room-fields.ts` | Accent color (`#rrggbb`), playlist title, stream URL validation |
+| `chat-fields.ts` | Chat platform enum (`twitch`/`youtube`/`kick`/`music`) + reply-reference sanitizer |
 | `directory.ts` | Directory entry/tag types and validation |
 | `suggestions.ts` | Listener suggestion shapes |
 | `supporter-pass.js` | Portable Ed25519 supporter pass verification (BigInt, no deps) |

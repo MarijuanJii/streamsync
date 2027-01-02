@@ -216,6 +216,6 @@ test("wiring: packet hook, host publish/restore, sw cache bump + precache", () =
   assert.match(hp, /hsPublish\(\{ backdrop_preset: preset \}/);
   assert.match(hp, /saved\.backdrop/, "host select restores the saved preset");
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.0"/); // exact bump re-pinned by v240.test.mjs
+  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.1"/); // exact bump re-pinned by v241.test.mjs
   assert.ok(sw.includes('"/app-theme-custom.js"'), "service worker precaches the new module");
 });

@@ -15,6 +15,9 @@ import {
   CHAT_MAX_LEN,
   containsBlockedWord,
   sanitizeChatText,
+  normalizeChatPlatform,
+  sanitizeReplyTo,
+  validateRoomId,
   type ChatBroadcast,
   type RoomStatePacket,
 } from "../../shared/protocol.ts";
@@ -25,12 +28,23 @@ import type { RoomSocketAttachment } from "./room-types.ts";
 import type { RoomDurableObject } from "./room.ts";
 
 /**
- * Handle one inbound `{ type: "chat", text, sender }` frame. Sanitizes the
- * text (strips control/format characters and `@` mentions) and the sender
- * name, applies the room's chat mode + blocked words + slow-mode rate limit,
- * then broadcasts an ephemeral `chat_msg` frame to every connected socket.
+ * Handle one inbound `{ type: "chat", text, sender, platform?, room_id?, reply_to? }`
+ * frame. Sanitizes the text (strips control/format characters and `@` mentions)
+ * and the sender name, applies the room's chat mode + blocked words + slow-mode
+ * rate limit, then broadcasts an ephemeral `chat_msg` frame to every connected
+ * socket. v2.4.1: platform is normalized against the closed enum (fallback
+ * "music" for pre-v2.4.1 clients), room_id through validateRoomId, and reply_to
+ * through sanitizeReplyTo — invalid optional fields are simply dropped.
  */
-export function handleChat(r: RoomDurableObject, ws: WebSocketLike, textRaw: unknown, senderRaw: unknown): void {
+export function handleChat(
+  r: RoomDurableObject,
+  ws: WebSocketLike,
+  textRaw: unknown,
+  senderRaw: unknown,
+  platformRaw?: unknown,
+  roomIdRaw?: unknown,
+  replyRaw?: unknown,
+): void {
   const att = ws.deserializeAttachment() as RoomSocketAttachment | null;
   if (!att) return;
 
@@ -63,7 +77,12 @@ export function handleChat(r: RoomDurableObject, ws: WebSocketLike, textRaw: unk
     sender: sanitizeSender(senderRaw),
     text,
     ts: now,
+    platform: normalizeChatPlatform(platformRaw), // closed enum; "music" fallback
   };
+  const roomId = validateRoomId(roomIdRaw); // optional; null when absent/invalid
+  if (roomId) broadcast.room_id = roomId;
+  const replyTo = sanitizeReplyTo(replyRaw); // optional; null when empty/invalid
+  if (replyTo) broadcast.reply_to = replyTo;
   const payload = JSON.stringify(broadcast);
   for (const socket of r.ctx.getWebSockets()) {
     try {

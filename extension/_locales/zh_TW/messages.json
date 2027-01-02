@@ -1,0 +1,414 @@
+{
+  "appName": {
+    "message": "StreamSync",
+    "description": "Product name — do not translate."
+  },
+  "joinRoom": {
+    "message": "加入房間"
+  },
+  "roomId": {
+    "message": "房間 ID"
+  },
+  "hostRoom": {
+    "message": "主持房間"
+  },
+  "leave": {
+    "message": "離開"
+  },
+  "share": {
+    "message": "分享"
+  },
+  "copyLink": {
+    "message": "複製連結"
+  },
+  "queue": {
+    "message": "佇列"
+  },
+  "chat": {
+    "message": "聊天"
+  },
+  "suggestTrack": {
+    "message": "推薦歌曲"
+  },
+  "addSong": {
+    "message": "加入佇列"
+  },
+  "lyrics": {
+    "message": "歌詞"
+  },
+  "themeStudio": {
+    "message": "主題工作室"
+  },
+  "apply": {
+    "message": "套用"
+  },
+  "reset": {
+    "message": "重設"
+  },
+  "matchPlatform": {
+    "message": "匹配目前直播平台"
+  },
+  "uploadBackground": {
+    "message": "上傳背景…"
+  },
+  "removeBackground": {
+    "message": "移除背景"
+  },
+  "useMyOwnTheme": {
+    "message": "使用自訂主題"
+  },
+  "copyThemeLink": {
+    "message": "複製主題連結"
+  },
+  "notConnected": {
+    "message": "未連線"
+  },
+  "nothingPlayingYet": {
+    "message": "尚未播放任何內容"
+  },
+  "sessionHistory": {
+    "message": "工作階段紀錄"
+  },
+  "copyTracklist": {
+    "message": "複製曲目清單"
+  },
+  "followHostVolume": {
+    "message": "跟隨主持人音量"
+  },
+  "snapToHost": {
+    "message": "對齊主持人"
+  },
+  "mute": {
+    "message": "靜音"
+  },
+  "maxVolume": {
+    "message": "最大音量"
+  },
+  "keepScreenAwake": {
+    "message": "保持螢幕不休眠"
+  },
+  "showStreamChat": {
+    "message": "顯示直播聊天室"
+  },
+  "loadStream": {
+    "message": "載入直播串流"
+  },
+  "randomRoom": {
+    "message": "隨機房間"
+  },
+  "publicDirectory": {
+    "message": "公開目錄"
+  },
+  "popular": {
+    "message": "熱門"
+  },
+  "newest": {
+    "message": "最新"
+  },
+  "refresh": {
+    "message": "重新整理"
+  },
+  "gotIt": {
+    "message": "知道了"
+  },
+  "hide": {
+    "message": "隱藏"
+  },
+  "install": {
+    "message": "安裝"
+  },
+  "openSource": {
+    "message": "開放原始碼"
+  },
+  "tapToSyncUnmute": {
+    "message": "點擊以同步並取消靜音"
+  },
+  "tabListen": {
+    "message": "🎧 收聽"
+  },
+  "tabHostStudio": {
+    "message": "🎛️ 主持人工作室"
+  },
+  "tabTheme": {
+    "message": "🎨 主題"
+  },
+  "tabVodReplay": {
+    "message": "📼 VOD 重播"
+  },
+  "quotaWarningText": {
+    "message": "社群中繼已達每日免費上限（00:00 UTC 重置）。"
+  },
+  "quotaWarningLink": {
+    "message": "在下方輸入自訂中繼伺服器，或花 3 分鐘部署自己的免費 Cloudflare 中繼 →"
+  },
+  "ytSigninTip": {
+    "message": "提示：請在此瀏覽器登入 YouTube（並安裝 StreamSync 擴充功能），這樣年齡限制或封鎖嵌入的曲目就會自動在 YouTube Music 中開啟並保持同步。"
+  },
+  "streamCardTitle": {
+    "message": "一邊聽音樂、一邊看直播"
+  },
+  "theaterMode": {
+    "message": "⛶ 劇院模式"
+  },
+  "streamUrlLabel": {
+    "message": "串流網址（Twitch、YouTube Live 或 Kick）"
+  },
+  "queueTitle": {
+    "message": "🎵 待播佇列"
+  },
+  "suggestTitle": {
+    "message": "💡 推薦歌曲"
+  },
+  "mobileChatTab": {
+    "message": "💬 聊天"
+  },
+  "mobileQueueTab": {
+    "message": "🎵 佇列"
+  },
+  "mobileControlsTab": {
+    "message": "🎛️ 控制項"
+  },
+  "chatEmptyHint": {
+    "message": "打個招呼吧——離開時訊息就會消失。"
+  },
+  "chatNickAria": {
+    "message": "暱稱（選填）"
+  },
+  "chatNickPlaceholder": {
+    "message": "暱稱"
+  },
+  "chatInputAria": {
+    "message": "房間訊息"
+  },
+  "chatPlaceholder": {
+    "message": "訊息…（最多 140 字元）"
+  },
+  "chatSend": {
+    "message": "傳送"
+  },
+  "roomMessagesTitle": {
+    "message": "房間訊息"
+  },
+  "roomMessages": {
+    "message": "房間訊息"
+  },
+  "chatModeOpen": {
+    "message": "開放——每個人都能聊天"
+  },
+  "chatModeSlow": {
+    "message": "緩速——每 10 秒 1 則訊息"
+  },
+  "chatModeOff": {
+    "message": "關閉——已停用房間聊天"
+  },
+  "blockedWords": {
+    "message": "封鎖詞"
+  },
+  "blockedWordsPlaceholder": {
+    "message": "垃圾訊息、貼連結…"
+  },
+  "publishChatSettings": {
+    "message": "發布聊天設定"
+  },
+  "publishChatOk": {
+    "message": "房間聊天設定已發布。"
+  },
+  "chatSlowWait": {
+    "message": "聊天為緩速模式——每則訊息間請等待 10 秒。"
+  },
+  "chatMute": {
+    "message": "靜音"
+  },
+  "chatUnmute": {
+    "message": "取消靜音"
+  },
+  "chatBlur": {
+    "message": "模糊訊息"
+  },
+  "chatUnblur": {
+    "message": "取消模糊訊息"
+  },
+  "chatBlurHint": {
+    "message": "點擊以顯示"
+  },
+  "chatSaveRoom": {
+    "message": "加入已儲存房間"
+  },
+  "chatReply": {
+    "message": "回覆"
+  },
+  "chatUserMenu": {
+    "message": "使用者操作"
+  },
+  "chatCancelReply": {
+    "message": "取消回覆"
+  },
+  "streamLockPrompt": {
+    "message": "主持此房間即可載入同步多串流"
+  },
+  "hsLiveControls": {
+    "message": "⚡ 即時控制項"
+  },
+  "hsQueueListeners": {
+    "message": "🛡️ 佇列與聽眾"
+  },
+  "hsRoomObsKeys": {
+    "message": "⚙️ 房間 / OBS / 金鑰"
+  },
+  "sectionPlayback": {
+    "message": "播放"
+  },
+  "sectionPlaylistImporter": {
+    "message": "播放清單匯入器"
+  },
+  "sectionVodRecorder": {
+    "message": "VOD 曲目清單錄製器"
+  },
+  "sectionQueuePolicy": {
+    "message": "佇列原則"
+  },
+  "queuePolicyOpen": {
+    "message": "開放佇列"
+  },
+  "queuePolicySuggestions": {
+    "message": "僅限推薦（由主持人核准）"
+  },
+  "queuePolicyPaid": {
+    "message": "付費 / 打賞解鎖（!sr / !play）"
+  },
+  "sectionListenerControls": {
+    "message": "聽眾控制項"
+  },
+  "multiStreamLinks": {
+    "message": "多串流連結"
+  },
+  "sectionRoom": {
+    "message": "房間"
+  },
+  "sectionObsOverlay": {
+    "message": "OBS 覆蓋層"
+  },
+  "obsOverlayHint": {
+    "message": "OBS Overlay URL 在 OBS 瀏覽器來源中是透明的；Preview URL 則是在瀏覽器中以深色背景測試卡片。"
+  },
+  "firstRunCallout": {
+    "message": "首次設定（僅需一次）：點擊下方 🔑 產生主持人金鑰，即可認領您的房間並解鎖即時控制項。金鑰會自動儲存在此瀏覽器中。"
+  },
+  "sectionHostKey": {
+    "message": "主持人金鑰"
+  },
+  "sectionRelay": {
+    "message": "中繼伺服器"
+  },
+  "sectionBranding": {
+    "message": "品牌與 Discord"
+  },
+  "roomBackdrop": {
+    "message": "房間背景"
+  },
+  "backdropNone": {
+    "message": "無"
+  },
+  "backdropObsidianStudio": {
+    "message": "黑曜石工作室"
+  },
+  "backdropSynthwaveGrid": {
+    "message": "合成波網格"
+  },
+  "backdropMatrixPulse": {
+    "message": "矩陣脈動"
+  },
+  "backdropMidnightGlass": {
+    "message": "午夜玻璃"
+  },
+  "themeBrightness": {
+    "message": "亮度"
+  },
+  "themeBlur": {
+    "message": "模糊"
+  },
+  "themeGlassOpacity": {
+    "message": "玻璃不透明度"
+  },
+  "followHostTheme": {
+    "message": "跟隨主持人房間主題"
+  },
+  "hostARoom": {
+    "message": "🎛️ 主持房間"
+  },
+  "joinRoomBtn": {
+    "message": "加入房間"
+  },
+  "customRelaySummary": {
+    "message": "自訂中繼伺服器（選填）"
+  },
+  "relayOrigin": {
+    "message": "中繼來源"
+  },
+  "relayHint": {
+    "message": "留空則使用預設中繼。http:// 僅允許用於 localhost / 127.0.0.1。"
+  },
+  "savedRooms": {
+    "message": "已儲存房間與好友"
+  },
+  "installBannerIos": {
+    "message": "安裝 StreamSync：點擊分享 → 加入主畫面"
+  },
+  "installBannerFirefox": {
+    "message": "安裝 StreamSync：選單 ☰ → 安裝 StreamSync…"
+  },
+  "installBannerAndroid": {
+    "message": "安裝 StreamSync：選單 ⋮ → 加到主畫面 / 安裝應用程式"
+  },
+  "presetObsidianNeon": {
+    "message": "黑曜石霓虹"
+  },
+  "presetSynthwaveSunset": {
+    "message": "合成波日落"
+  },
+  "presetMatrixTerminal": {
+    "message": "矩陣終端機"
+  },
+  "presetCleanFrosted": {
+    "message": "簡潔磨砂"
+  },
+  "vodBackLink": {
+    "message": "← 房間"
+  },
+  "vodTitle": {
+    "message": "VOD 配樂重播"
+  },
+  "vodIntroHint": {
+    "message": "貼上 YouTube VOD 連結，並載入主持人錄製的曲目清單 JSON（StreamSync 面板 → 主持人模式 → Record VOD Setlist——通常會貼在 YouTube VOD 說明中或分享到 Discord）。下方的配樂播放器會跟隨 VOD，讓每首歌都在對的時刻出現。"
+  },
+  "vodInputLabel": {
+    "message": "YouTube VOD 網址或 11 字元影片 ID"
+  },
+  "vodSetlistLabel": {
+    "message": "曲目清單 JSON（貼上）"
+  },
+  "vodUploadBtn": {
+    "message": "上傳曲目清單檔案…"
+  },
+  "vodLoadReplayBtn": {
+    "message": "載入重播"
+  },
+  "vodStreamTitle": {
+    "message": "直播 VOD"
+  },
+  "vodSoundtrackTitle": {
+    "message": "配樂"
+  },
+  "vodUnlockBtn": {
+    "message": "點擊以解鎖配樂音訊"
+  },
+  "vodTracklistTitle": {
+    "message": "曲目清單"
+  },
+  "vodLoadAnotherBtn": {
+    "message": "載入其他 VOD"
+  },
+  "vodChapterHint": {
+    "message": "點擊任何章節即可將 VOD（與配樂）跳至該首歌曲。"
+  }
+}

@@ -216,6 +216,33 @@
   "chatSlowWait": {
     "message": "Чат замедлен — ждите 10 секунд между сообщениями."
   },
+  "chatMute": {
+    "message": "Заглушить"
+  },
+  "chatUnmute": {
+    "message": "Включить звук"
+  },
+  "chatBlur": {
+    "message": "Размыть сообщения"
+  },
+  "chatUnblur": {
+    "message": "Убрать размытие"
+  },
+  "chatBlurHint": {
+    "message": "Нажмите, чтобы показать"
+  },
+  "chatSaveRoom": {
+    "message": "Добавить в сохранённые комнаты"
+  },
+  "chatReply": {
+    "message": "Ответить"
+  },
+  "chatUserMenu": {
+    "message": "Действия с пользователем"
+  },
+  "chatCancelReply": {
+    "message": "Отменить ответ"
+  },
   "streamLockPrompt": {
     "message": "Ведите эту комнату, чтобы загрузить синхронизированный мульти-эфир"
   },

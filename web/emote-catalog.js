@@ -80,17 +80,25 @@ function splitEmoteTokens(text) {
 /**
  * Build a DocumentFragment for one chat message: plain runs become text nodes,
  * allowlisted codes become inline `<img>` elements. Never uses innerHTML.
+ * v2.4.1: at most CHAT_EMOTE_MAX emotes render per message — any further
+ * emote tokens stay plain text so spam can't flood the DOM with images.
  */
+const CHAT_EMOTE_MAX = 5;
+
 function renderChatText(text) {
   const frag = document.createDocumentFragment();
+  let rendered = 0;
   for (const seg of splitEmoteTokens(String(text))) {
-    if (seg.emote) {
+    if (seg.emote && rendered < CHAT_EMOTE_MAX) {
       const img = document.createElement("img");
       img.className = "chat-emote";
       img.src = resolveEmote(seg.code);
       img.alt = seg.code;
       img.loading = "lazy";
       frag.appendChild(img);
+      rendered += 1;
+    } else if (seg.emote) {
+      frag.appendChild(document.createTextNode(seg.code)); // over cap → plain text
     } else if (seg.text) {
       frag.appendChild(document.createTextNode(seg.text));
     }

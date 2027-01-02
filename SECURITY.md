@@ -1,6 +1,6 @@
 # StreamSync Security
 
-Threat model and mitigations for StreamSync v2.3.0. StreamSync relays room
+Threat model and mitigations for StreamSync v2.4.0. StreamSync relays room
 state between a host and many listeners, accepts HTTP queue/tip webhooks from
 streaming tools, embeds third-party video players, and ships code that runs on
 YouTube pages — so the design assumes hostile clients, replayed requests, and
@@ -99,7 +99,28 @@ All WebSocket/VOD JSON inputs are schema-validated against the shared protocol
 modules (`shared/packets.ts`, `queue.ts`, `reactions.ts`, `suggestions.ts`):
 video ids must be well-formed YouTube ids, queue items respect the 25-item cap
 and host max-length rules, reactions are drawn from fixed emoji sets, and
-playlist titles/URLs pass dedicated validators.
+playlist titles/URLs pass dedicated validators. Every JSON body is capped at
+**256 KB** before parsing (`readJsonRecord` in `relay/src/util.ts`): the
+declared `Content-Length` is rejected first (cheap), then the decoded text as a
+backstop for chunked/streamed requests — unauthenticated callers can never make
+the relay buffer an oversized payload.
+
+### Room chat fields (v2.4.x)
+
+Chat frames carry an optional platform tag validated against a closed enum
+(`twitch`, `youtube`, `kick`, `music` — `shared/chat-fields.ts`) and an optional
+reply reference (`sender` ≤ 32 chars, `snippet` ≤ 50 chars) sanitized with the
+same control-character-stripping rules as chat text. Invalid optional fields are
+dropped silently; a missing platform falls back to `music` for old clients.
+
+### Room chat is ephemeral
+
+`relay/src/room-chat.ts` validates, sanitizes, and rate-limits each message,
+then broadcasts it as a `chat_msg` frame — **nothing is ever written to
+SQLite**. A dropped socket simply missed the message, by design: there is no
+chat history to leak, retain, or subpoena. Rejections are silent (chat mode
+off, empty/over-cap text, host blocked word, 10 s slow-mode window), matching
+the suggest/react behavior so rejected senders learn nothing about the filter.
 
 ## Replay & idempotency protection
 
@@ -122,6 +143,21 @@ processing exactly-once from the caller's perspective even under network retries
 - **Mentions impossible in Discord embeds.** Outgoing embeds use
   `allowed_mentions: { parse: [] }` and strip `@` from track text, so a song
   title like `@everyone remix` can never ping anyone.
+- **Emotes resolve from a local allowlist only.** `web/emote-catalog.js` maps
+  verified BetterTTV/7TV codes to fixed CDN ids; unknown codes resolve to null,
+  so chat can never load arbitrary remote images. Rendering is DOM-node based
+  and capped at 5 emotes per message.
+
+## Client-side guards
+
+- **Stream lock** (`web/stream-lock.js`): while a room's last known host status
+  is `idle`, the local stream URL loader is disabled and listeners see a prompt
+  to wait for the host; deep-link `?stream=` loads still work before the first
+  packet arrives (unknown status is not locked).
+- **OBS-only transparency.** The overlay paints its background transparent only
+  when `window.obsstudio` exists — an object injected by a real OBS browser
+  source and set by nothing else — so `?obs=1` in an ordinary tab can no longer
+  punch a hole in the dark stage backdrop.
 
 ## Rate limiting & quota protection
 
@@ -140,6 +176,11 @@ processing exactly-once from the caller's perspective even under network retries
 - **Host-authenticated moderation.** Queue mutation, removes, and state
   publishes require the host key; listeners can only suggest/vote within the
   rate limits above.
+- **Directory check-in limits** (`directory-limit.ts`): `POST /directory/checkin`
+  accepts at most 6 check-ins per IP per rolling 60 s window and at most one per
+  room every 10 s (HTTP 429 beyond that), bounding heartbeat spam against the
+  global directory DO. Limits are in-memory best-effort — a DO restart resets
+  the windows, which is a safe failure mode for a heartbeat endpoint.
 
 ## Privacy
 
@@ -152,8 +193,9 @@ processing exactly-once from the caller's perspective even under network retries
 
 ## Reporting vulnerabilities
 
-Please report security issues to **security@streamsync.example** rather than
-opening a public issue. Include:
+Please report security issues through GitHub private vulnerability reporting at
+**https://github.com/MarijuanJii/streamsync/security/advisories/new** rather
+than opening a public issue. Include:
 
 - A description of the vulnerability and its impact.
 - Steps to reproduce (PoC scripts, request samples, or room IDs are welcome).

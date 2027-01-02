@@ -216,6 +216,33 @@
   "chatSlowWait": {
     "message": "チャットはスローモードです — メッセージ間は10秒待ってください。"
   },
+  "chatMute": {
+    "message": "ミュート"
+  },
+  "chatUnmute": {
+    "message": "ミュート解除"
+  },
+  "chatBlur": {
+    "message": "メッセージをぼかす"
+  },
+  "chatUnblur": {
+    "message": "ぼかしを解除"
+  },
+  "chatBlurHint": {
+    "message": "クリックで表示"
+  },
+  "chatSaveRoom": {
+    "message": "保存済みルームに追加"
+  },
+  "chatReply": {
+    "message": "返信"
+  },
+  "chatUserMenu": {
+    "message": "ユーザー操作"
+  },
+  "chatCancelReply": {
+    "message": "返信をキャンセル"
+  },
   "streamLockPrompt": {
     "message": "このルームをホストして同期マルチ配信を読み込む"
   },

@@ -1,6 +1,7 @@
 import type { DirectoryTag } from "./directory.ts";
 import type { ReactionBroadcast } from "./reactions.ts";
 import type { FederationMode } from "./federation.ts";
+import type { ChatPlatform, ChatReplyTo } from "./chat-fields.ts";
 import type { QueueItem, QueueMode } from "./queue.ts";
 import type { RelayTier, RoomMode, RoomStatus } from "./core.ts";
 /** v2.3: per-platform live stream URLs backing the listener switcher pills. */
@@ -20,6 +21,12 @@ export interface ChatBroadcast {
   sender: string;
   text: string;
   ts: number;
+  /** v2.4.1: platform the sender was watching (closed enum, relay-normalized). */
+  platform: ChatPlatform;
+  /** v2.4.1: room the message belongs to (validated id; enables save-room). */
+  room_id?: string;
+  /** v2.4.1: compact Twitch-style reply context, sanitized or absent. */
+  reply_to?: ChatReplyTo;
 }
 
 /** Exact `v: 1` per-room state packet (SPEC.md §4A). */

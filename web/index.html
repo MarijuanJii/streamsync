@@ -255,6 +255,10 @@
       <ul id="room-chat-list" class="room-chat-list" aria-live="polite"></ul>
       <p id="room-chat-empty" class="hint" hidden data-i18n="chatEmptyHint">Say hi — messages vanish when you leave.</p>
       <form id="room-chat-form">
+        <div id="chat-reply-bar" class="chat-reply-bar" hidden>
+          <span id="chat-reply-label" class="chat-reply-label"></span>
+          <button id="chat-reply-cancel" class="btn btn-ghost btn-small" type="button" data-i18n-aria="chatCancelReply" aria-label="Cancel reply">×</button>
+        </div>
         <div class="chat-input-row">
           <input id="chat-nick" type="text" maxlength="32" autocomplete="off" data-i18n-aria="chatNickAria" data-i18n-placeholder="chatNickPlaceholder" aria-label="Nickname (optional)" placeholder="Nickname">
           <input id="chat-input" type="text" maxlength="140" autocomplete="off" required
@@ -701,6 +705,8 @@
 <script src="/shared/host-key-guard.js" defer></script>
 <script src="/i18n.js" defer></script>
 <script src="/emote-catalog.js" defer></script>
+<script src="/chat-ux.js" defer></script>
+<script src="/chat-popover.js" defer></script>
 <script src="/stream-lock.js" defer></script>
 <script src="/sync-engine.js" defer></script>
 <script src="/player-embed.js" defer></script>

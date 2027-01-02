@@ -216,6 +216,33 @@
   "chatSlowWait": {
     "message": "Sohbet yavaş modda — mesajlar arasında 10 saniye bekleyin."
   },
+  "chatMute": {
+    "message": "Sustur"
+  },
+  "chatUnmute": {
+    "message": "Susturmayı kaldır"
+  },
+  "chatBlur": {
+    "message": "Mesajları bulanıklaştır"
+  },
+  "chatUnblur": {
+    "message": "Bulanıklığı kaldır"
+  },
+  "chatBlurHint": {
+    "message": "Göstermek için tıkla"
+  },
+  "chatSaveRoom": {
+    "message": "Kayıtlı odaya ekle"
+  },
+  "chatReply": {
+    "message": "Yanıtla"
+  },
+  "chatUserMenu": {
+    "message": "Kullanıcı işlemleri"
+  },
+  "chatCancelReply": {
+    "message": "Yanıtı iptal et"
+  },
   "streamLockPrompt": {
     "message": "Senkronize çoklu yayın yüklemek için bu odayı barındırın"
   },
