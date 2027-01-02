@@ -254,6 +254,8 @@
       <h3 data-i18n="roomMessages">Room Messages</h3>
       <ul id="room-chat-list" class="room-chat-list" aria-live="polite"></ul>
       <p id="room-chat-empty" class="hint" hidden data-i18n="chatEmptyHint">Say hi — messages vanish when you leave.</p>
+      <!-- v2.4.2: auto-scroll pause pill — appears when the list is scrolled up -->
+      <button id="chat-new-pill" class="chat-new-pill" type="button" hidden>↓ New messages</button>
       <form id="room-chat-form">
         <div id="chat-reply-bar" class="chat-reply-bar" hidden>
           <span id="chat-reply-label" class="chat-reply-label"></span>
@@ -263,6 +265,11 @@
           <input id="chat-nick" type="text" maxlength="32" autocomplete="off" data-i18n-aria="chatNickAria" data-i18n-placeholder="chatNickPlaceholder" aria-label="Nickname (optional)" placeholder="Nickname">
           <input id="chat-input" type="text" maxlength="140" autocomplete="off" required
                  data-i18n-aria="chatInputAria" data-i18n-placeholder="chatPlaceholder" aria-label="Room message" placeholder="Message… (max 140)">
+          <div class="chat-emote-wrap">
+            <button id="chat-emote-btn" class="btn btn-ghost btn-small chat-emote-btn" type="button"
+                    aria-haspopup="true" aria-expanded="false" aria-label="Emotes" title="Emotes">😀</button>
+            <div id="chat-emote-drawer" class="chat-emote-drawer" hidden></div>
+          </div>
           <button class="btn btn-primary btn-small" type="submit" data-i18n="chatSend">Send</button>
         </div>
         <p id="chat-msg" class="hint" role="status"></p>
@@ -707,6 +714,7 @@
 <script src="/emote-catalog.js" defer></script>
 <script src="/chat-ux.js" defer></script>
 <script src="/chat-popover.js" defer></script>
+<script src="/chat-emote-picker.js" defer></script>
 <script src="/stream-lock.js" defer></script>
 <script src="/sync-engine.js" defer></script>
 <script src="/player-embed.js" defer></script>

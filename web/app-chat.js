@@ -1,4 +1,4 @@
-/* StreamSync — app-chat.js (v2.4.0, rich UX v2.4.1)
+/* StreamSync — app-chat.js (v2.4.0, rich UX v2.4.1, scroll pill v2.4.2)
  * Ephemeral room chat: renders `chat_msg` frames from the relay into the
  * Room Messages card and sends `{ type: "chat", text, sender, platform,
  * room_id?, reply_to? }` on submit. Nothing persists anywhere — messages live
@@ -18,6 +18,8 @@ const CHAT_SLOW_MS = 10_000; // mirrors relay CHAT_SLOW_MIN_INTERVAL_MS
 let chatLastSentAt = 0;
 let chatReplyCtx = null; // { sender, snippet } of the message being replied to
 const chatItemMeta = new WeakMap(); // li -> { sender, text } for reply buttons
+let chatAutoScroll = true; // v2.4.2: paused while the reader has scrolled up
+let chatNewCount = 0; // messages received while auto-scroll is paused
 
 function chatEl(id) { return document.getElementById(id); }
 
@@ -34,6 +36,9 @@ function resetRoomChat() {
   const empty = chatEl("room-chat-empty");
   if (list) list.textContent = "";
   if (empty) empty.hidden = false;
+  chatAutoScroll = true; // v2.4.2: fresh room starts pinned to the bottom
+  chatNewCount = 0;
+  chatUpdateNewPill();
   chatClearReply();
 }
 
@@ -116,6 +121,22 @@ function buildChatItem(msg) {
   return li;
 }
 
+/* ------------------------------------------------- v2.4.2 scroll pill */
+
+const CHAT_SCROLL_EPSILON = 32; // px from the bottom that still counts as "at bottom"
+
+function chatAtBottom(list) {
+  return list.scrollHeight - list.scrollTop - list.clientHeight <= CHAT_SCROLL_EPSILON;
+}
+
+/** Show/hide the "↓ N new messages" pill and keep its count current. */
+function chatUpdateNewPill() {
+  const pill = chatEl("chat-new-pill");
+  if (!pill) return;
+  pill.hidden = chatNewCount === 0;
+  pill.textContent = `↓ ${chatNewCount} new message${chatNewCount === 1 ? "" : "s"}`;
+}
+
 /** WS `chat_msg` handler (called from sync-engine.js). */
 function handleChatMsg(msg) {
   if (!msg || typeof msg.text !== "string") return;
@@ -127,7 +148,8 @@ function handleChatMsg(msg) {
   if (empty) empty.hidden = true;
   list.appendChild(buildChatItem(msg));
   while (list.children.length > CHAT_LIST_MAX) list.removeChild(list.firstChild);
-  list.scrollTop = list.scrollHeight;
+  if (chatAutoScroll) list.scrollTop = list.scrollHeight;
+  else { chatNewCount += 1; chatUpdateNewPill(); } // v2.4.2: paused — count instead
   maybeFloatChatEmote(msg.text); // v2.4.1: occasional floating emote flourish
 }
 
@@ -180,5 +202,18 @@ function submitRoomChat(ev) {
     }
     const blurred = ev.target.closest(".chat-text.chat-blur");
     if (blurred) blurred.classList.remove("chat-blur"); // click-to-reveal pill
+  });
+  // v2.4.2: pause auto-scroll while scrolled up; resume + clear the pill at bottom
+  list.addEventListener("scroll", () => {
+    const wasAtBottom = chatAutoScroll;
+    chatAutoScroll = chatAtBottom(list);
+    if (chatAutoScroll && !wasAtBottom) { chatNewCount = 0; chatUpdateNewPill(); }
+  });
+  const pill = chatEl("chat-new-pill");
+  if (pill) pill.addEventListener("click", () => {
+    list.scrollTop = list.scrollHeight; // snap to bottom; scroll event resumes auto-scroll
+    chatAutoScroll = true;
+    chatNewCount = 0;
+    chatUpdateNewPill();
   });
 })();

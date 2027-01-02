@@ -343,7 +343,7 @@ test("wireframe tab pills, prominent Host CTA, single VOD entry point", () => {
 
 test("service worker bumps to v2.3.3 and precaches the four new scripts", () => {
   const sw = read("web/sw.js");
-  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.1"/); // exact bump pinned here; v2.4.1 re-pins
+  assert.match(sw, /CACHE_NAME = "streamsync-v2\.4\.2"/); // exact bump pinned here; v2.4.2 re-pins
   for (const f of ["app-host-parity.js", "app-playlist-import.js", "app-vod-recorder.js", "app-saved-rooms.js"]) {
     assert.ok(sw.includes('"/' + f + '"'), "sw precaches /" + f);
   }
